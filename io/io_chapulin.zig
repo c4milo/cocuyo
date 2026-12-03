@@ -196,12 +196,13 @@ pub const Session = struct {
     }
 
     /// Seals a query whole into the staged octets, or fails: a query sealed in part could not go.
+    /// colibri copies the query once, behind the records' header, and seals it there whole or not
+    /// at all (colibri decisions 139 and 182).
     pub fn seal(self: *Session, plaintext: []const u8) Error!void {
         assert(self.live);
-        assert(plaintext.len <= cocuyo.limits.query_bytes_max);
-        const sealed = self.records.vtable.encrypt_record(self.records.context, plaintext, self.staged[self.staged_len..]) catch return self.fail();
-        if (sealed.consumed != plaintext.len) return self.fail();
-        self.staged_len += sealed.written;
+        assert(plaintext.len > 0 and plaintext.len <= cocuyo.limits.query_bytes_max);
+        const written = self.records.vtable.encrypt_parts(self.records.context, plaintext, &.{}, self.staged[self.staged_len..]) catch return self.fail();
+        self.staged_len += written;
         assert(self.staged_len <= self.staged.len);
     }
 

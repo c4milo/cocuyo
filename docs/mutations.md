@@ -12364,7 +12364,8 @@ FEAT_DIT by the core's MIDR where a hypervisor hides it. SM4 names that pin, and
 colibri v0.22.0 pins stdx v0.4.0, whose `stdx.crypto.init` alone makes a context. The tests of
 `io/` make theirs through `crypto_context`, the one module of stdx they import (§16 decision 48, as
 amended on 2026-11-26), and the CG rows below hold `zig build graph-check` to it. SM4 names the
-release, and ran again.
+release, and ran again. colibri v0.26.0 then pins stdx 0.5.0. SM4 names that release, and ran
+again.
 
 | Id | Mutation | Caught by | Result |
 | --- | --- | --- | --- |
@@ -12381,7 +12382,7 @@ release, and ran again.
 | CX18 | `core`, rooted in src/, imports stdx | `zig build graph-check` | `CAUGHT` |
 | CX34 | the library's root module imports the examples' cpu_text, which imports stdx | `zig build graph-check` | `CAUGHT` |
 | PQ3 | the DoH channel hands colibri no `require_pq` | `zig build test-cocuyo_doh` | `CAUGHT` |
-| SM4 | the consumer fixture pins colibri v0.17.2, where `build.zig.zon` pins v0.22.0 | `zig build consumer-check` | `CAUGHT` |
+| SM4 | the consumer fixture pins colibri v0.17.2, where `build.zig.zon` pins v0.26.0 | `zig build consumer-check` | `CAUGHT` |
 | CG1 | the walk from io/ reads on below the tests' `crypto_context` | `zig build graph-check` | `CAUGHT` |
 | CG2 | the registered DoT session imports the tests' `crypto_context` | `zig build graph-check` | `CAUGHT` |
 | CG3 | the check of registered modules finds no `crypto_context` | `zig build graph-check` | `CAUGHT` |
@@ -12397,3 +12398,22 @@ its edit applied. That test came for it, and holds the line to the thread's mode
 the features. A mutant of the example that sets no PSTATE.DIT changes nothing
 on x86-64, where no program sets the mode. It is left out of the corpus, since no host that runs
 the corpus there can catch it, and arm64's test of `detect` reads the bit.
+
+## colibri seals each record in place
+
+2026-12-03. colibri v0.26.0 pins stdx 0.5.0. Its record provider seals the plaintext where it lies
+in the output, behind the record's header (colibri decision 182). The DoT session now seals each
+query with `encrypt_parts`, which copies the query once into the output and seals it whole or not
+at all (colibri decision 139). So the case of CL9 in "DoT and DoQ over colibri's `tls`", a query
+that colibri seals in part, cannot occur: colibri refuses a query that does not fit, and the
+session fails. The test server of `cocuyo_doh` seals its answer with the same call.
+
+SL1 and SL2 break the new call, and `zig build test` passes with SL1 applied. A seal runs only
+after a handshake completes, and no test brings a DoT session that far, by the owner's ruling on
+c4milo/cocuyo#32. `tools/interop/run.sh` seals real queries over DoT against dnsproxy. Two
+mutations, none `CAUGHT`.
+
+| # | Mutation | Check it breaks | Caught by | Status |
+| --- | --- | --- | --- | --- |
+| SL1 | the session stages none of the records colibri sealed | the query goes out | nothing: **a session that is up, c4milo/cocuyo#32** | NOT CAUGHT |
+| SL2 | a query colibri refuses to seal leaves the session up | a query the session cannot seal fails it | nothing: **a session that is up, c4milo/cocuyo#32** | NOT CAUGHT |

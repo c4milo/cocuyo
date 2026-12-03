@@ -116,10 +116,9 @@ pub const RawServer = struct {
         for (0..total) |index| {
             if (at == total) break;
             const length = @min(lengths[@min(index, lengths.len - 1)], total - at);
-            const sealed = try records.vtable.encrypt_record(records.context, plaintext[at..][0..length], self.owed[self.owed_len..]);
-            assert(sealed.consumed == length);
+            const written = try records.vtable.encrypt_parts(records.context, plaintext[at..][0..length], &.{}, self.owed[self.owed_len..]);
             at += length;
-            self.owed_len += sealed.written;
+            self.owed_len += written;
         }
         assert(at == total);
         self.answered = true;
