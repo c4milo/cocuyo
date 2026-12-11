@@ -2043,8 +2043,9 @@ hickory-resolver (§16 decision 68). `bench/rivals/README.md` names each program
   A line chart draws each round as a small dot. A round reaches a rate when its client answered
   95% of it, and a rate is reached when more than half of the rounds reached it. A rate that is
   not reached has no p99, because a backlog that the row's length builds sets it, and the line
-  ends there. The latency chart is drawn only when the floor held each rate it reached; otherwise
-  its p99 measures the machine.
+  ends there. The latency chart stops below the lowest rate the floor reached and did not hold,
+  because there its p99 measures the machine. With fewer than two rates below it, no chart is
+  drawn.
 - **A ratio.** A bar chart gives each resolver's value over cocuyo's within each round, as the
   median and the range of those ratios. A ratio of medians would compare two rounds that ran at
   different times on a shared machine.
@@ -5311,7 +5312,9 @@ step until `zig build test` passes.
       memory chart names each resolver's cache.
     - A bar chart compares a resolver with cocuyo by their ratio within each round, as a median
       and a range, over ten rounds.
-    - The latency chart is drawn only when the floor holds 1 ms at each rate it reaches.
+    - The latency chart stops below the lowest rate at which the floor missed 1 ms, after the
+      first run on the runner, 48793301116. Each value is cut where the machine sets it, and no
+      chart is drawn with fewer than two rates.
 
     Rejected on 2026-12-11:
 
@@ -5325,6 +5328,9 @@ step until `zig build test` passes.
       and then refused by the owner. In the Linux virtual machine of an Apple laptop, a UDP round
       trip between the two cores took 1.2 ms at the median with the spinners, and 48 µs without
       them. Every client fell from about 35,000 to 650 lookups a second with one in flight.
+    - No latency chart when the floor misses 1 ms at any rate it reaches, ruled first. On the
+      runner the floor held 1 ms up to 80,000 lookups a second and missed it at 160,000, so one
+      rate withheld the chart of every resolver.
     - A rate row of 20,000 lookups. At 640,000 a second it lasts 31 ms.
     - Go's client in a `nanosleep`. It held Go's only core from the goroutines that read replies,
       and Go's p50 at 5,000 lookups a second rose to 13.7 ms.

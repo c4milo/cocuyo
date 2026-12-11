@@ -95,16 +95,17 @@ the responder and whose `nsswitch.conf` names DNS alone. Go's client runs in the
 
 - cocuyo is blue, and each other resolver is gray, with its name beside its bar or at its line's
   end. Five hues on one plot fail a check of every pair, which `chart_svg.py` names.
-- A bar is the median of the rounds, and its whisker their range. A whisker under 4 px is not
-  drawn.
+- A bar is the median of the rounds, and its whisker their range. A whisker shorter than its caps,
+  8 px, is not drawn.
 - A bar chart gives each resolver's value over cocuyo's within each round, as the median and the
   range of those ratios.
 - A line chart draws a small dot for each round, and a ring at the median.
 - A round reaches a rate when its client answered 95% of it. A rate is reached when more than
   half of the rounds reached it, and its p99 is the median of those rounds' p99.
 - A resolver's latency line ends at the first rate it did not reach, which a cross marks.
-- The latency chart is drawn only when the floor held each rate it reached. Otherwise its p99
-  measures the machine, and the chart says so.
+- The latency chart stops below the lowest rate the floor reached and did not hold, because there
+  its p99 measures the machine. With fewer than two rates below it, the chart says why it is not
+  drawn.
 - `summary.md` names each row of a resolver in which the responder used more than 70% of its
   core.
 

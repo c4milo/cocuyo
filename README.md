@@ -251,7 +251,8 @@ no limit on its cache, and Go and glibc keep none.
 
 **Latency**: the p99 at each rate a resolver reached, with a bound of 1 ms. A cross marks the
 first rate at which a resolver fell behind: it reached less than 95% of the rate in most rounds.
-A run draws this chart only when UDP with no resolver held 1 ms at each rate it reached.
+The chart stops below the first rate at which UDP with no resolver missed 1 ms, because there
+the p99 measures the machine.
 
 ![Lines of each resolver's p99 latency against the rate offered, on log scales, with the bound of 1 ms](https://raw.githubusercontent.com/c4milo/cocuyo/charts/latency.svg)
 

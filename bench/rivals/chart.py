@@ -23,8 +23,8 @@ import time
 
 from chart_svg import (ROW_PX, WIDTH, bars_panel, cpu_chart, latency_chart, latency_marks, memory_chart, text_width,
                        throughput_chart, whisker)
-from chart_values import (FORMAT, RESOLVERS, Spread, first_behind, floor_fault, held, held_text, highest_held, rates,
-                          ratio, ratio_text, responder_bound, summarize, summary, versions)
+from chart_values import (FORMAT, RESOLVERS, Spread, first_behind, floor_fault, held, held_text, highest_held,
+                          latency_rates, rates, ratio, ratio_text, responder_bound, summarize, summary, versions)
 
 REPOSITORY = "c4milo/cocuyo"
 BRANCH = "charts"
@@ -228,8 +228,8 @@ def test_bars():
         assert float(x) + text_width(text) <= 792 - 150 + 0.1, (x, text)
     assert re.findall(r'class="val" x="792" [^>]*text-anchor="end">([^<]*)<', drawn) == \
         ["0.50× (0.40–0.60)", "2.0× (1.9–2.1)", "3.0× (2.9–3.1)", "4.0× (3.9–4.1)"]
-    # A range under 4 px draws no whisker: cocuyo's, whose rounds agree, has none.
-    assert whisker(10, 13.9, 5) == [] and len(whisker(10, 14, 5)) == 3
+    # A range shorter than a cap of 8 px draws no whisker: cocuyo's, whose rounds agree, has none.
+    assert whisker(10, 17.9, 5) == [] and len(whisker(10, 18, 5)) == 3
     assert drawn.count('stroke="var(--ink)"') == 4 * 3, drawn
     assert "UDP, no resolver: 2" in drawn and drawn.count('class="val"') == 5 + 4
 
@@ -270,6 +270,20 @@ def test_charts():
     faulty = changed(sample(), "floor", 5_000, "p99_ns", 2 * 10**6, rounds=(0, 1, 2))
     withheld = latency_chart(faulty, summarize(faulty), 7)
     assert "not drawn for this run" in withheld and "<polyline" not in withheld and "at 5,000 lookups" in withheld
+    # One rate below the fault is not a chart either.
+    assert latency_rates(summarize(changed(sample(), "floor", 20_000, "p99_ns", 2 * 10**6, rounds=(0, 1, 2)))) == []
+    # A floor that reached 160,000 a second and missed the bound there cuts the chart below that rate.
+    cut = changed(changed(sample(), "floor", 160_000, "elapsed_ns", 125_000_000, rounds=(0, 1, 2)),
+                  "floor", 160_000, "p99_ns", 2 * 10**6, rounds=(0, 1, 2))
+    cut_values = summarize(cut)
+    assert floor_fault(cut_values) == 160_000 and latency_rates(cut_values) == [5_000, 20_000]
+    drawn = latency_chart(cut, cut_values, 7)
+    assert "not drawn for this run" not in drawn and "Rates from 160,000 a second are not drawn" in drawn, drawn
+    # The axis ends at 20,000, and only Go and hickory, which fell behind there, have a cross.
+    assert ">160k<" not in drawn and ">20k<" in drawn
+    assert drawn.count('stroke-linecap="round"') == 2 * (2 + 1), drawn
+    assert "the latency chart stops below that rate" in summary(cut, cut_values, 7)
+    assert "this run draws no latency chart" in summary(faulty, summarize(faulty), 7)
 
 
 def test():

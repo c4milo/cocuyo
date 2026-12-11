@@ -135,13 +135,21 @@ def first_behind(values, stack):
 
 
 def floor_fault(values):
-    """The lowest rate the floor reached and did not hold, or None. The latency chart is drawn only
-    for None: a p99 over the bound with no resolver measures the machine, not a resolver."""
+    """The lowest rate the floor reached and did not hold, or None. A p99 over the bound with no
+    resolver measures the machine, not a resolver."""
     for rate in rates(values):
         value = values[("rate", rate)].get(FLOOR)
         if value is not None and reached(value) and not held(value):
             return rate
     return None
+
+
+def latency_rates(values):
+    """The rates the latency chart draws: each rate below the floor's fault. The chart is drawn only
+    where two or more remain, and the list is empty otherwise."""
+    fault = floor_fault(values)
+    drawn = [rate for rate in rates(values) if fault is None or rate < fault]
+    return drawn if len(drawn) >= 2 else []
 
 
 def responder_busy_most(values):
@@ -204,6 +212,7 @@ def summary(document, values, run):
                      "measure the responder: " + ", ".join(f"{NAMES[stack]} {kind} {load:,}" for stack, kind, load in bound) + ".")
     fault = floor_fault(values)
     if fault is not None:
+        cut = "the latency chart stops below that rate" if latency_rates(values) else "this run draws no latency chart"
         notes.append(f"With no resolver, the p99 was over {BOUND_MS:g} ms at {fault:,} lookups a second. That p99 "
-                     "measures the machine, so this run draws no latency chart.")
+                     f"measures the machine, so {cut}.")
     return "\n".join([versions(document) + ".", "", *lines, "", " ".join(notes), "", footer(document, run), ""])

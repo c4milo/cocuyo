@@ -4,8 +4,8 @@ import math
 from typing import NamedTuple
 
 from chart_values import (BOUND_MS, FLOOR, MEASURES, NAMES, NS_PER_MS, NS_PER_US, REACHED_SHARE, RESOLVERS,
-                          first_behind, floor_fault, footer, held, held_text, mebibytes, microseconds, rates, ratio,
-                          ratio_text, versions)
+                          first_behind, floor_fault, footer, held, held_text, latency_rates, mebibytes, microseconds,
+                          ratio, ratio_text, versions)
 
 # Each chart draws cocuyo in blue and every other resolver in gray, with each one's name beside
 # its mark. Five hues on one plot fail a check of every pair: orange and yellow, and orange and
@@ -31,7 +31,8 @@ text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fil
 .sub { font-size: 12.5px; fill: var(--ink2); }
 .panel { font-size: 14px; font-weight: 600; }
 .row { font-size: 12.5px; fill: var(--ink2); }
-.end { font-size: 12.5px; fill: var(--ink2); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.end { font-size: 12.5px; fill: var(--ink2); paint-order: stroke; stroke: var(--surface); stroke-width: 5px;
+  stroke-linejoin: round; }
 .val { font-size: 11px; font-weight: 600; }
 .tick { font-size: 11px; fill: var(--muted); }
 </style>'''
@@ -97,9 +98,9 @@ def bar(x, y, width, height, fill):
 
 
 def whisker(x1, x2, y):
-    """The range of the rounds across a bar: a line with a short cap at each end, or nothing where
-    the range is under 4 px. There the two caps read as a letter H before the bar's value."""
-    if x2 - x1 < 4:
+    """The range of the rounds across a bar: a line with a cap of 8 px at each end, or nothing where
+    the range is shorter than a cap. There the two caps read as a letter H before the bar's value."""
+    if x2 - x1 < 8:
         return []
     line = 'stroke="var(--ink)" stroke-width="1.5"'
     return [f'<line x1="{x1:.1f}" y1="{y:.1f}" x2="{x2:.1f}" y2="{y:.1f}" {line}/>'] + [
@@ -316,16 +317,19 @@ def latency_marks(offered, values, stack):
 
 
 def latency_chart(document, values, run):
-    """The p99 at each rate, or, where the floor did not hold a rate it reached, a chart that says
-    why it is not drawn."""
+    """The p99 at each rate below the floor's fault, or, where fewer than two rates remain, a chart
+    that says why it is not drawn."""
     fault = floor_fault(values)
-    if fault is not None:
+    offered = latency_rates(values)
+    if not offered:
         return latency_withheld(document, run, fault)
-    offered = rates(values)
     stacks = [stack for stack in (*RESOLVERS, FLOOR) if any(stack in values[("rate", rate)] for rate in offered)]
     marks = {stack: latency_marks(offered, values, stack) for stack in stacks}
     rules = [f"At most {document['in_flight_max']} lookups in flight. A latency counts from when its lookup is due. "
              "A small dot is one round that reached the rate."]
+    if fault is not None:
+        rules.append(f"Rates from {fault:,} a second are not drawn: with no resolver, raw UDP had a p99 over "
+                     f"{BOUND_MS:g} ms there, which measures the machine.")
     title = f"p99 latency at each rate offered, with the bound of {BOUND_MS:g} ms"
     head, top = heading(title, preamble(document, run, rules))
     numbers = [number for points, _ in marks.values() for _, _, _, each in points for number in each]
@@ -333,7 +337,8 @@ def latency_chart(document, values, run):
     y_span = ladder_around(min(numbers), max(max(numbers), BOUND_MS * 1.5))
     behind = {}
     for stack in stacks:
-        if marks[stack][1] is not None:
+        # A stack that fell behind past the last rate drawn has no cross.
+        if marks[stack][1] is not None and marks[stack][1] <= offered[-1]:
             behind.setdefault(marks[stack][1], []).append(stack)
     # A strip above the plot holds a cross for each stack at the first rate it fell behind, one
     # under another where two fell behind at one rate.
@@ -366,7 +371,8 @@ def latency_chart(document, values, run):
 
 
 def latency_withheld(document, run, rate):
-    """The latency chart of a run in which the floor did not hold a rate it reached."""
+    """The latency chart of a run in which the floor held fewer than two rates below its fault."""
+    assert rate is not None
     title = "p99 latency at each rate offered: not drawn for this run"
     lines = [f"With no resolver, raw UDP queries had a p99 over {BOUND_MS:g} ms at {rate:,} lookups a second.",
              "That p99 measures the machine and not a resolver, so this run draws no latency chart.",

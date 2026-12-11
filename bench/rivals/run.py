@@ -159,7 +159,8 @@ def machine():
 
 def cpu_model(info, fallback):
     """The CPU's name from /proc/cpuinfo: x86-64 names it, and Arm gives a part number. A part this
-    file does not know is named with its maker, or as the machine when the maker is unknown too."""
+    file does not know is named by its maker, or by the machine when the maker is unknown too, and
+    by its number, so that a chart says which CPU ran it."""
     name = re.search(r"^model name\s*:\s*(.+)$", info, re.M)
     if name:
         return name.group(1)
@@ -170,7 +171,7 @@ def cpu_model(info, fallback):
         return CPU_PARTS[part.group(1)]
     maker = re.search(r"^CPU implementer\s*:\s*(\S+)", info, re.M)
     known = maker and maker.group(1) in CPU_IMPLEMENTERS
-    return f"{CPU_IMPLEMENTERS[maker.group(1)]} {fallback}" if known else fallback
+    return f"{CPU_IMPLEMENTERS[maker.group(1)] if known else fallback} part {part.group(1)}"
 
 
 def progress(index, value):
@@ -307,8 +308,9 @@ def test():
     # The CPU's name: x86-64's model name, a known Arm part, a known maker, or the machine.
     assert cpu_model("model name\t: AMD EPYC 7763\n", "x86_64") == "AMD EPYC 7763"
     assert cpu_model("CPU implementer\t: 0x41\nCPU part\t: 0xd49\n", "aarch64") == "Neoverse-N2"
-    assert cpu_model("CPU implementer\t: 0x61\nCPU part\t: 0x000\n", "aarch64") == "Apple aarch64"
-    assert cpu_model("CPU implementer\t: 0x99\nCPU part\t: 0x000\n", "aarch64") == "aarch64"
+    assert cpu_model("CPU implementer\t: 0x61\nCPU part\t: 0x000\n", "aarch64") == "Apple part 0x000"
+    assert cpu_model("CPU implementer\t: 0x41\nCPU part\t: 0xd8e\n", "aarch64") == "Arm part 0xd8e"
+    assert cpu_model("CPU implementer\t: 0x99\nCPU part\t: 0x000\n", "aarch64") == "aarch64 part 0x000"
     value = {"stack": "floor", "kind": "closed", "load": 1, "lookups": 20, "elapsed_ns": 10**9, "failures": 0,
              "responder_busy": 0.5}
     assert progress(0, value) == "round 1 floor closed 1: 20/s, responder 50%, 0 failed"
