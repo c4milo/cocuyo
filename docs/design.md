@@ -2002,6 +2002,29 @@ what the table shows. That is what an end-to-end number is for: no unit test on 
 see a cost that changes nothing observable, and no microbenchmark row ran a drive over a settled
 lookup.
 
+### Against four other resolvers
+
+The README's charts compare cocuyo with c-ares, glibc's `getaddrinfo`, Go's resolver and
+hickory-resolver (§16 decision 68). `bench/rivals/README.md` names each program, and
+`.github/workflows/bench.yml` runs them on each release tag.
+
+- **The load.** Each client asks the responder of the comparison above for the A records of
+  20,000 distinct names, after 2,000 that it does not measure. A row either keeps 1, 16 or 128
+  lookups in flight, or offers 5,000 to 160,000 lookups a second with at most 128 in flight.
+- **The machine.** GitHub's `ubuntu-24.04-arm` runner, a Neoverse-N2 with four cores. Each client
+  runs on core 1 and the responder on core 2. A round runs each row of each client in turn, and
+  each value is the median of three rounds.
+- **Each rival's defaults.** c-ares runs its event thread. glibc runs one thread for each lookup in
+  flight, in a mount namespace whose `resolv.conf` names the responder and whose `nsswitch.conf`
+  asks DNS alone. Go's resolver dials the responder for each exchange. hickory-resolver runs on
+  Tokio's runtime and reads no hosts file. Each other option is the library's default.
+- **What a chart shows.** Lookups a second, CPU time of each thread of the client's process for
+  each lookup, its peak resident memory, and its p99 latency. A latency runs from when the lookup
+  was due to its result.
+
+These numbers come from a shared runner. They compare the resolvers with each other in one run,
+and no row of them enters this section.
+
 ## 12. Named limits
 
 Each limit lives in its module's `limits.zig` with a doc comment saying why that number, and is
@@ -5226,6 +5249,25 @@ step until `zig build test` passes.
 
     It amends decision 27: the engine plugs into the caller's loop through a host, and not through
     `*rotor.Loop`. Decision 28 stays: one engine on each loop, and one loop on each core.
+68. **The README charts cocuyo against four other resolvers, from each release tag.** Ruled by the
+    owner on 2026-12-10. §11, "Against four other resolvers", is the method.
+
+    - The rivals are c-ares, glibc's `getaddrinfo` on a pool of threads, Go's `net.Resolver` with
+      Go's own resolver, and hickory-resolver on Tokio. Each is a ruled dependency of the
+      comparison alone, built by `bench.yml`, and nothing in the library or the engine links it.
+    - The charts are throughput, CPU time a lookup, peak memory and p99 latency at fixed rates.
+    - Each `v*` tag runs `bench.yml` on GitHub's `ubuntu-24.04-arm` runner, as colibri's decision
+      185 does. A job with a write token draws the charts, writes them to the branch `charts`, and
+      puts a section on them in the release's notes. A person can run it on a commit by hand.
+    - No number from a shared runner enters §11. The charts compare resolvers on one machine in one
+      run, and §11 keeps the numbers of a quiet machine.
+
+    Rejected on 2026-12-10:
+
+    - SVGs committed by hand from one run. They grow stale between releases, and each redraw is a
+      commit.
+    - c-ares alone. A reader who leaves c-ares also asks about the system resolver and the
+      resolvers of Go and Rust.
 
 ## 17. Questions for the owner
 

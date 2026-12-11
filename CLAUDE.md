@@ -166,9 +166,11 @@ The architecture depends on every rule in this section.
   cocuyo the way a consumer does, and it sits outside every linted directory because a nested
   build leaves packages beside it. `bench/` is outside the module
   graph and may read a clock; it is linted and formatted like `src/`, and it gets a module graph
-  of its own at ReleaseSafe from `build/bench.zig`. Its programs `bench` and `bench-cares` export
-  a `memset` of their own on Linux under Zig 0.16 (`bench/memset.zig`); `bench/count.zig` exports
-  none, and nothing under `src/` or `io/` ever does.
+  of its own at ReleaseSafe from `build/bench.zig`. Its programs `bench`, `bench-cares`,
+  `bench-rivals-client` and `bench-rivals-responder` export a `memset` of their own on Linux under
+  Zig 0.16 (`bench/memset.zig`); `bench/count.zig` exports none, and nothing under `src/` or `io/`
+  ever does. `bench/rivals/` holds the Go and Rust clients of the comparison with four other
+  resolvers, and its two scripts.
 - `spec/lean/` holds the Lean models of design §5 and of §19 step 14, and the lookup's
   proofs, a Lake package of its own that pepegrillo's `lean` tool builds (`tools/lean.zig`).
   `spec/tla/engine/` holds the engine model in TLA+, which TLC checks and walks (design §16
@@ -210,6 +212,11 @@ The architecture depends on every rule in this section.
   approved by the owner on 2026-11-03 (c4milo/cocuyo#59, design §25 step 17), with Docker and a
   Rust toolchain in its one CI job: `tools/conformance/run.sh` fetches it at a pinned commit and
   checks its tree id, and nothing in the library builds, links or imports it.
+  Go, Rust, hickory-resolver and glibc's `getaddrinfo` are ruled dependencies of the comparison
+  with four other resolvers alone, approved by the owner on 2026-12-10 (design §16 decision 68),
+  beside c-ares. `bench/rivals/go/go.mod`, `bench/rivals/hickory/rust-toolchain.toml` and its
+  `Cargo.lock` pin them, only `bench.yml` builds them, and nothing in the library or the engine
+  links them.
 - Weakening an assertion or a check to make a test pass.
 - Adding anything §1 puts out of scope: mDNS, zone transfers, nsswitch, IDN, the platform resolver
   configuration of §14. DNSSEC validation was decided in on 2026-10-31: both stages of design §25,
@@ -285,6 +292,15 @@ The architecture depends on every rule in this section.
   rotor (`build/modules.zig`). It links libraries the gate must not
   require, so it and its tests (`zig build test-cares`) run only when asked. The numbers go in
   design §11 beside cocuyo's, with the c-ares version the binary prints.
+- Rivals: `python3 bench/rivals/run.py [--rounds <n>] [--port <port>] [--stacks <a,b>] <out.json>`
+  measures cocuyo, c-ares, glibc's `getaddrinfo`, Go's resolver and hickory-resolver against one
+  responder, and `python3 bench/rivals/chart.py draw <out.json> <folder>` draws the README's charts
+  (design §16 decision 68, `bench/rivals/README.md`). `zig build bench-rivals -Dcares=<prefix>`
+  builds the Zig client and the responder. It needs Go and cargo too, and glibc's client runs only
+  on Linux with `--port 53` and `sudo -n`. `.github/workflows/bench.yml` runs it on each `v*` tag on
+  GitHub's `ubuntu-24.04-arm` runner and writes the charts to the branch `charts`; no number from
+  another machine is published. `run.py --test` and `chart.py --test` check the two scripts, and
+  CI's `engine` job runs them.
 - Threads: `zig build example-threads-rotor` runs two engines on two threads of one image, each
   on its own rotor loop, against a responder on the loopback (design §24 step 6); CI runs it on
   macOS and Linux. With `-Dsanitize-thread` (Linux) it is built with every module under

@@ -105,3 +105,8 @@ pub const us_per_ms = 1_000;
 /// What the responder's queue holds: the c-ares side and cocuyo's each send one datagram per
 /// lookup in flight, so this is the most that can be waiting.
 pub const socket_buffer_bytes = 4 * 1024 * 1024;
+
+/// The rivals' comparison: the KiB a peak resident set is counted in, and the longest line of
+/// JSON a client prints.
+pub const bytes_per_kib = 1024;
+pub const report_bytes_max = 512;

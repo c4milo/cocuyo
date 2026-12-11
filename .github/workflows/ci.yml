@@ -223,6 +223,11 @@ jobs:
         run: zig build example-threads-rotor -Dsanitize-thread=true
       - name: The comparison, for the log and not for the record
         run: zig build bench-cares "-Dcares=$CARES_PREFIX"
+      - name: The README charts' Zig client and responder build, and their scripts pass their tests
+        run: |
+          zig build bench-rivals "-Dcares=$CARES_PREFIX"
+          python3 bench/rivals/run.py --test
+          python3 bench/rivals/chart.py --test
 
   spec:
     name: Linux, the Lean and TLA+ models against the code

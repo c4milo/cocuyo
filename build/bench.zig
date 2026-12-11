@@ -54,7 +54,13 @@ pub fn add(
     test_step.dependOn(run_tests);
     tool_test_step.dependOn(run_tests);
 
-    add_cares(b, target, graph, debug_graph, rotor, sanitize_thread);
+    const prefix = b.option(
+        []const u8,
+        "cares",
+        "The c-ares install prefix for bench-cares and bench-rivals (default " ++ cares_prefix_default ++ ")",
+    ) orelse cares_prefix_default;
+    add_cares(b, target, graph, debug_graph, prefix, rotor, sanitize_thread);
+    add_rivals(b, target, graph, prefix, rotor);
     add_log(b, target, graph, test_step);
     add_dnssec(b, target, graph, test_step);
 }
@@ -120,14 +126,10 @@ fn add_cares(
     target: std.Build.ResolvedTarget,
     graph: modules.Graph,
     debug_graph: modules.Graph,
+    prefix: []const u8,
     rotor: ?*std.Build.Dependency,
     sanitize_thread: bool,
 ) void {
-    const prefix = b.option(
-        []const u8,
-        "cares",
-        "The c-ares install prefix for bench-cares (default " ++ cares_prefix_default ++ ")",
-    ) orelse cares_prefix_default;
     // The comparison's driver shares state between two threads, ours and c-ares's, and every race
     // it has had lived there. ThreadSanitizer sees an access to shared state that nothing orders,
     // whether or not the bad interleaving happened in the run. Off by default: Zig 0.16 cannot
@@ -135,7 +137,7 @@ fn add_cares(
     // instrumented; the engine and rotor under it are not, and hold no state two threads share,
     // which the two-engine example shows under the sanitizer (`build/examples.zig`).
 
-    const test_module = cares_module(b, target, .Debug, prefix, debug_graph, rotor);
+    const test_module = cares_module(b, "bench/cares.zig", target, .Debug, prefix, debug_graph, rotor);
     test_module.sanitize_thread = sanitize_thread;
     // Zig 0.16's own x86_64 backend, the default for Debug there, instruments nothing and says
     // nothing about it; LLVM does the instrumenting. The control is built the same way, so it
@@ -148,7 +150,7 @@ fn add_cares(
     const test_cares = b.step("test-cares", "Run the comparison's own tests alone");
     test_cares.dependOn(&run_tests.step);
 
-    const module = cares_module(b, target, .ReleaseSafe, prefix, graph, rotor);
+    const module = cares_module(b, "bench/cares.zig", target, .ReleaseSafe, prefix, graph, rotor);
     const exe = b.addExecutable(.{ .name = "bench-cares", .root_module = module });
     const run = b.addRunArtifact(exe);
     run.step.dependOn(&run_tests.step);
@@ -158,6 +160,36 @@ fn add_cares(
 
     const step = b.step("bench-cares", "Measure query build and response parse against c-ares");
     step.dependOn(&run.step);
+}
+
+/// `zig build bench-rivals`: the programs of the rivals' comparison (bench/rivals/README.md), which
+/// bench/rivals/run.py runs from `zig-out/bin`: the responder, and the client that drives cocuyo's
+/// engine, c-ares and the C library's `getaddrinfo`. The client links c-ares, so the gate never
+/// builds it, and CI's c-ares job does.
+fn add_rivals(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    graph: modules.Graph,
+    prefix: []const u8,
+    rotor: ?*std.Build.Dependency,
+) void {
+    const step = b.step("bench-rivals", "Build the programs that bench/rivals/run.py runs");
+    const client_module = cares_module(b, "bench/rivals_client.zig", target, .ReleaseSafe, prefix, graph, rotor);
+    const client = b.addExecutable(.{ .name = "bench-rivals-client", .root_module = client_module });
+    step.dependOn(&b.addInstallArtifact(client, .{}).step);
+    if (rotor) |dependency| {
+        if (modules.require_release_rotor(b, dependency, "the rivals' comparison")) |fail| step.dependOn(fail);
+    }
+    const responder_module = b.createModule(.{
+        .root_source_file = b.path("bench/rivals_responder.zig"),
+        .target = target,
+        .optimize = .ReleaseSafe,
+        .link_libc = true,
+    });
+    responder_module.addImport("cocuyo", graph.cocuyo);
+    modules.add_internal(responder_module, graph);
+    const responder = b.addExecutable(.{ .name = "bench-rivals-responder", .root_module = responder_module });
+    step.dependOn(&b.addInstallArtifact(responder, .{}).step);
 }
 
 /// ThreadSanitizer's exit status when it has reported a race.
@@ -189,6 +221,7 @@ pub fn sanitizer_control(
 /// place in the tree that binds the two, and not a library (step 13).
 fn cares_module(
     b: *std.Build,
+    root: []const u8,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
     prefix: []const u8,
@@ -196,7 +229,7 @@ fn cares_module(
     rotor: ?*std.Build.Dependency,
 ) *std.Build.Module {
     const module = b.createModule(.{
-        .root_source_file = b.path("bench/cares.zig"),
+        .root_source_file = b.path(root),
         .target = target,
         .optimize = optimize,
         .link_libc = true,

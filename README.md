@@ -223,10 +223,30 @@ Each transport needs a context and some lines in your build.
 
 ## Performance
 
-Measured on 2026-09-22 on an Apple M1 Pro under macOS 26.6.2, with Zig 0.16.0, ReleaseSafe and
-assertions on. [design §11](docs/design.md) has the method and each row.
+The charts compare cocuyo with c-ares, glibc's `getaddrinfo`, Go's resolver and
+hickory-resolver. Each release tag draws them again on GitHub's `ubuntu-24.04-arm` runner, an Arm
+Neoverse-N2 (design §16 decision 68). Each resolver runs on one core and asks one responder on the
+loopback for the A records of 20,000 distinct names, so no cache answers.
+[`bench/rivals/README.md`](bench/rivals/README.md) names each program and its version.
 
-Each operation, against c-ares 1.34.8's shipping build, in nanoseconds:
+**Throughput**, in lookups a second, with 1, 16 and 128 lookups in flight. Longer is better.
+
+![Bars of the lookups a second of each resolver on one Neoverse-N2 core, one panel for each of 1, 16 and 128 lookups in flight](https://raw.githubusercontent.com/c4milo/cocuyo/charts/throughput.svg)
+
+**CPU time a lookup**, at 5,000 and 20,000 lookups a second. Shorter is better.
+
+![Bars of the CPU time a lookup of each resolver, one panel for each of 5,000 and 20,000 lookups a second offered](https://raw.githubusercontent.com/c4milo/cocuyo/charts/cpu.svg)
+
+**Peak memory** of the process, with 1 and 128 lookups in flight. Shorter is better.
+
+![Bars of the peak resident memory of each resolver's process, one panel for each of 1 and 128 lookups in flight](https://raw.githubusercontent.com/c4milo/cocuyo/charts/memory.svg)
+
+**Latency**: the p99 at fixed rates, with a bound of 1 ms.
+
+![Lines of each resolver's p99 latency against the rate offered, on log scales, with the bound of 1 ms](https://raw.githubusercontent.com/c4milo/cocuyo/charts/latency.svg)
+
+Each operation against c-ares 1.34.8, in nanoseconds, on an Apple M1 Pro
+([design §11](docs/design.md) has the method):
 
 | Operation | cocuyo | c-ares |
 | --- | --- | --- |
@@ -236,19 +256,7 @@ Each operation, against c-ares 1.34.8's shipping build, in nanoseconds:
 | Parse 17 A records | 583.5 | 4,157.7 |
 
 c-ares builds and frees heap objects for each message, and cocuyo copies into memory you sized
-once. Against a network round trip of a millisecond, a user notices neither cost.
-
-End to end, each stack resolves 20,000 names against one responder on the loopback: cocuyo through
-its engine, and c-ares through its own event thread.
-
-| In flight | cocuyo lookups/s | c-ares lookups/s | cocuyo p99 | c-ares p99 |
-| --- | --- | --- | --- | --- |
-| 1 | 45,199 | 36,304 | 78 µs | 42 µs |
-| 16 | 110,194 | 87,306 | 409 µs | 272 µs |
-| 128 | 122,089 | 82,554 | 1,724 µs | 2,038 µs |
-
-cocuyo does 1.24 to 1.48 times the lookups of c-ares each second. The p99 of cocuyo at 1 in flight
-includes the process's first 20 ms, because cocuyo ran first: warm, it is 57 to 64 µs.
+once.
 
 Over a real ISP's log of 28 million questions, a cache of 1,024 entries for each client answers 49%
 to 60% of the questions with no packet. That is at most 2 points under the best eviction policy

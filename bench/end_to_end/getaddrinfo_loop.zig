@@ -1,0 +1,107 @@
+//! The C library's side of the rivals' comparison (bench/rivals/README.md): `getaddrinfo(3)` on a
+//! pool of threads, one thread for each lookup the schedule lets out at once, since each call
+//! blocks its thread until it has an answer. Each thread takes the next lookup, waits until it is
+//! due, and asks for its A record. The C library reads its server from `/etc/resolv.conf`, which
+//! names no port: bench/rivals/run.py runs this in a mount namespace whose `resolv.conf` names the
+//! responder, on port 53.
+const std = @import("std");
+const builtin = @import("builtin");
+const assert = std.debug.assert;
+const harness = @import("../harness.zig");
+const constants = @import("constants.zig");
+const schedule_module = @import("schedule.zig");
+const kernel = @import("kernel.zig");
+const Schedule = schedule_module.Schedule;
+const Outcome = schedule_module.Outcome;
+const Record = schedule_module.Record;
+const Names = schedule_module.Names;
+const c = @cImport({
+    @cInclude("netdb.h");
+    @cInclude("sys/socket.h");
+});
+
+/// The version of glibc, where the program links glibc.
+pub fn version() []const u8 {
+    if (builtin.os.tag == .linux and builtin.abi.isGnu()) {
+        const gnu = struct {
+            extern "c" fn gnu_get_libc_version() [*:0]const u8;
+        };
+        return std.mem.span(gnu.gnu_get_libc_version());
+    }
+    return "the system's";
+}
+
+/// What the threads of one row share.
+const Row = struct {
+    schedule: Schedule,
+    begin_ns: u64,
+    total: u32,
+    record: Record,
+    names: Names,
+    next: std.atomic.Value(u32) = .init(0),
+    failures: std.atomic.Value(u32) = .init(0),
+};
+
+/// Runs `total` lookups, each started when `schedule` says it is due, and writes each one's
+/// latency and lateness into `record`.
+pub fn run(schedule: Schedule, total: u32, record: Record, names: Names) !Outcome {
+    assert(schedule.in_flight >= 1 and schedule.in_flight <= constants.in_flight_max);
+    assert(record.holds(total));
+    const kernel_before = kernel.read();
+    var row: Row = .{ .schedule = schedule, .begin_ns = harness.now_ns(), .total = total, .record = record, .names = names };
+    var threads: [constants.in_flight_max]std.Thread = undefined;
+    var spawned: u32 = 0;
+    // A thread that started runs the row to its end, so a failed spawn still waits for it.
+    errdefer for (threads[0..spawned]) |thread| thread.join();
+    while (spawned < schedule.in_flight) : (spawned += 1) {
+        // Zig's default stack. glibc's resolver keeps large buffers on its thread's stack, and a
+        // frame larger than the guard page can step over it into another thread's memory.
+        threads[spawned] = try std.Thread.spawn(.{}, lookups, .{&row});
+    }
+    for (threads[0..spawned]) |thread| thread.join();
+    return .{
+        .elapsed_ns = harness.now_ns() - row.begin_ns,
+        .failures = row.failures.load(.acquire),
+        .in_flight_peak = schedule.in_flight,
+        .hits = 0,
+        .kernel = kernel.since(kernel_before, kernel.read()),
+    };
+}
+
+/// One thread: takes lookups in turn until none is left.
+fn lookups(row: *Row) void {
+    while (true) {
+        const index = row.next.fetchAdd(1, .monotonic);
+        if (index >= row.total) return;
+        const due = row.schedule.due_ns(row.begin_ns, index);
+        wait_until(due);
+        row.record.late[index] = harness.now_ns() - due;
+        if (!lookup(row.names.number(index))) _ = row.failures.fetchAdd(1, .monotonic);
+        row.record.latencies[index] = harness.now_ns() - due;
+    }
+}
+
+/// Asks for the A record of name `number`, and says whether an address came back.
+fn lookup(number: u32) bool {
+    var text: [constants.name_bytes]u8 = undefined;
+    const name = std.fmt.bufPrintZ(&text, "h{d}.example.", .{number}) catch unreachable;
+    var hints = std.mem.zeroes(c.struct_addrinfo);
+    hints.ai_family = c.AF_INET;
+    hints.ai_socktype = c.SOCK_DGRAM;
+    var result: ?*c.struct_addrinfo = null;
+    const status = c.getaddrinfo(name.ptr, null, &hints, &result);
+    if (result) |list| c.freeaddrinfo(list);
+    return status == 0;
+}
+
+fn wait_until(due_ns: u64) void {
+    while (true) {
+        const wait = due_ns -| harness.now_ns();
+        if (wait == 0) return;
+        const request: std.c.timespec = .{
+            .sec = @intCast(wait / constants.ns_per_s),
+            .nsec = @intCast(wait % constants.ns_per_s),
+        };
+        _ = std.c.nanosleep(&request, null);
+    }
+}

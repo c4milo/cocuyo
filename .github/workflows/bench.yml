@@ -1,0 +1,132 @@
+# The README's charts: cocuyo against c-ares, glibc's getaddrinfo, Go's resolver and
+# hickory-resolver (docs/design.md §11, "Against four other resolvers", and §16 decision 68).
+#
+#   - `measure` builds the five clients and the responder on GitHub's arm64 runner, runs three
+#     rounds of each row with bench/rivals/run.py, and draws the charts with bench/rivals/chart.py.
+#     The charts and their values go to the run's artifact, and the table to the run's summary.
+#   - `charts` writes them as the one commit of the branch `charts`, which the README shows them
+#     from. On a tag it then waits for the tag's release, attaches the charts to it, and puts a
+#     section on them in its notes. It is the one job with a write token, and runs only chart.py.
+#
+# Each `v*` tag runs both. A person runs `measure` by hand on any commit, and `charts` too with
+# `publish`. Zig and c-ares are pinned by their release assets' SHA-256, as ci.yml pins them. Go,
+# Rust and hickory-resolver are pinned by bench/rivals/go/go.mod, bench/rivals/hickory's
+# rust-toolchain.toml and its Cargo.lock. No third-party action runs here.
+name: bench
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Write the charts to the branch `charts`, which the README shows"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: "0.16.0"
+  CARES_VERSION: "1.34.8"
+
+jobs:
+  measure:
+    name: Linux arm64, cocuyo against four other resolvers
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Zig
+        run: |
+          set -euo pipefail
+          url="https://ziglang.org/download/${ZIG_VERSION}/zig-aarch64-linux-${ZIG_VERSION}.tar.xz"
+          sha="ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17"
+          curl -fsSL "$url" -o zig.tar.xz
+          echo "$sha  zig.tar.xz" | sha256sum -c -
+          tar -xf zig.tar.xz
+          echo "$PWD/zig-aarch64-linux-${ZIG_VERSION}" >> "$GITHUB_PATH"
+          # Zig 0.16 makes no tmp/ in a new global cache, and a zip package's fetch then fails.
+          cache_dir="$("$PWD/zig-aarch64-linux-${ZIG_VERSION}/zig" env | sed -n 's/^ *\.global_cache_dir = "\(.*\)",$/\1/p')"
+          test -n "$cache_dir"
+          mkdir -p "$cache_dir/tmp"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: bench/rivals/go/go.mod
+          cache: false
+      - name: Install Rust
+        run: |
+          set -euo pipefail
+          command -v rustup >/dev/null ||
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "${HOME}/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build c-ares
+        run: |
+          set -euo pipefail
+          url="https://github.com/c-ares/c-ares/releases/download/v${CARES_VERSION}/c-ares-${CARES_VERSION}.tar.gz"
+          sha="c222b6d681096f9444d2c4863d2c1174019e27cacca0a4a5c114d36dd7d7bf78"
+          curl -fsSL "$url" -o cares.tar.gz
+          echo "$sha  cares.tar.gz" | sha256sum -c -
+          tar -xf cares.tar.gz
+          cmake -S "c-ares-${CARES_VERSION}" -B cares-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PWD/cares-prefix" \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCARES_BUILD_TESTS=OFF \
+            -DCARES_BUILD_TOOLS=OFF
+          cmake --build cares-build --parallel
+          cmake --install cares-build
+          echo "CARES_PREFIX=$PWD/cares-prefix" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/cares-prefix/lib" >> "$GITHUB_ENV"
+      - name: The scripts' own tests
+        run: |
+          python3 bench/rivals/run.py --test
+          python3 bench/rivals/chart.py --test
+      # glibc's resolv.conf names no port, so the responder takes port 53, which an unprivileged
+      # process may bind once the kernel allows it.
+      - name: Let the responder bind port 53
+        run: sudo sysctl -w net.ipv4.ip_unprivileged_port_start=53
+      - name: Measure
+        run: python3 bench/rivals/run.py --port 53 rivals.json
+      - name: Draw the charts
+        run: |
+          python3 bench/rivals/chart.py draw rivals.json charts "${GITHUB_RUN_ID}"
+          cat charts/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rivals-charts
+          path: charts/
+
+  charts:
+    name: Linux, publish the charts
+    needs: measure
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    # chart.py waits up to an hour for a tag's release, which a person publishes after the tag.
+    timeout-minutes: 75
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      # GitHub's artifact storage answered 503 once in colibri's same job, so this tries four times.
+      - name: Take the charts
+        run: |
+          for attempt in 1 2 3 4; do
+            gh run download "${GITHUB_RUN_ID}" --name rivals-charts --dir charts && exit 0
+            rm -rf charts
+            sleep $((attempt * 30))
+          done
+          exit 1
+      - name: Publish the charts
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = push ]; then
+            python3 bench/rivals/chart.py publish charts "${GITHUB_REF_NAME}" "${GITHUB_RUN_ID}" "${GITHUB_REF_NAME}"
+          else
+            python3 bench/rivals/chart.py publish charts "${GITHUB_SHA::8}" "${GITHUB_RUN_ID}"
+          fi
