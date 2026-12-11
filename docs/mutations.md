@@ -12531,3 +12531,35 @@ it" now catches it. BF23 and BF24 put a part back on `Cache`, which the consumer
 | BF24 | `Cache` declares the length of its key index again | `zig build consumer-check` | `CAUGHT` |
 
 44 mutations, 44 `CAUGHT`. BF18 was `NOT CAUGHT` before its test.
+
+## A faster hit and put over the chunks
+
+2026-12-11. Design §11, the hit and the put since decision 69. Each change of that section adds
+its rows here.
+
+Change 1: a put in place writes over its own chunks when the new entry takes as many. HP1 to HP6
+break its checks. BF14 now breaks the release of a put in place that takes another count of
+chunks, the one path that still gives chunks back, and its text matches as before. TA6 breaks
+the TTL that both writes of the format write.
+
+A put in place that never writes over its own chunks, `false and` before the compare, is no bug:
+the pool gives back the same chunks in the same order, so no test can see it. The instruction
+count sees it: `cache-put` rises from 1,040 to 1,273, past the 2% of `zig build instructions`.
+That check runs on Linux alone, so the row is not in `tools/mutations/lookup.zon`, and it was
+counted by hand in an amd64 container.
+
+`zig build mutations -- lookup` ran HP1 to HP6 on the change. It ran again the older rows that aim
+at the files the change edits: TA6 to TA8, CZ29, CZ30, LM15, BF12, BF14, BF18 to BF20, BF23 and
+BF24. Each one was `CAUGHT`.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| HP1 | a put in place writes over its own chunks when the new entry takes fewer | `zig build test-cache` | `CAUGHT` |
+| HP2 | a put in place over its own chunks writes from the first octet, where the key is | `zig build test-cache` | `CAUGHT` |
+| HP3 | a put in place over its own chunks passes over one octet more than the key | `zig build test-cache` | `CAUGHT` |
+| HP4 | a writer over an entry's chunks takes chunks from the pool and does not follow the links | `zig build test-cache` | `CAUGHT` |
+| HP5 | a put in place over its own chunks keeps the old length | `zig build test-cache` | `CAUGHT` |
+| HP6 | a writer over an entry's chunks does not pass a link while it passes over the key | `zig build test-cache` | `CAUGHT` |
+| HP0 | a put in place never writes over its own chunks | the count of `cache-put`, by hand | `CAUGHT` |
+
+7 mutations, 7 `CAUGHT`.

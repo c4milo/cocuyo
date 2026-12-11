@@ -10,7 +10,10 @@ const limits = @import("limits.zig");
 const cache_chunks = @import("cache_chunks.zig");
 const cache_encode = @import("cache_encode.zig");
 const cache_storage = @import("cache_storage.zig");
+const cache_entry = @import("cache_entry.zig");
+const cache_slot = @import("cache_slot.zig");
 const fixtures = @import("fixtures.zig");
+const core = @import("core");
 const ask = fixtures.question;
 
 const ttl_seconds: u32 = 300;
@@ -18,6 +21,11 @@ const txt_code: u16 = 16;
 
 /// A TXT answer for `text` whose entry takes `chunks` chunks to the octet.
 fn answers_of_chunks(text: []const u8, chunks: usize) wire.Answers {
+    return answers_of_octets(text, chunks * constants.chunk_data_bytes, 'x');
+}
+
+/// A TXT answer for `text` whose entry takes `entry_bytes` octets, its data all `fill`.
+fn answers_of_octets(text: []const u8, entry_bytes: usize, fill: u8) wire.Answers {
     var answers = wire.Answers.init(.txt);
     answers.items.records.refs[0] = .{ .kind_code = txt_code, .ttl_seconds = ttl_seconds, .offset = 0, .len = 0 };
     answers.items.records.used = 0;
@@ -25,26 +33,52 @@ fn answers_of_chunks(text: []const u8, chunks: usize) wire.Answers {
     answers.ttl_seconds = ttl_seconds;
     const question = ask(text);
     const empty: cache_encode.Entry = .{ .name = &question.name, .kind = .txt, .answers = &answers, .ttl_seconds = ttl_seconds, .chain = null };
-    const used = chunks * constants.chunk_data_bytes - cache_encode.bytes_of(&empty);
-    @memset(answers.items.records.bytes[0..used], 'x');
+    const used = entry_bytes - cache_encode.bytes_of(&empty);
+    @memset(answers.items.records.bytes[0..used], fill);
     answers.items.records.refs[0].len = @intCast(used);
     answers.items.records.used = @intCast(used);
     // The entry points at the answers, so it measures the data just written.
-    std.debug.assert(cache_encode.bytes_of(&empty) == chunks * constants.chunk_data_bytes);
+    std.debug.assert(cache_encode.bytes_of(&empty) == entry_bytes);
     return answers;
 }
 
 fn put_txt(table: *cache.Cache, text: []const u8, chunks: usize) void {
-    const answers = answers_of_chunks(text, chunks);
+    put_txt_octets(table, text, chunks * constants.chunk_data_bytes, 'x');
+}
+
+fn put_txt_octets(table: *cache.Cache, text: []const u8, entry_bytes: usize, fill: u8) void {
+    const answers = answers_of_octets(text, entry_bytes, fill);
+    table.put(&txt(text), &answers, null, .unchecked, 0);
+}
+
+fn txt(text: []const u8) core.Question {
     var question = ask(text);
     question.kind = .txt;
-    table.put(&question, &answers, null, .unchecked, 0);
+    return question;
+}
+
+/// The slot that holds the TXT entry of `text`.
+fn slot_of(table: *cache.Cache, text: []const u8) *cache_slot.Slot {
+    const question = txt(text);
+    return &table.slots[cache_entry.find(table, &question, cache_entry.hash_of(table, &question)).?];
+}
+
+/// Whether the TXT entry of `text` holds `entry_bytes` octets, its record data all `fill`, under
+/// its key folded.
+fn holds_octets(table: *cache.Cache, text: []const u8, entry_bytes: usize, fill: u8) !void {
+    const hit = table.get(&txt(text), 0).?;
+    const put = answers_of_octets(text, entry_bytes, fill);
+    const records = hit.answers.records();
+    try testing.expectEqual(put.items.records.used, records.used);
+    for (records.bytes[0..records.used]) |octet| try testing.expectEqual(fill, octet);
+    var folded = ask(text).name;
+    folded.fold_case();
+    try testing.expectEqualSlices(u8, folded.wire(), hit.name.wire());
+    try testing.expectEqual(@as(u16, @intCast(entry_bytes)), slot_of(table, text).entry_bytes);
 }
 
 fn holds(table: *cache.Cache, text: []const u8) bool {
-    var question = ask(text);
-    question.kind = .txt;
-    return table.get(&question, 0) != null;
+    return table.get(&txt(text), 0) != null;
 }
 
 test "a put runs the hand until it has its chunks, past slots that are free" {
@@ -94,6 +128,58 @@ test "a put in place that grows evicts another entry and keeps its own place and
     try testing.expectEqual(grown.items.records.used, hit.answers.records().used);
     try testing.expectEqual(@as(usize, 3), table.len());
     try testing.expectEqual(@as(u32, 83 - 3 - 30 - 21), table.pool.free_count);
+}
+
+test "a put in place of as many chunks writes over them, and leaves the key and the pool as they were" {
+    var fixture: fixtures.Fixture(20) = .{};
+    var table = fixture.init();
+    put_txt(&table, "a.example", 2);
+    // b grows and then shrinks, so two chunks are on the list of freed chunks.
+    put_txt(&table, "b.example", 1);
+    put_txt(&table, "b.example", 3);
+    put_txt(&table, "b.example", 1);
+    const first = slot_of(&table, "a.example").first;
+    const second_chunk = table.pool.chunks[first].next;
+    const pool = table.pool;
+    try testing.expect(pool.freed != cache_chunks.none);
+    // Seven octets fewer, still two chunks, the question in capitals: the key stays as it was.
+    put_txt_octets(&table, "A.EXAMPLE", 2 * constants.chunk_data_bytes - 7, 'y');
+    try testing.expectEqual(first, slot_of(&table, "a.example").first);
+    try testing.expectEqual(second_chunk, table.pool.chunks[first].next);
+    try testing.expectEqual(pool.free_count, table.pool.free_count);
+    try testing.expectEqual(pool.fresh, table.pool.fresh);
+    try testing.expectEqual(pool.freed, table.pool.freed);
+    try holds_octets(&table, "a.example", 2 * constants.chunk_data_bytes - 7, 'y');
+    try holds_octets(&table, "b.example", constants.chunk_data_bytes, 'x');
+}
+
+test "a put in place of fewer chunks gives its own back, and takes the first of them again" {
+    var fixture: fixtures.Fixture(20) = .{};
+    var table = fixture.init();
+    put_txt(&table, "a.example", 3);
+    put_txt(&table, "b.example", 1);
+    const first = slot_of(&table, "a.example").first;
+    const second_chunk = table.pool.chunks[first].next;
+    const free_count = table.pool.free_count;
+    put_txt_octets(&table, "a.example", constants.chunk_data_bytes, 'y');
+    try testing.expectEqual(first, slot_of(&table, "a.example").first);
+    try testing.expectEqual(second_chunk, table.pool.freed);
+    try testing.expectEqual(free_count + 2, table.pool.free_count);
+    try holds_octets(&table, "a.example", constants.chunk_data_bytes, 'y');
+    try holds_octets(&table, "b.example", constants.chunk_data_bytes, 'x');
+}
+
+test "a put in place over a key that ends past the first chunk writes after the key" {
+    var fixture: fixtures.Fixture(20) = .{};
+    var table = fixture.init();
+    // A key of 72 octets: its length and the first 59 fill the first chunk.
+    const text = "aaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccc.example";
+    try testing.expectEqual(@as(usize, 72), ask(text).name.len);
+    put_txt(&table, text, 3);
+    const free_count = table.pool.free_count;
+    put_txt_octets(&table, text, 3 * constants.chunk_data_bytes - 1, 'y');
+    try testing.expectEqual(free_count, table.pool.free_count);
+    try holds_octets(&table, text, 3 * constants.chunk_data_bytes - 1, 'y');
 }
 
 test "a cache that turns over its names reuses freed chunks and writes no fresh one" {

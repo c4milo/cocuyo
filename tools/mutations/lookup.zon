@@ -4683,4 +4683,59 @@
         },
         .caught_by = .{ .step = "consumer-check" },
     },
+
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP1",
+        .what = "a put in place writes over its own chunks when the new entry takes fewer",
+        .edits = .{
+            .{ .file = "src/cache/cache.zig", .old = "            if (cache_chunks.chunks_of(slot.entry_bytes) == chunks) {", .new = "            if (cache_chunks.chunks_of(slot.entry_bytes) >= chunks) {" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP2",
+        .what = "a put in place over its own chunks writes from the first octet, where the key is",
+        .edits = .{
+            .{ .file = "src/cache/cache_encode.zig", .old = "        .skip => writer.skip(key_bytes(entry.name)),", .new = "        .skip => {}," },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP3",
+        .what = "a put in place over its own chunks passes over one octet more than the key",
+        .edits = .{
+            .{ .file = "src/cache/cache_encode.zig", .old = "        .skip => writer.skip(key_bytes(entry.name)),", .new = "        .skip => writer.skip(key_bytes(entry.name) + 1)," },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP4",
+        .what = "a writer over an entry's chunks takes chunks from the pool and does not follow the links",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        if (self.follow) {", .new = "        if (false) {" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP5",
+        .what = "a put in place over its own chunks keeps the old length",
+        .edits = .{
+            .{ .file = "src/cache/cache.zig", .old = "        assert(writer.finish() == slot.first);\n        slot.entry_bytes = @intCast(entry_bytes);\n", .new = "        assert(writer.finish() == slot.first);\n" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP6",
+        .what = "a writer over an entry's chunks does not pass a link while it passes over the key",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "            if (self.offset == constants.chunk_data_bytes) self.advance();\n            const part = @min(constants.chunk_data_bytes - self.offset, rest);", .new = "            const part = @min(constants.chunk_data_bytes - self.offset, rest);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
 }

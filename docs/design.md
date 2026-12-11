@@ -1724,6 +1724,48 @@ What the rows say:
   6% above the table, with another process on one core. A copy of the name by hand was not tried,
   since this section applies no specialised memcpy (below).
 
+**The hit and the put since decision 69.** On 2026-12-11 the owner asked to win back the time of
+decision 69, and to keep its memory and its hit rate. A profile under cachegrind named the costs,
+and the owner admitted three changes. Each change is a commit of its own, with its table here.
+
+Each table gives five paired runs on the same M1 Pro, macOS 26.6.2, on mains power, with
+`zig build bench` and Zig 0.16.0. Each pair ran the commit before the change, and then the commit
+with it. Each cell gives the median of the five medians, in nanoseconds. The spread of a cell is
+its slowest run less its fastest, over its median. Before each run the 5-minute load average was
+under 3. The instruction counts are from cachegrind 3.26.0 in an amd64 container, counted as
+`zig build instructions` counts them.
+
+Change 1, a put in place over its own chunks. The load average stayed between 2.72 and 2.99, and
+no cell's spread passed 1.7%.
+
+| Case | Before | After | Change |
+| --- | --- | --- | --- |
+| cache hit, one entry, hot | 40.9 | 40.7 | −0.2 |
+| cache hit, rotating over 1024 entries | 50.1 | 50.1 | 0.0 |
+| cache miss, 1024 entries, a young index | 12.9 | 12.9 | 0.0 |
+| cache miss, 1024 entries, after churn | 35.0 | 34.9 | −0.1 |
+| cache put, replacing an entry in place | 50.3 | 43.5 | −6.8 |
+| cache put, evicting, 1024 entries and the table full | 90.4 | 89.6 | −0.8 |
+
+- A put in place whose entry takes as many chunks keeps its chunks, and writes after the key they
+  hold. Before the change it gave its chunks back, ran the hand and took the same chunks again,
+  since the pool gives back the chunks freed last first. It won in each of the five pairs.
+- The win is under a fifth of the row, so it must hold on a second CPU model too
+  (`docs/performance.md`). The second model here is the M1 Pro's efficiency cores, a second core
+  design on the same chip and not a second machine. In five pairs under `taskpolicy -b`, the put
+  in place fell from 351.6 ns to 277.3 ns, and it won in each pair. Those cores run at a varied
+  clock, and no other row moved past its spread, which reached 15.7%.
+- On x86-64, `cache-put` fell from 1,271 instructions to 1,040. `cache-put-evict` moved from
+  1,685 to 1,687, under 2%, so `bench/instructions.zon` keeps its count. No other count moved.
+- The other rows do not take the changed path, and they do not move past the noise.
+- The first build of the change did not fold the key of a put in place, since that put does not
+  write it. The fold moved into `keep`, just before the write copies the key out. A put in place
+  then took 40.9 ns, but an evicting put took 103.9 ns against 91.0 ns, in five pairs. The likely
+  cause is the copy, which waited on the stores of the fold. The fold is now where it was, before
+  the search, and the evicting put lost nothing (`docs/performance.md`, Pitfalls).
+- In that first build, an `inline` on the two helpers that both writes of the format call did not
+  move the evicting put, so the change applies none.
+
 What the table says, against the estimates:
 
 - The estimates hold, and were pessimistic. A query builds in 9 ns. A response with one record
@@ -6978,9 +7020,10 @@ const Key = packed struct(u64) { hash: u32, slot: u16, state: u16 };
   where it stopped, or the oldest entry, toward the newest; an expired entry is evicted on sight;
   a visited entry has its bit cleared and stays; an unvisited entry is evicted. The hand goes on
   until the put has its room, so a large answer may evict several small ones. A put in place
-  gives its own chunks back first, and the hand passes over its entry. The walk is bounded by
-  twice the slot count: one pass clears every bit, and the next evicts each entry but the one
-  kept, after which the pool is free. That bound is asserted (§16 decision 69).
+  whose entry takes as many chunks as before writes over them, after the key they hold. Any other
+  put in place gives its own chunks back first, and the hand passes over its entry. The walk is
+  bounded by twice the slot count: one pass clears every bit, and the next evicts each entry but
+  the one kept, after which the pool is free. That bound is asserted (§16 decision 69).
 - A put writes the entry in the cache's own format (`src/cache/cache_encode.zig`): the key name
   folded, then the answers in use, then the chain when one reached them. An address keeps its
   family. A hit reads the entry back into the scratch, and `Hit` points there until the next

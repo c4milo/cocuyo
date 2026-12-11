@@ -32,7 +32,7 @@ const Scratch = cache_slot.Scratch;
 
 /// What a put keeps of one entry.
 pub const Entry = struct {
-    /// The key, folded.
+    /// The key, folded. `write` writes it as it is, so a put folds it first.
     name: *const Name,
     kind: Kind,
     /// The answers of an answered entry, or null for a negative or a failure.
@@ -80,6 +80,11 @@ fn name_bytes(length: usize) usize {
     return name_length_bytes + length;
 }
 
+/// The octets of the key `name` at the start of an entry: its length, then its wire form.
+pub fn key_bytes(name: *const Name) usize {
+    return name_bytes(name.len);
+}
+
 /// The octets `write` writes for `entry`, to the octet.
 pub fn bytes_of(entry: *const Entry) usize {
     var total = name_bytes(entry.name.len);
@@ -113,10 +118,20 @@ fn owners_bytes(aliases: *const core.Aliases) usize {
     return aliases.ends[aliases.count - 1];
 }
 
-/// Writes `entry` into the chunks the writer takes: `bytes_of(entry)` octets.
-pub fn write(writer: *Writer, entry: *const Entry) void {
+/// What `write` does with the key: writes it, or passes over it in chunks that hold it already.
+/// A put in place writes over its own chunks after the key (`Cache.rewrite`).
+pub const Key = enum { write, skip };
+
+/// Writes `entry` into the chunks the writer takes: `bytes_of(entry)` octets. `key` is known at
+/// compile time, so each of the two puts has its own copy, with one caller, which the compiler
+/// inlines. One function with a key known at run time, or two with a shared part, made calls of
+/// what was inlined, and a put that adds an entry took 9 to 25 instructions more on x86-64.
+pub fn write(writer: *Writer, entry: *const Entry, comptime key: Key) void {
     assert(entry.name.len >= 1);
-    write_name(writer, entry.name);
+    switch (key) {
+        .write => write_name(writer, entry.name),
+        .skip => writer.skip(key_bytes(entry.name)),
+    }
     if (entry.answers) |answers| {
         assert(answers.kind == entry.kind);
         // A put refuses answers marked truncated (RFC 1035 §7.4), and a life over their own TTL.

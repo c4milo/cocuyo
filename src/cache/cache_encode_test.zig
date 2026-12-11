@@ -24,7 +24,7 @@ const Rig = struct {
         var pool = cache_chunks.Pool.init(&self.chunks);
         const entry_bytes = cache_encode.bytes_of(entry);
         var writer = cache_chunks.Writer.init(&pool, entry_bytes);
-        cache_encode.write(&writer, entry);
+        cache_encode.write(&writer, entry, .write);
         const first = writer.finish();
         const held: cache_encode.Held = .{ .kind = entry.kind, .answered = entry.answers != null, .aliased = entry.chain != null };
         cache_encode.read(&self.chunks, first, entry_bytes, held, &self.scratch);
@@ -189,7 +189,7 @@ test "a name that differs from the key in its length or one octet is not the key
     const entry: Entry = .{ .name = &www, .kind = .a, .answers = &one, .ttl_seconds = ttl_seconds, .chain = null };
     const entry_bytes = cache_encode.bytes_of(&entry);
     var writer = cache_chunks.Writer.init(&pool, entry_bytes);
-    cache_encode.write(&writer, &entry);
+    cache_encode.write(&writer, &entry, .write);
     const first = writer.finish();
     try testing.expect(cache_encode.name_equal(&rig.chunks, first, entry_bytes, &(try Name.parse("WWW.EXAMPLE.COM."))));
     try testing.expect(!cache_encode.name_equal(&rig.chunks, first, entry_bytes, &(try Name.parse("www.example.co."))));
@@ -206,7 +206,7 @@ test "a name longer than its whole entry is not the key, and the compare reads n
     const entry_bytes = cache_encode.bytes_of(&entry);
     try testing.expectEqual(@as(usize, 1 + short.len), entry_bytes);
     var writer = cache_chunks.Writer.init(&pool, entry_bytes);
-    cache_encode.write(&writer, &entry);
+    cache_encode.write(&writer, &entry, .write);
     const first = writer.finish();
     const longer = try Name.parse("ab.");
     try testing.expect(longer.len > entry_bytes - 1);

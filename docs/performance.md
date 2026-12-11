@@ -143,6 +143,13 @@ Each as symptom, cause and rule.
   `next_part`. The hit then took 43.3 ns in a single run, and 40.8 ns as the median of five
   (design §11). A format read field by field gives each field a copy of its own size, and the
   machine code of the caller shows each call that stays (`otool -tV` on macOS).
+- **A copy read just after it is written.** On 2026-12-11 a put in place stopped the fold of its
+  key, which it does not write. The fold moved into `keep`, just before the write copies the key
+  out. The machine code of the fold did not change, but an evicting put took 13 ns more on the M1
+  Pro, and x86-64 counted 0.4% more instructions. The likely cause is the copy, which waited on
+  the stores of the fold. Folded before the search, as before, the key cost the evicting put
+  nothing (design §11). A row that moves past the noise while its count does not shows a wait,
+  not more work: look at what the slower code reads just after it writes it.
 
 ## Commands
 

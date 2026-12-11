@@ -255,7 +255,9 @@ pub const Cache = struct {
         assert(ttl >= 1);
         const expires_ns = now_ns + @as(u64, ttl) * constants.ns_per_s;
         const hash = cache_entry.hash_of(self, question);
-        // The key is kept folded: it is what a hit hands back.
+        // The key is kept folded: it is what a hit hands back. It is folded here, before the
+        // search: folded just before `keep` copies it out, the copy waited on the fold's stores,
+        // and a put that adds an entry took 13 ns more on an M1 Pro (docs/design.md §11).
         var name = question.name;
         name.fold_case();
         // The answers keep `ttl`, the life the entry is given, as their own TTL, which is theirs or
@@ -274,12 +276,16 @@ pub const Cache = struct {
         const entry_bytes = cache_encode.bytes_of(&entry);
         const chunks = cache_chunks.chunks_of(entry_bytes);
         if (cache_entry.find(self, question, hash)) |index| {
-            // Replaced in place, and the bit set: a name put twice is a name being used. Its own
-            // chunks go back first, and the hand passes over it while it makes room.
+            // Replaced in place, and the bit set: a name put twice is a name being used.
             const slot = &self.slots[index];
-            self.pool.release(slot.first, cache_chunks.chunks_of(slot.entry_bytes));
-            cache_sweep.make_room(self, .{ .slot = false, .chunks = chunks, .keep = index }, now_ns);
-            self.keep(slot, &entry, entry_bytes);
+            if (cache_chunks.chunks_of(slot.entry_bytes) == chunks) {
+                self.rewrite(slot, &entry, entry_bytes);
+            } else {
+                // Its own chunks go back first, and the hand passes over it while it makes room.
+                self.pool.release(slot.first, cache_chunks.chunks_of(slot.entry_bytes));
+                cache_sweep.make_room(self, .{ .slot = false, .chunks = chunks, .keep = index }, now_ns);
+                self.keep(slot, &entry, entry_bytes);
+            }
             slot.outcome = outcome;
             slot.expires_ns = expires_ns;
             slot.visited = true;
@@ -310,8 +316,21 @@ pub const Cache = struct {
     /// Writes `entry` into chunks of the pool, which holds room for it, and points `slot` at them.
     fn keep(self: *Cache, slot: *Slot, entry: *const cache_encode.Entry, entry_bytes: usize) void {
         var writer = cache_chunks.Writer.init(&self.pool, entry_bytes);
-        cache_encode.write(&writer, entry);
+        cache_encode.write(&writer, entry, .write);
         slot.first = writer.finish();
+        slot.entry_bytes = @intCast(entry_bytes);
+        slot.aliased = entry.chain != null;
+    }
+
+    /// Writes `entry` over the chunks of the entry that `slot` holds, which are as many as it
+    /// takes. Both hold the same key, folded, so the writer passes over it. The chunks, their links
+    /// and the pool end as a release and a `keep` would leave them, since the pool gives back the
+    /// chunks freed last first, in their order (docs/design.md §11).
+    fn rewrite(self: *Cache, slot: *Slot, entry: *const cache_encode.Entry, entry_bytes: usize) void {
+        assert(cache_chunks.chunks_of(slot.entry_bytes) == cache_chunks.chunks_of(entry_bytes));
+        var writer = cache_chunks.Writer.over(&self.pool, slot.first, entry_bytes);
+        cache_encode.write(&writer, entry, .skip);
+        assert(writer.finish() == slot.first);
         slot.entry_bytes = @intCast(entry_bytes);
         slot.aliased = entry.chain != null;
     }

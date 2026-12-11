@@ -94,7 +94,8 @@ pub const Pool = struct {
     }
 };
 
-/// Writes one entry of a length known before, into chunks it takes from the pool as it fills them.
+/// Writes one entry of a length known before, into chunks it takes from the pool as it fills them,
+/// or over the chunks of an entry that the pool holds already.
 pub const Writer = struct {
     pool: *Pool,
     first: u32,
@@ -103,6 +104,8 @@ pub const Writer = struct {
     offset: usize = 0,
     /// Octets of the entry still to write.
     left: usize,
+    /// Whether the writer follows the links of chunks that the entry holds, and takes none.
+    follow: bool = false,
 
     /// Takes the entry's first chunk. The pool holds `chunks_of(entry_bytes)` free chunks.
     pub fn init(pool: *Pool, entry_bytes: usize) Writer {
@@ -110,6 +113,32 @@ pub const Writer = struct {
         const first = pool.take();
         pool.chunks[first].next = none;
         return .{ .pool = pool, .first = first, .current = first, .left = entry_bytes };
+    }
+
+    /// A writer over the chunks of the entry that starts at `first`. The entry holds exactly
+    /// `chunks_of(entry_bytes)` chunks, so the writer takes no chunk and links none: a put in place
+    /// writes over its own chunks when the new entry takes as many (docs/design.md §11).
+    pub fn over(pool: *Pool, first: u32, entry_bytes: usize) Writer {
+        assert(first < pool.chunks.len);
+        assert(entry_bytes >= 1 and entry_bytes <= limits.entry_bytes_max);
+        return .{ .pool = pool, .first = first, .current = first, .left = entry_bytes, .follow = true };
+    }
+
+    /// Passes over the next `length` octets of an entry that a writer `over` writes. They hold
+    /// what the new entry holds there already, so nothing is written.
+    pub fn skip(self: *Writer, length: usize) void {
+        assert(self.follow);
+        assert(length <= self.left);
+        var rest = length;
+        var steps: usize = 0;
+        while (rest > 0) : (steps += 1) {
+            assert(steps <= limits.chunks_per_entry_max);
+            if (self.offset == constants.chunk_data_bytes) self.advance();
+            const part = @min(constants.chunk_data_bytes - self.offset, rest);
+            self.offset += part;
+            self.left -= part;
+            rest -= part;
+        }
     }
 
     pub fn write(self: *Writer, bytes: []const u8) void {
@@ -160,6 +189,13 @@ pub const Writer = struct {
     }
 
     fn advance(self: *Writer) void {
+        if (self.follow) {
+            // The entry's next chunk: it holds one more, since its chunks fit the new length.
+            self.current = self.pool.chunks[self.current].next;
+            assert(self.current < self.pool.chunks.len);
+            self.offset = 0;
+            return;
+        }
         const next = self.pool.take();
         self.pool.chunks[next].next = none;
         self.pool.chunks[self.current].next = next;
