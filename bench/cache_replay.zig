@@ -13,13 +13,11 @@ const Recording = recording_module.Recording;
 
 /// The largest cache a replay makes: `cache.limits.slots_max`, the most the library allows.
 pub const slots_max = cache_module.limits.slots_max;
-const keys_max = std.math.ceilPowerOfTwoAssert(usize, slots_max * cache_module.limits.keys_per_slot_min);
 
 const name_prefix = "n";
 const name_suffix = ".example.";
 
-var slots: [slots_max]cache_module.Cache.Slot = undefined;
-var keys: [keys_max]cache_module.Cache.Key = undefined;
+var memory: [cocuyo.Cache.bytes_for(slots_max)]u8 = undefined;
 
 pub fn NameText(comptime digits: usize) type {
     return [name_prefix.len + digits + name_suffix.len]u8;
@@ -45,10 +43,9 @@ const answer_address = cocuyo.Address.from_v4(.{ 192, 0, 2, 1 });
 
 /// Replays `recording` through a cache of `slot_count` slots, its hash keyed by `seed`.
 pub fn replay(comptime digits: usize, recording: *const Recording, slot_count: usize, seed: u64) Outcome {
-    std.debug.assert(slot_count >= 1 and slot_count <= slots_max);
-    const key_count = std.math.ceilPowerOfTwoAssert(usize, slot_count * cache_module.limits.keys_per_slot_min);
-    // `init` empties the slots it is handed, so a replay starts from an empty table.
-    var store = cache_module.Cache.init(slots[0..slot_count], keys[0..key_count], seed, cache_module.constants.ttl_seconds_max_default);
+    std.debug.assert(cocuyo.Cache.entries_valid(slot_count));
+    // `init` empties the cache it is handed, so a replay starts from an empty table.
+    var store = cocuyo.Cache.init(memory[0..cocuyo.Cache.bytes_for(slot_count)], seed, cache_module.constants.ttl_seconds_max_default);
     var outcome: Outcome = .{};
     for (recording.names, recording.times_ns) |index, now_ns| {
         var text: NameText(digits) = undefined;

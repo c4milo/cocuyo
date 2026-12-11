@@ -323,7 +323,7 @@ test "a reinit cancels a close_notify that never goes, and a later lookup gets i
     // event, and a later lookup that waits gets it (decision 49).
     var rig: TlsOneSlot = .{};
     try stall_close_notify(&rig, 128);
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 129, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 129, rig.loop.now());
     _ = try rig.engine.start(&question("example.net."), rig.loop.now());
     try expect_freed_at_cancel(&rig);
     try testing.expectEqual(@as(?cocuyo.Error, null), failure_of(try rig.until_result()));

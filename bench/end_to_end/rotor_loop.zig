@@ -34,7 +34,7 @@ var loop_memory: [rotor.Loop.memory_bytes(&loop_options)]u8 align(rotor.memory_a
 var engine: Resolver = undefined;
 /// The memory of the engine's cache, a slot for each of its lookups: the engine has the cache it
 /// is handed the memory of (docs/design.md §19 step 13), and the row of cache hits needs one.
-var cache_memory: cocuyo.Cache.Storage(constants.in_flight_max + 1) = undefined;
+var cache_memory: [cocuyo.Cache.bytes_for(constants.in_flight_max + 1)]u8 = undefined;
 /// Which lookup of the row each of the engine's slots holds, by the slot's index.
 var lookup_of: [constants.in_flight_max + 1]u32 = @splat(0);
 
@@ -42,12 +42,12 @@ var lookup_of: [constants.in_flight_max + 1]u32 = @splat(0);
 /// due and asking the name `names` gives it, and writes each one's latency and lateness into
 /// `record`. Repeated names are each asked once first, unmeasured, so the cache holds them.
 pub fn run(port: u16, schedule: Schedule, total: u32, record: Record, names: Names) !Outcome {
-    return run_with_cache(port, schedule, total, record, names, cache_memory.slices());
+    return run_with_cache(port, schedule, total, record, names, &cache_memory);
 }
 
 /// `run`, with the engine's cache in `cache`: the rivals' comparison hands it a cache of
-/// `rivals_cache_slots` (bench/rivals/README.md).
-pub fn run_with_cache(port: u16, schedule: Schedule, total: u32, record: Record, names: Names, cache: cache_module.Slices) !Outcome {
+/// `rivals_cache_entries` (bench/rivals/README.md).
+pub fn run_with_cache(port: u16, schedule: Schedule, total: u32, record: Record, names: Names, cache: []u8) !Outcome {
     assert(schedule.in_flight >= 1 and schedule.in_flight <= constants.in_flight_max);
     assert(record.holds(total));
     const servers = [_]cocuyo.Server{.{ .endpoint = .{ .address = cocuyo.Address.from_v4(constants.loopback_v4), .port = port } }};

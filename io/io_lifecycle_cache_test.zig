@@ -1,6 +1,5 @@
 //! The memory of the engine's cache, which is the caller's (docs/design.md §19 step 13, the
-//! cache's memory; §16 decision 37): `init` and `reinit` are handed the slots and the key index,
-//! or none. An engine handed memory answers a repeated question from it and sends nothing, one
+//! cache's memory; §16 decisions 37 and 69): `init` and `reinit` are handed a buffer, or none. An engine handed memory answers a repeated question from it and sends nothing, one
 //! handed none asks its servers again, and `reinit` takes the same memory, other memory or none.
 //! The cap on a TTL is the configuration's. The rig is the one `io_sim_test.zig` builds.
 const std = @import("std");
@@ -45,13 +44,10 @@ fn ask(rig: *Rig, name: []const u8) !Asked {
     return .{ .sent = sent, .ttl_seconds = ttl_seconds };
 }
 
-/// `slot_count` slots of the rig's memory and the least key index they take, as a caller that
-/// read the count at run time hands them over.
-fn part_of(rig: *Rig, slot_count: usize) cache.Slices {
-    return .{
-        .slots = rig.cache_memory.slots[0..slot_count],
-        .keys = rig.cache_memory.keys[0..cocuyo.Cache.keys_for(slot_count)],
-    };
+/// The octets of `entries` answers at the start of the rig's memory, as a caller that read the
+/// count at run time hands them over.
+fn part_of(rig: *Rig, entries: usize) []u8 {
+    return rig.cache_memory[0..cocuyo.Cache.bytes_for(entries)];
 }
 
 test "an engine handed cache memory answers a repeated question from it, and sends nothing" {
@@ -61,9 +57,8 @@ test "an engine handed cache memory answers a repeated question from it, and sen
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
     // The cache is over the memory the rig handed in, keyed by the seed of that call.
     const store = &rig.engine.cache.?;
-    try testing.expectEqual(@as([*]cocuyo.Cache.Slot, &rig.cache_memory.slots), store.slots.ptr);
-    try testing.expectEqual(@as([*]cocuyo.Cache.Key, &rig.cache_memory.keys), store.keys.ptr);
-    try testing.expectEqual(@as(usize, Rig.cache_slots), store.slots.len);
+    try testing.expect(sim_test.cache_over(&rig.cache_memory, store));
+    try testing.expectEqual(@as(usize, Rig.cache_entries), store.slots.len);
     try testing.expectEqual(@as(u64, 31), store.seed);
     try testing.expectEqual(@as(usize, 1), store.len());
     try rig.deinit();
@@ -84,30 +79,29 @@ test "an engine handed no cache memory has no cache, and sends a repeated questi
     try rig.deinit();
 }
 
-test "a cache of two slots, a count read at run time, holds two names and the third evicts one" {
+test "a cache of two answers, a count read at run time, holds two names and the third evicts one" {
     var rig: Rig = .{};
-    var slot_count: usize = fixtures.cache_two_slots;
-    _ = &slot_count;
-    try testing.expect(cocuyo.Cache.slot_count_valid(slot_count));
-    try rig.init_with(33, up, .{ .servers = &.{} }, part_of(&rig, slot_count));
+    var entries: usize = fixtures.cache_two_entries;
+    _ = &entries;
+    try testing.expect(cocuyo.Cache.entries_valid(entries));
+    try rig.init_with(33, up, .{ .servers = &.{} }, part_of(&rig, entries));
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect((try ask(&rig, "b.example.")).sent);
     // Both are held, and the hit marks `a` as used.
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
     try testing.expect((try ask(&rig, "c.example.")).sent);
-    try testing.expectEqual(slot_count, rig.engine.cache.?.len());
+    try testing.expectEqual(entries, rig.engine.cache.?.len());
     // The hand passed `a`, which was used, and took `b` (docs/design.md §18), so `b` is asked
     // of a server again.
     try testing.expect((try ask(&rig, "b.example.")).sent);
     try rig.deinit();
 }
 
-test "the least memory there is, one slot and two keys, is a cache of one answer" {
+test "the least memory there is is a cache of one answer" {
     var rig: Rig = .{};
-    var least: cocuyo.Cache.Storage(fixtures.cache_least_slots) = .{};
-    try testing.expectEqual(@as(usize, fixtures.cache_least_keys), least.keys.len);
-    try testing.expectEqual(least.keys.len, cocuyo.Cache.keys_for(least.slots.len));
-    try rig.init_with(34, up, .{ .servers = &.{} }, least.slices());
+    var least: [cocuyo.Cache.bytes_for(fixtures.cache_least_entries)]u8 = undefined;
+    try rig.init_with(34, up, .{ .servers = &.{} }, &least);
+    try testing.expectEqual(@as(usize, fixtures.cache_least_entries), rig.engine.cache.?.slots.len);
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
     try testing.expect((try ask(&rig, "b.example.")).sent);
@@ -122,11 +116,11 @@ test "reinit handed the memory the engine holds empties the cache, and keys it b
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
     // The seed of `init` again, which a caller never hands `reinit` (RFC 9018 §3): it keeps
     // every name where it landed, so an entry the reinit left behind would be found.
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 35, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 35, rig.loop.now());
     try testing.expectEqual(@as(usize, 0), rig.engine.cache.?.len());
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 36, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 36, rig.loop.now());
     try testing.expectEqual(@as(u64, 36), rig.engine.cache.?.seed);
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try rig.deinit();
@@ -136,14 +130,14 @@ test "reinit handed other memory builds the cache over it, and leaves the old al
     var rig: Rig = .{};
     try rig.init(37, up, .{ .servers = &.{} });
     try testing.expect((try ask(&rig, "a.example.")).sent);
-    var other: cocuyo.Cache.Storage(fixtures.cache_least_slots) = .{};
-    try rig.engine.reinit(&rig.config, other.slices(), 38, rig.loop.now());
+    var other: [cocuyo.Cache.bytes_for(fixtures.cache_least_entries)]u8 = undefined;
+    try rig.engine.reinit(&rig.config, &other, 38, rig.loop.now());
     // The old memory is the caller's again once `reinit` returns: written over, it must stay
     // as written, and nothing the engine does may depend on it.
     const old = std.mem.asBytes(&rig.cache_memory);
     @memset(old, fixtures.memory_mark);
-    try testing.expectEqual(@as([*]cocuyo.Cache.Slot, &other.slots), rig.engine.cache.?.slots.ptr);
-    try testing.expectEqual(@as(usize, fixtures.cache_least_slots), rig.engine.cache.?.slots.len);
+    try testing.expect(sim_test.cache_over(&other, &rig.engine.cache.?));
+    try testing.expectEqual(@as(usize, fixtures.cache_least_entries), rig.engine.cache.?.slots.len);
     // One slot now, where the old memory held a slot a lookup: the second name evicts the first.
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
@@ -157,23 +151,22 @@ test "a reinit that fails has taken the memory it was handed, and let go of what
     var rig: Rig = .{};
     try rig.init(48, up, .{ .servers = &.{} });
     try testing.expect((try ask(&rig, "a.example.")).sent);
-    var other: cocuyo.Cache.Storage(fixtures.cache_least_slots) = .{};
+    var other: [cocuyo.Cache.bytes_for(fixtures.cache_least_entries)]u8 = undefined;
     // No descriptor is left, so the sockets of the new start cannot be opened.
     rig.loop.network().refuse_open = true;
-    const failed = rig.engine.reinit(&rig.config, other.slices(), 49, rig.loop.now());
+    const failed = rig.engine.reinit(&rig.config, &other, 49, rig.loop.now());
     try testing.expectError(error.SocketFailed, failed);
     rig.loop.network().refuse_open = false;
     // The table and the cache were built before the sockets were asked for, so the cache is
     // over the memory that call handed in, under its seed: the caller keeps that memory, and
     // the memory the engine held before is the caller's to write over (rule 5).
-    try testing.expectEqual(@as([*]cocuyo.Cache.Slot, &other.slots), rig.engine.cache.?.slots.ptr);
-    try testing.expectEqual(@as([*]cocuyo.Cache.Key, &other.keys), rig.engine.cache.?.keys.ptr);
+    try testing.expect(sim_test.cache_over(&other, &rig.engine.cache.?));
     try testing.expectEqual(@as(u64, 49), rig.engine.cache.?.seed);
     const old = std.mem.asBytes(&rig.cache_memory);
     @memset(old, fixtures.memory_mark);
     // The next reinit is handed the memory the failed one took, and the engine answers again,
     // from one slot: the second name evicts the first.
-    try rig.engine.reinit(&rig.config, other.slices(), 50, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &other, 50, rig.loop.now());
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
     try testing.expect((try ask(&rig, "b.example.")).sent);
@@ -199,7 +192,7 @@ test "reinit handed none turns the cache off, and handed memory again turns it o
     try testing.expect(rig.engine.resolver.memory == null);
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect((try ask(&rig, "a.example.")).sent);
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 41, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 41, rig.loop.now());
     try testing.expect((try ask(&rig, "a.example.")).sent);
     try testing.expect(!(try ask(&rig, "a.example.")).sent);
     try rig.deinit();
@@ -240,7 +233,7 @@ test "reinit takes the cap of the configuration it is handed" {
     try testing.expectEqual(@as(u32, fixtures.cap_before_seconds), (try ask(&rig, "a.example.")).ttl_seconds);
     var replacement = rig.config;
     replacement.cache_ttl_seconds_max = fixtures.cap_after_seconds;
-    try rig.engine.reinit(&replacement, rig.cache_memory.slices(), 46, rig.loop.now());
+    try rig.engine.reinit(&replacement, &rig.cache_memory, 46, rig.loop.now());
     try testing.expect((try ask(&rig, "a.example.")).sent);
     const hit = try ask(&rig, "a.example.");
     try testing.expect(!hit.sent);
@@ -254,7 +247,7 @@ test "the cache takes the failure minimum of the configuration, at init and at r
     try testing.expectEqual(core.limits.cache_failure_seconds_least, rig.engine.cache.?.failure_seconds_min);
     var replacement = rig.config;
     replacement.cache_failure_seconds_min = core.limits.cache_failure_seconds_max;
-    try rig.engine.reinit(&replacement, rig.cache_memory.slices(), 48, rig.loop.now());
+    try rig.engine.reinit(&replacement, &rig.cache_memory, 48, rig.loop.now());
     try testing.expectEqual(core.limits.cache_failure_seconds_max, rig.engine.cache.?.failure_seconds_min);
     try rig.deinit();
 }

@@ -23,9 +23,10 @@ Each resolver keeps its defaults, with three exceptions that each client states:
 
 - Each one asks the responder alone, and reads no hosts file. Go reads `nsswitch.conf` to know
   this, so Go runs in glibc's namespace (see "Run it").
-- cocuyo's cache has 8,192 slots. cocuyo has no default, because its caller hands it the cache's
-  memory. 8,192 is hickory-resolver's default `cache_size`, in answers. c-ares keeps each answer up
-  to an hour, and its documentation states no limit on the count. Go and glibc keep no cache.
+- cocuyo's cache has `Cache.bytes_for(8192)` octets, 2.38 MiB, the octets of 8,192 answers.
+  cocuyo has no default, because its caller hands it the cache's memory. 8,192 is
+  hickory-resolver's default `cache_size`, in answers. c-ares keeps each answer up to an hour,
+  and its documentation states no limit on the count. Go and glibc keep no cache.
 - cocuyo and c-ares send every query from one source port, which is their default. Go,
   hickory-resolver and glibc open a socket for each query, which is theirs.
 

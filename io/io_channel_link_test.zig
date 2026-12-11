@@ -344,7 +344,7 @@ test "a reinit cancels a link's send that never ends, and the next channel's lin
     var rig: Rig = .{};
     const handle = try stall_tcp_link(&rig, 113);
     try end_lookup(&rig, handle);
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 114, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 114, rig.loop.now());
     const second = try rig.engine.start(&question("two.example."), rig.loop.now());
     try tell(&rig, 0, .{ .open = .tcp });
     try until_sent(&rig);

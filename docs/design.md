@@ -149,7 +149,7 @@ src/resolver/ resolver.zig lookup.zig lookup_poll.zig lookup_response.zig lookup
               entropy.zig constants.zig limits.zig address_lookup.zig (§19 step 14)
 src/config/   resolv_conf.zig resolv_conf_options.zig constants.zig limits.zig
 src/cache/    cache.zig cache_keys.zig cache_chain.zig cache_sweep.zig cache_storage.zig
-              constants.zig limits.zig
+              cache_chunks.zig cache_encode.zig constants.zig limits.zig
 src/sim/      sim.zig sim_types.zig sim_loop.zig sim_loop_perform.zig sim_network.zig
               sim_server.zig sim_buffers.zig constants.zig limits.zig fixtures.zig
               sim_scenarios_test.zig sim_signed.zig sim_signed_test.zig
@@ -172,7 +172,7 @@ the entry point.
 | --- | --- | --- |
 | Lookup storage | `var slots: [N]cocuyo.Lookup = undefined;` | §9 gives the size |
 | Match keys | `var keys: [cocuyo.Resolver.keys_for(N)]cocuyo.MatchKey = undefined;` | `keys_for` gives a power-of-two length with `keys_per_slot_min` entries for each slot, §11 |
-| Cache memory | `var cache_memory: cocuyo.Cache.Storage(M) = undefined;` | optional; §18 gives the size, the bounds and the form for a count read at run time |
+| Cache memory | `var cache_memory: [cocuyo.Cache.bytes_for(M)]u8 = undefined;` | optional; one buffer at any alignment, §16 decision 69; §18 gives the size, the bounds and the form for a count read at run time |
 | Send buffer | `poll(now_ns, out)` | `out.len >= query_bytes_max` |
 | Receive buffer | the caller's own | at least `config.udp_payload_bytes` |
 | Configuration | `Config`, which a table and an engine copy at `init` since 2026-11-10 | its `servers` and `search` slices are the caller's, and must outlive the table |
@@ -1687,6 +1687,40 @@ The table and the notes below are older than §16 decision 42 (2026-10-14). Sinc
 the skip of each owner follows its pointers. So each record walked costs more than these rows
 show.
 
+**The cache since §16 decision 69.** Measured on 2026-12-11 on the same M1 Pro, macOS 26.6.2, on
+mains power, with `zig build bench` and Zig 0.16.0. There were two paired jobs, each the commit
+before the decision and then the decision, back to back. Each cell gives the median of each job,
+in nanoseconds. One run makes each median, not the five that `docs/performance.md` asks for.
+
+| Case | Before | After | Change |
+| --- | --- | --- | --- |
+| cache hit, one entry, hot | 18.9, 18.9 | 43.3, 43.3 | +24.4 |
+| cache hit, rotating over 1024 entries | 31.6, 31.6 | 53.4, 53.0 | +21.6 |
+| cache miss, 1024 entries, a young index | 13.0, 13.0 | 13.7, 13.7 | +0.7 |
+| cache miss, 1024 entries, after churn | 37.5, 37.5 | 37.1, 37.0 | −0.4 |
+| cache put, replacing an entry in place | 21.1, 21.1 | 53.3, 53.3 | +32.2 |
+| cache put, evicting, 1024 entries and the table full | 91.7, 91.7 | 95.8, 95.9 | +4.2 |
+
+What the rows say:
+
+- A hit costs about 24 ns more. Before the decision a hit gave pointers into its slot, and now
+  it reads its entry into the scratch (§17 question 130). The owner ruled the memory worth this
+  cost. The instruction counts on x86-64 move the same way, by cachegrind 3.26.0 in an amd64
+  container: `cache-hit` from 406 to 851, `cache-put` from 484 to 1,271, `cache-put-evict` from
+  1,200 to 1,685 and `cache-miss` from 294 to 305. The commit before the change gave its own counts
+  in the same container, within 2%.
+- A put in place costs about 32 ns more. It writes its entry through the format, and it gives its
+  old chunks back first. A put that evicts costs 4 ns more, since the eviction it makes was the
+  larger part of its cost.
+- A miss reads no entry, so its rows do not move past the noise.
+- The trace replay of §18 gives the same hit rate at each count, 64 to 16,384, before and after.
+  An answer of the trace takes one chunk, and the pool holds four for each answer.
+- The first build was slower still: a hot hit took 64.6 ns. The reader's and the writer's
+  functions for one field were calls with a stack guard each, and the copy of each field called
+  `memcpy` for a length known only at run time. A field now copies a length the compiler knows,
+  and those six functions and `next_part` are `inline`. That took the hit to 43.3 ns. A copy of
+  the name by hand was not tried, since this section applies no specialised memcpy (below).
+
 What the table says, against the estimates:
 
 - The estimates hold, and were pessimistic. A query builds in 9 ns. A response with one record
@@ -1879,7 +1913,9 @@ the implementation** (no iterator stability, no stable addresses for answers, wh
 
 Not applied, on purpose: no hand-unrolling, no inline attributes, no specialised memcpy. They
 waited for `bench/`, and `bench/` says none of them would buy anything a caller could see. A
-change to any of these carries a new table, or it does not land.
+change to any of these carries a new table, or it does not land. Since then a few functions are
+`inline`, each with the count or the table that showed the call it removed: `docs/performance.md`,
+Pitfalls, and the cache's table above.
 
 ### End to end against c-ares
 
@@ -2602,7 +2638,8 @@ step until `zig build test` passes.
       `slot_count_valid` (§18, Sizing the memory), and the engine takes a `?cache.Slices`. The
       rule is the cache's, `Cache.init` asserts it, and a caller of the library alone sizes the
       same memory. The other place was the engine, which would have left that caller working
-      the key index out by hand. `Cache.init` keeps its signature.
+      the key index out by hand. `Cache.init` keeps its signature. Since decision 69, on 2026-12-11, the
+      sizing is `bytes_for` and `entries_valid`, and the engine takes a `?[]u8`.
     - The cap is at most seven days, `cache_ttl_seconds_max`. "Values SHOULD be capped on the
       order of days to weeks, with a recommended cap of 604,800 seconds (7 days)" (RFC 8767 §4),
       and the owner ruled on 2026-10-11 that cocuyo follows it. `assert_valid` and `Cache.init`
@@ -5335,6 +5372,68 @@ step until `zig build test` passes.
     - Go's client in a `nanosleep`. It held Go's only core from the goroutines that read replies,
       and Go's p50 at 5,000 lookups a second rose to 13.7 ms.
 
+69. **A cache takes one buffer of octets, and keeps each entry at its own length in chunks of
+    it.** Ruled by the owner on 2026-12-11, on a proposal of the same day that started from the
+    consumer's code. Until then a slot was 5,080 octets whatever it held, and 8,192 slots took
+    39.8 MiB. The rivals' bench read 43.9 MiB for cocuyo and 12.2 MiB for hickory-resolver.
+
+    - **What a consumer writes.** `Cache.init(memory, seed, ttl_seconds_max)` takes one `[]u8`.
+      `Cache.bytes_for(n)` gives the octets that keep `n` answers, and `Cache.entries_valid(n)`
+      says whether a count read at run time is one a cache takes. The cache reads `n` back from
+      the length and cuts the buffer into its parts. The engine's `init` and `reinit` take a
+      `?[]u8`, and `constants.cache_slots_default` is `cache_entries_default`. `Storage`, `Slot`,
+      `Key`, `keys_for`, `slot_count_valid` and `Slices` left the surface, which reverses the
+      answer to §17 question 29.
+    - **What the cache does inside.** A slot is a header of 32 octets. The entry is its key, its
+      answers and its chain. A put writes it into linked chunks of 64 octets, 60 of them data, and
+      a hit reads it back into scratch in the same buffer. So `Hit` and `Memory` keep their shape.
+      SIEVE keeps its order, its hand and its bit, and the hand runs until a put has a slot and its
+      chunks. `bytes_for` gives four chunks to an answer: 304 octets with the header and the keys,
+      and 2.38 MiB for 8,192 answers.
+    - **The questions of the proposal**, answered by the owner the same day: §17 questions 130,
+      131 and 132.
+
+    Three rules changed from the proposal while it was built:
+
+    - A freed chunk serves before a fresh one. The proposal had the reverse. A full cache of
+      small answers frees one chunk at each eviction, and with fresh chunks first each put touched
+      a new page until the pool was resident whole.
+    - The walk of one put stays bounded by twice the slots, and not that plus
+      `chunks_per_entry_max`. A pass clears every bit, and the next pass evicts each entry but the
+      one a put in place keeps, after which the pool is free.
+    - Each address keeps its family, one octet. The proposal took the family from the question's
+      type. The codec reads the family from each record's own type (`Record.address`), so the
+      format does not rest on a rule that only another module holds. An A answer of the trace is
+      29 octets, and the longest entry 4,978 in 83 chunks.
+
+    Rejected on 2026-12-11:
+
+    - The chunks on the surface: `Cache.Chunk`, `chunks_for` and a third slice in `Slices`, the
+      first draft of this decision. The consumer would allocate an array of the cache's internals.
+    - Two pools: a slot of 568 octets, and an `Extra` of 4,788 octets for the records and the
+      chain. It took 9.24 MiB at 8,192 answers and kept the key at 256 octets in each slot. Its
+      split is a choice the consumer must make, or one the library fixes and the consumer cannot
+      change. With one `Extra` to eight slots, it lost 3.8 points at 1,024 answers when 60% of
+      the names came through a CNAME.
+    - Size classes of 568, 2,920 and 5,080 octets. They took 7.39 MiB at 8,192 answers. Their
+      three shares have the weakness of the split above, and a full class evicts while another
+      class has free slots: 5.3 points at the same point.
+    - Entries end to end in a ring. A ring frees space only at its oldest end, so a visited entry
+      there must move to the newest end. That is FIFO with reinsertion, which is CLOCK, and not
+      the SIEVE that §18 measured.
+    - Entries end to end, with a free list of runs. An eviction from the middle leaves a hole,
+      and a put can find no run that is long enough.
+    - Smaller limits: `cname_hops_max`, `rdata_bytes_max` or `addresses_max`. They bound what a
+      lookup holds, not only what the cache holds.
+    - A slot that refuses what it cannot hold, such as raw records or a chain. Each HTTPS, MX or
+      TXT answer, and each answer through a CNAME, would then miss.
+    - An opaque `[]Cache.Block` of 64 octets in place of `[]u8` (question 132).
+
+    The hit rates of the proposal came from a model of SIEVE over the trace of
+    `bench/cache_trace.zig`, whose answers need no CNAME. At the same count of answers the design
+    hits as the slot of 5,080 octets did, and the model lost no hit at four chunks an answer when
+    30% or 60% of the names came through a CNAME. §18 and §20.
+
 ## 17. Questions for the owner
 
 ### Settled on 2026-09-21
@@ -5505,6 +5604,8 @@ about.
     `slot_count_valid`, and the engine's `init` and `reinit` take a `?cocuyo.cache.Slices`.
     Should the names, or their place, be other than these? Recommended: as built. The rule is
     the cache's, and a caller of the library alone needs it too. Answered on 2026-10-17: as built.
+    Reversed on 2026-12-11 by §16 decision 69: the consumer hands the cache one buffer, and
+    `bytes_for` and `entries_valid` replaced the names.
 30. **No upper bound on `Config.cache_ttl_seconds_max`.** Answered on 2026-10-11: follow the
     RFC. A cap is at most seven days, the cap RFC 8767 §4 recommends, under the named limit
     `cache_ttl_seconds_max`. `assert_valid` and `Cache.init` hold it (§16 decision 37).
@@ -6709,6 +6810,25 @@ handshake used, so no example and no live check can say it.
     places is exact, and the slack is `servers_max` and one: the draining receives and the timer.
     Recommended: remove the limit, so that `loop_operations` falls by 7 and the table gives each
     place its own slot. Answered on 2026-11-11: as recommended.
+130. **The copy of a hit, and the admission rule.** Design (b) of §16 decision 69 adds a read
+     to `get`: 29 to 117 octets for an answer of addresses. The hit rows of §11 and the
+     `cache-hit` count rise. The admission rule of `docs/performance.md` lets no case lose past
+     the noise. There were two ways:
+     - `Hit` and `Memory` keep their shape. A hit through the table copies twice: the read, then
+       `Answers.assign` into the lookup.
+     - `Memory.recall` reads into the lookup's own answers and chain. A hit through the table
+       copies once, as before. Each consumer with a `Memory` of its own changes.
+     Recommended: the first, since it changes nothing for a consumer with a `Memory` of its own.
+     Answered on 2026-12-11: the first. The loss is measured and reported, and the owner rules
+     the memory as the gain of the change.
+131. **The share of each answer.** `bytes_for` gives each answer four chunks, 304 octets with its
+     header and keys. Two chunks hold each answer of the model, at 1.38 MiB for 8,192 answers,
+     with less room for records. Recommended: four, so that an HTTPS or TXT answer of a few
+     hundred octets fits without a longer buffer. Answered on 2026-12-11: four.
+132. **The type of the buffer.** `[]u8`, as `std.heap.FixedBufferAllocator` takes it, or an
+     opaque `[]Cache.Block` of 64 octets with `Cache.blocks_for(n)`. The second stops a wrong
+     buffer at compile time, and it adds one name. Recommended: `[]u8`, since a Zig programmer
+     knows it, and `init` asserts the length. Answered on 2026-12-11: `[]u8`.
 
 ## 18. The cache
 
@@ -6762,26 +6882,11 @@ finding.
 ### Shape
 
 The shape `Resolver` already has: a caller-sized array of slots, an open-addressed key index, and
-the policy's own few words.
+the policy's own few words. Since §16 decision 69 a slot is a header, and the entry's octets are in
+a pool of chunks. The consumer hands over one buffer, and the cache cuts it into the parts.
 
 ```zig
 pub const Outcome = enum { answered, name_not_found, no_data, failed }; // failed: §16 decision 60
-
-pub const Slot = struct {
-    name: Name,             // folded: the key, and what a hit hands back
-    answers: wire.Answers,  // the records, for an answered entry
-    expires_ns: u64,
-    hash: u32,
-    links: Links,           // older and newer: the insertion-order chain, oldest to newest
-    kind: Kind,
-    outcome: Outcome,
-    kept: Kept,             // a failed entry's error and count of doublings, one octet (§16 decision 60)
-    absolute: bool,         // part of the key: the search list makes `foo` and `foo.` two questions
-    visited: bool,
-    occupied: bool,
-};
-
-pub const Key = packed struct(u64) { hash: u32, slot: u16, state: u16 };
 
 pub const Hit = struct {
     outcome: Outcome,
@@ -6792,33 +6897,49 @@ pub const Hit = struct {
 };
 
 pub const Cache = struct {
-    pub fn init(slots: []Slot, keys: []Key, seed: u64, ttl_seconds_max: u32) Cache;
+    /// The octets of a cache that keeps `entries` answers: 1 to `slots_max`.
+    pub fn bytes_for(entries: usize) usize;
+    /// Whether a cache keeps `entries` answers: 1 to `slots_max`, 16,384.
+    pub fn entries_valid(entries: usize) bool;
+    /// `memory` holds `bytes_for(n)` octets for some `n`, at any alignment, and the cache keeps
+    /// `n` answers at most. It must stay valid and where it is while the cache lives.
+    pub fn init(memory: []u8, seed: u64, ttl_seconds_max: u32) Cache;
+    /// Whether a cache takes this cap on its TTLs: 1 second to seven days (RFC 8767 §4).
+    pub fn ttl_seconds_max_valid(ttl_seconds_max: u32) bool;
     pub fn get(self: *Cache, question: *const Question, now_ns: u64) ?Hit;
-    pub fn put(self: *Cache, question: *const Question, answers: *const wire.Answers, now_ns: u64) void;
-    pub fn put_negative(self: *Cache, question: *const Question, outcome: Outcome, ttl_seconds: u32, now_ns: u64) void;
+    pub fn put(self: *Cache, question: *const Question, answers: *const wire.Answers, chain: ?Chain, security: Security, now_ns: u64) void;
+    pub fn put_negative(self: *Cache, question: *const Question, outcome: Outcome, ttl_seconds: u32, chain: ?Chain, security: Security, now_ns: u64) void;
     // Since 2026-10-27 (§16 decision 60): 5 s by default, 1 s to 300 s, from Config.cache_failure_seconds_min.
     failure_seconds_min: u32 = constants.failure_seconds_min_default,
     pub fn put_failure(self: *Cache, question: *const Question, err: Error, now_ns: u64) void;
     pub fn flush(self: *Cache) void;
     pub fn len(self: *const Cache) u16;
 };
+```
 
-// Since 2026-10-11 (§16 decision 37, Sizing the memory below):
+The parts stay inside the `cache` module and off the surface:
 
-/// The memory a cache is built over, as `Cache.init` takes it: slices into memory the caller owns.
-pub const Slices = struct {
-    slots: []Slot,
-    keys: []Key,
-    pub fn valid(self: Slices) bool; // what `Cache.init` asserts of the two
+```zig
+const Slot = struct {
+    expires_ns: u64,
+    hash: u32,
+    first: u32,              // the entry's first chunk
+    entry_bytes: u16,        // the entry's length, `entry_bytes_max` at most
+    links: Links,            // older and newer: the insertion-order chain, oldest to newest
+    kind: Kind,
+    outcome: Outcome,
+    kept: Kept,              // a failed entry's error and count of doublings (§16 decision 60)
+    security: core.Security, // §25, Stage A rule 5
+    absolute: bool,          // part of the key: the search list makes `foo` and `foo.` two questions
+    aliased: bool,           // whether the entry holds a chain
+    visited: bool,
+    occupied: bool,
 };
-/// The same memory as arrays, for a caller that knows the slot count when it compiles.
-pub fn Storage(comptime slot_count: usize) type; // `slots`, `keys`, and `slices()`
-/// Whether a cache takes `slot_count` slots: 1 to `slots_max`.
-pub fn slot_count_valid(slot_count: usize) bool;
-/// Whether a cache takes this cap on its TTLs: 1 second to seven days (RFC 8767 §4).
-pub fn ttl_seconds_max_valid(ttl_seconds_max: u32) bool;
-/// The least key index `slot_count` slots take: `keys_per_slot_min` a slot, at a power of two.
-pub fn keys_for(slot_count: usize) usize;
+
+/// 64 octets of the pool: the link to the next chunk of the same entry, or none, and the data.
+const Chunk = extern struct { next: u32, data: [60]u8 };
+
+const Key = packed struct(u64) { hash: u32, slot: u16, state: u16 };
 ```
 
 - The key is the folded name, the type, and whether the name was absolute, which is what a
@@ -6850,10 +6971,21 @@ pub fn keys_for(slot_count: usize) usize;
   Truncation "should start at the end of the response and work forward" (RFC 1035 §6.2), and
   the SOA is in the authority section, after the answer section. A message that still holds it
   holds the whole answer section, so the empty set is not a partial one.
-- A `put` into a full table runs the hand: from where it stopped, or the oldest entry, toward the
-  newest; an expired entry is evicted on sight; a visited entry has its bit cleared and stays; the
-  first unvisited entry is evicted. The walk is bounded by twice the slot count, which is one
-  pass that clears every bit and a second that must then find one, and that bound is asserted.
+- A `put` that finds no free slot, or too few free chunks for its entry, runs the hand: from
+  where it stopped, or the oldest entry, toward the newest; an expired entry is evicted on sight;
+  a visited entry has its bit cleared and stays; an unvisited entry is evicted. The hand goes on
+  until the put has its room, so a large answer may evict several small ones. A put in place
+  gives its own chunks back first, and the hand passes over its entry. The walk is bounded by
+  twice the slot count: one pass clears every bit, and the next evicts each entry but the one
+  kept, after which the pool is free. That bound is asserted (§16 decision 69).
+- A put writes the entry in the cache's own format (`src/cache/cache_encode.zig`): the key name
+  folded, then the answers in use, then the chain when one reached them. An address keeps its
+  family. A hit reads the entry back into the scratch, and `Hit` points there until the next
+  call on the cache. The format is the cache's own, so a length that disagrees with it is a
+  programmer error, and an assertion stops it.
+- The pool takes a chunk an eviction freed before a chunk no entry used. `flush` writes each
+  header and each key, and no chunk. So a page of the pool becomes resident when the cache first
+  holds that much.
 - `put_failure` keeps a resolution failure (RFC 9520 §3.2): the first for `failure_seconds_min`,
   and each later one after the entry expired for twice the time before, up to 300 s. A hit on it
   is `Outcome.failed`, with the error, and the caller sends no query until it expires. An answer
@@ -6922,9 +7054,10 @@ entry in place.
 
 What it says:
 
-- **The cache earns its keep.** At 1024 slots, the size `engine_cache_slots_default` names (§19,
+- **The cache earns its keep.** At 1024 slots, the size `engine_cache_entries_default` names (§19,
   New limits) and the engine took by default until 2026-10-11, 2.9 MiB of the
-  caller's memory answers 55% of the questions without a packet. That is the answer §17
+  caller's memory answers 55% of the questions without a packet. Since §16 decision 69 the same
+  1024 answers take 309 KiB. That is the answer §17
   question 9 assumed and no measurement had given. It was 52.2% before question 14.
 - **Each fourfold step buys less.** From 256 slots to 1024 buys 6.9 points, to 4096 another
   3.9, and to 16384 another 1.6.
@@ -7006,8 +7139,9 @@ entries live at once.**
   here, and without limit for a peer that makes a process resolve names of its choosing.
   cocuyo holds the caller's number, whatever the traffic.
 - **Memory is not compared.** A c-ares entry is a duplicate of the parsed response, a formatted
-  key and a skip list node, and its size in bytes was not measured. A cocuyo slot is 5080 octets
-  whatever the answer holds, 2992 until the CNAME links of 2026-11-03.
+  key and a skip list node, and its size in bytes was not measured. A cocuyo answer takes 304
+  octets of the buffer since §16 decision 69. A slot was 5080 octets whatever the answer held
+  until then, and 2992 until the CNAME links of 2026-11-03.
 
 ### How far from the best
 
@@ -7188,66 +7322,63 @@ The busiest clients are weighed by what they ask.
 
 ### Memory
 
-Per slot: two `Name`s at 256 each — the key, and since §17 question 13 the end of the CNAME
-chain that reached the answers — an `Answers` at 2448 since §19 step 9 gave it the rdata buffer,
-the chain's links at 2089 since §17 question 122, and 31 octets of scalars and padding: 5080,
-measured and pinned by a test in `src/cache/cache.zig` (2992 before the links on 2026-11-03,
-2984 before the status of §25 Stage A on 2026-10-31, 2728 before the chain's end, 568 before
-step 9). The key index is eight
-octets an entry at two entries a slot, rounded up to a power of two. A thousand slots cost
-5.0 MiB of slots and 16 KiB of keys (2.9 MiB before the links); sixteen thousand, the most a `u16` slot index and the key
-index allow at `cache_slots_max`, cost 79.4 MiB and 256 KiB (46.8 MiB before the links). The caller chooses, and an address-only cache pays
-for the buffer too, as §9 says of the lookup.
+A cache of `n` answers takes `bytes_for(n)` octets: 304 an answer, and 5,063 once for the scratch
+and the alignment. The 304 are a header of 32 octets, measured and pinned by a test in
+`src/cache/cache.zig`, 16 octets of the key index, and four chunks of 64 octets, 60 of them data.
+An A answer of the trace takes 29 octets in one chunk, two A records through one CNAME 93 octets
+in two chunks, and the longest entry 4,978 octets in 83 chunks (`src/cache/cache_encode_test.zig`).
+Under 21 answers the pool holds the 83 chunks of the longest entry. So 1,024 answers take 309 KiB,
+8,192 answers 2.38 MiB, and 16,384 answers 4.75 MiB.
+
+Until §16 decision 69 a slot held each part whole, at 5,080 octets: two `Name`s, an `Answers` of
+2,448, the chain's links at 2,089, and the scalars. It was 2,992 before the links on 2026-11-03,
+2,984 before the status of §25 Stage A on 2026-10-31, 2,728 before the chain's end, and 568 before
+step 9. A thousand slots then cost 5.0 MiB, and an address-only cache paid for the buffer too.
 
 ### Sizing the memory
 
-Written on 2026-10-11, with §16 decision 37. A cache's memory is two things: `slots.len` slots,
-from 1 to `cache_slots_max`, and a key index whose length is a power of two at least
-`cache_keys_per_slot_min` times `slots.len`. `Cache.init` asserts both, and the engine's `init`
-and `reinit` assert them of the memory they are handed (§19 step 13). Until that day a caller
-worked the key index's length out by hand, and the engine did it in a function of its own that
-no caller could reach. The `cache` module now says it once, for both. Since 2026-11-10 each of
-the four functions below, with `Slot` and `Key`, is a declaration of `Cache`, as `keys_for` is
-of `Resolver` (§20, the surface):
+Written on 2026-10-11, with §16 decision 37, and again on 2026-12-11 with decision 69. A cache's
+memory is one buffer of octets, at any alignment. `Cache.init` cuts it into the scratch, the
+headers, the key index and the pool, in that order. The count of headers is the largest count
+whose `bytes_for` fits the buffer, and the pool takes the rest. Two declarations of `Cache` say
+what a consumer needs (§20, the surface):
 
-- `keys_for(slot_count)` is the least key index a slot count takes: 2 for 1 slot, 4 for 2, 8 for
-  3, 2048 for 1024 and 32768 for 16384. A longer index of a power of two is taken too, and buys
-  shorter probes for 8 octets an entry.
-- `slot_count_valid(slot_count)` says whether a cache takes that many slots. It refuses 0 and
-  16385.
+- `bytes_for(entries)` is the octets of a cache that keeps `entries` answers. The compiler can run
+  it, so `[cocuyo.Cache.bytes_for(1024)]u8` declares the memory.
+- `entries_valid(entries)` says whether a cache takes that count: 1 to 16,384. It refuses 0 and
+  16,385.
 - `ttl_seconds_max_valid(ttl_seconds_max)` says whether a cache takes that cap. It refuses 0 and
   604,801: a cap is 1 second to seven days, `cache_ttl_seconds_max`, the cap RFC 8767 §4
-  recommends. A cap read from a configuration file is input, as a slot count is.
-- `Storage(slot_count)` declares both arrays for a count known when the caller compiles, and
-  `slices()` hands them over. `Storage(0)` and `Storage(16385)` do not compile, and the error
-  names the bounds. No step of the gate holds that, since a test cannot fail to compile: both
-  were compiled by hand on 2026-10-11.
-- `Slices` is the pair as `Cache.init` takes it, and `valid()` says what `Cache.init` asserts of
-  it. A consumer never names it: `Storage.slices()` hands one over, and a literal builds one.
+  recommends. A cap read from a configuration file is input, as a count is.
 
 A caller whose count is known when it compiles writes two lines:
 
 ```zig
-var cache_memory: cocuyo.Cache.Storage(1024) = undefined;
-var store = cocuyo.Cache.init(&cache_memory.slots, &cache_memory.keys, seed, config.cache_ttl_seconds_max);
+var cache_memory: [cocuyo.Cache.bytes_for(1024)]u8 = undefined;
+var cache = cocuyo.Cache.init(&cache_memory, seed, config.cache_ttl_seconds_max);
 ```
 
 A caller that reads the count at run time, from a configuration file, checks it and then gets
 the memory however it gets memory. cocuyo allocates none of it (CLAUDE.md non-negotiable 2):
 
 ```zig
-if (!cocuyo.Cache.slot_count_valid(slot_count)) return error.CacheSlotsOutOfRange;
-const slots = try allocator.alloc(cocuyo.Cache.Slot, slot_count);
-const keys = try allocator.alloc(cocuyo.Cache.Key, cocuyo.Cache.keys_for(slot_count));
-var store = cocuyo.Cache.init(slots, keys, seed, config.cache_ttl_seconds_max);
+if (!cocuyo.Cache.entries_valid(answers)) return error.CacheSizeOutOfRange;
+const cache_memory = try allocator.alloc(u8, cocuyo.Cache.bytes_for(answers));
+var cache = cocuyo.Cache.init(cache_memory, seed, config.cache_ttl_seconds_max);
 ```
 
-A count outside the bounds, or a key index of the wrong shape, is the caller's programmer error
-and stops the program at `Cache.init`, as a broken `Config` stops it at `assert_valid` (CLAUDE.md
-non-negotiable 3). The number in a configuration file is input, so the caller refuses a bad one
-with `slot_count_valid` before it reaches the assertion: the check and the assertion are two
-claims about one bound (non-negotiable 6). The memory needs no value before `Cache.init`, which
-writes every slot and every key, so `undefined` is enough.
+`Cache.init` asserts that the buffer holds `bytes_for(1)` octets at least and `bytes_for(16384)` at
+most. A count in a configuration file is input, so the caller refuses a bad one with
+`entries_valid` before it reaches the assertion: the check and the assertion are two claims about
+one bound (non-negotiable 6). The memory needs no value before `Cache.init`, which writes the
+scratch, each header and each key, so `undefined` is enough. A test holds that each count from 1
+to 16,384 comes back from its own octets, and that a buffer at each of the eight alignments is
+cut into aligned parts inside it.
+
+Until 2026-12-11 the consumer handed over two arrays: `slots.len` slots and a key index of a power
+of two at least two entries a slot, through `Storage`, `Slices`, `keys_for` and
+`slot_count_valid`. The consumer allocated the cache's own index and kept a rule between the two
+arrays, and decision 69 took both off the surface.
 
 ### Limits
 
@@ -7258,7 +7389,11 @@ writes every slot and every key, so `undefined` is enough.
 | `cache_probe_max` | 16 | the longest chain a `get` walks before calling it a miss |
 | `cache_ttl_seconds_max_default` | 3600 | c-ares's default cap, so a consumer replacing it sees the same ceiling; since 2026-10-11 `core`'s constant of that name, which is also the default of `Config.cache_ttl_seconds_max` (§12) |
 | `cache_ttl_seconds_max` | 604800 | the most a cap may be: seven days, the cap RFC 8767 §4 recommends; `core`'s constant, since `Config` and the cache both hold a cap to it (2026-10-11) |
-| `cache_sweep_steps_max` | twice the slots | one pass clears every bit, the next must find one |
+| `cache_sweep_steps_max` | twice the slots | one pass clears every bit, and the next evicts each entry but one a put in place keeps (§16 decision 69) |
+| `cache_entry_bytes_max` | 4978 | the longest entry: a name of `name_bytes_max`, `records_kept_max` records in `rdata_bytes_max`, and `cname_hops_max` links in `chain_bytes_max`, with the octets that say their lengths; computed from the types (§16 decision 69) |
+| `cache_chunks_per_entry_max` | 83 | `cache_entry_bytes_max` in chunks of 60 octets of data, rounded up; `bytes_for` gives the pool this many at least, so the longest entry always fits |
+| `cache_chunk_bytes` | 64 | a constant: a link of four octets and 60 of data, so an answer of the trace fits in one chunk |
+| `cache_chunks_per_entry_default` | 4 | a constant: the share `bytes_for` gives an answer, 240 octets of data, so an answer of addresses through one CNAME and an HTTPS or TXT answer of a few hundred octets fit; estimated from the format, not measured on traffic (§17 question 131) |
 | `cache_failure_seconds_min_default` | 5 | the first time a resolution failure is kept, the example of RFC 9520 §3.2, and the default of `Config.cache_failure_seconds_min`; `core`'s constant (§16 decision 60) |
 | `cache_failure_seconds_least` | 1 | RFC 9520 §3.2: at least 1 second; `core`'s limit, since `Config` and the cache both hold the minimum to it (§16 decision 60) |
 | `cache_failure_seconds_max` | 300 | RFC 9520 §3.2: not longer than 5 minutes, and where the backoff stops; `core`'s limit (§16 decision 60) |
@@ -8069,9 +8204,10 @@ pub const Engine = struct {
     /// Since 2026-10-14 a `config.udp_payload_bytes` above `udp_payload_bytes_max`, 1,856 octets,
     /// is refused. The call then changes nothing (the datagram's rule 7).
     pub const InitError = error{ SocketFailed, ReceiveFailed, UdpPayloadTooLarge };
-    /// `cache_memory` is the cache's slots and key index, or null for an engine with no cache.
+    /// `cache_memory` is the cache's buffer, `Cache.bytes_for(n)` octets at any alignment, or null
+    /// for an engine with no cache. It was the slots and the key index until §16 decision 69.
     pub fn init(self: *Engine, memory: []align(alignment) u8, loop: *rotor.Loop, config: *const Config,
-        hosts: ?*const Hosts, cache_memory: ?cache.Slices, seed: u64, now_ns: u64, options: Options) InitError!void;
+        hosts: ?*const Hosts, cache_memory: ?[]u8, seed: u64, now_ns: u64, options: Options) InitError!void;
     pub fn deinit(self: *Engine) void;
 
     pub fn start(self: *Engine, question: *const Question, now_ns: u64) error{NoSlot}!Handle;
@@ -8089,7 +8225,7 @@ pub const Engine = struct {
     /// New configuration: the cache is flushed, the sockets rebound, and the latency samples and
     /// the marks of servers that lowercase the name forgotten, which is `ares_reinit`. The cache
     /// is built again over `cache_memory`: the same memory, other memory, or none.
-    pub fn reinit(self: *Engine, config: *const Config, cache_memory: ?cache.Slices, seed: u64, now_ns: u64) InitError!void;
+    pub fn reinit(self: *Engine, config: *const Config, cache_memory: ?[]u8, seed: u64, now_ns: u64) InitError!void;
 };
 
 pub const Result = struct {
@@ -8165,13 +8301,13 @@ without a cache, and the cap on a TTL was the constant of an hour. These rules r
    The memory handed to a `reinit` that fails at its sockets stays the engine's until a later
    `reinit` or `close` returns. A caller that got memory for that call does not free it on the
    error, as an `errdefer` would. It hands it to the next `reinit`, or shuts the engine first.
-6. Each engine has memory of its own. Two engines are never handed the same slices, as they
-   share nothing else (§24, a thread per core). Nothing checks it: the engine sees two slices
-   and cannot know who else holds them.
-7. Slices `Cache.init` would refuse are the caller's programmer error, and `init` and `reinit`
-   assert `cache_memory.valid()` before they change anything. A caller that reads the slot count
-   at run time refuses a bad number itself with `cocuyo.Cache.slot_count_valid`, before it gets
-   the memory.
+6. Each engine has memory of its own. Two engines are never handed the same buffer, as they
+   share nothing else (§24, a thread per core). Nothing checks it: the engine sees a buffer and
+   cannot know who else holds it.
+7. A buffer `Cache.init` would refuse is the caller's programmer error, and `init` and `reinit`
+   assert the `cache` module's `memory_valid` of its length before they change anything. A caller that reads the
+   count of answers at run time refuses a bad count itself with `cocuyo.Cache.entries_valid`,
+   before it gets the memory.
 8. The cap is `Config.cache_ttl_seconds_max`, an hour by default, read at `init` and at each
    `reinit` and never between. `assert_valid` requires it to be at least 1.
 
@@ -8186,10 +8322,11 @@ hands the engine memory, because the engine has none of its own to turn on. And 
 refused: handing no memory is the one way to turn the cache off, and a cap of zero over memory
 would be a second way that still holds the memory.
 
-`engine_cache_slots_default`, 1,024, stays a named number and no longer a default the engine
-takes. It is the size the README and the engine's examples hand an engine, and the size §18's
-measurements are quoted at: 2.9 MiB, and 49% to 60% of a real log's questions answered with no
-packet. A caller with no measurement of its own starts from it. Removing it was the other choice.
+`engine_cache_entries_default`, 1,024, stays a named number and no longer a default the engine
+takes. It was `engine_cache_slots_default` until §16 decision 69. It is the size the README and
+the engine's examples hand an engine, and the size §18's measurements are quoted at: 309 KiB
+since decision 69 and 2.9 MiB at the time, and 49% to 60% of a real log's questions answered with
+no packet. A caller with no measurement of its own starts from it. Removing it was the other choice.
 It would have left the README and five examples each writing 1,024 on their own, and §18 calling
 a number the default that no code names.
 
@@ -8401,7 +8538,7 @@ cache hits).
 | `udp_queries_per_port_default` | 0 | c-ares's default: never replace the socket |
 | `tcp_idle_ns_default` | 10 s | chosen, not measured: a burst's worth, and short by RFC 7766 §6.2.3's standard |
 | `engine_lookups_default` | 256 | in flight at once; the caller sizes the memory |
-| `engine_cache_slots_default` | 1024 | 5.0 MiB of slots since the CNAME links of 2026-11-03, 2.9 MiB before, the cost §18 measures; since 2026-10-11 the size the README and the engine's examples hand an engine, and no default the engine takes, since it holds no cache memory of its own (step 13, the cache's memory) |
+| `engine_cache_entries_default` | 1024 | 309 KiB since §16 decision 69, when it took this name; 5.0 MiB of slots from the CNAME links of 2026-11-03 until then, and 2.9 MiB before; since 2026-10-11 the size the README and the engine's examples hand an engine, and no default the engine takes, since it holds no cache memory of its own (step 13, the cache's memory) |
 | `address_lookup_addresses_max` | 32 | both families' `addresses_max`, bounded the way one answer is; `truncated` past it |
 | `address_policy_rows` | 9 | RFC 6724 §2.1's default table |
 | `common_prefix_bits_v6_max` | 64 | RFC 6724 §2.2 stops at the source's prefix, and RFC 4291 §2.5.1 makes the interface identifier the low 64 bits |
@@ -8628,7 +8765,9 @@ The central types are flat:
 - One lookup: `Lookup`, `Servers`.
 - The `getaddrinfo` shape: `AddressLookup`, `AddressFlags`, `NameLookup`, `Hosts`.
 - The cache: `Cache`, `Memory`, `Remembered`, `remembered_by`. `Cache` declares what sizes its
-  memory: `Storage`, `Slot`, `Key`, `keys_for`, `slot_count_valid` and `ttl_seconds_max_valid`.
+  memory: `bytes_for`, `entries_valid` and `ttl_seconds_max_valid`. Until §16 decision 69, on
+  2026-12-11, it declared `Storage`, `Slot`, `Key`, `keys_for` and `slot_count_valid`, which named
+  the cache's parts.
 - DNSSEC: `KeyStore`, `Anchor`, `validated_by`.
 - Records: `Rcode`, `Kept`, `message_len`.
 
@@ -8665,8 +8804,8 @@ How the build and the checks hold it:
   `cocuyo.wire.fixtures`, `cocuyo.rdata.fixtures` and `cocuyo.resolv_conf.fuzz`. The fixture's
   `-Dreach-inside` names the path, and `test/consumer/inside/` holds one program for each
   (docs/mutations.md, SF1 to SF5).
-- `Resolver.keys_for(slot_count)` gives the length of the key table, as `Cache.keys_for` does for
-  a cache (c4milo/cocuyo#65). It is a declaration of the type, since `resolver` is no public
+- `Resolver.keys_for(slot_count)` gives the length of the key table, as `Cache.keys_for` did for
+  a cache until §16 decision 69 (c4milo/cocuyo#65). It is a declaration of the type, since `resolver` is no public
   namespace. So a consumer writes no `keys_per_slot_min`, and that limit left the surface.
 - `zig build consumer-check` runs the fixture's `consumer` program once it builds. The program
   does no I/O, and `Resolver.init` asserts the floor of its keys. Until 2026-11-09 the check built
@@ -8691,7 +8830,9 @@ the language gives them. So four functions changed their type:
 | `AddressLookup.in_flight` | `u8` | 2, an A lookup and an AAAA lookup |
 
 The engine's `in_flight` is a `u16` too, since it is the table's. A slot count stays `usize`: it
-is the length of the caller's slice, which `keys_for`, `slot_count_valid` and `Storage` take. What
+is the length of the caller's slice, which `Resolver.keys_for` takes. A count of answers stays
+`usize` too, since `Cache.bytes_for` gives the length of a slice, and `entries_valid` reads the
+count a caller sizes it with. What
 a function writes into a slice of the caller's is a length too: `Name.write_text` and
 `Hosts.find` stay. A test beside each function holds its type to its limit, so a limit that
 outgrows its type fails the gate (docs/mutations.md, XS1 to XS5).
@@ -10403,15 +10544,15 @@ const dns = @import("cocuyo_rotor");
 
 const Resolver = dns.Resolver(.{});
 var resolver: Resolver = undefined;
-var cache_memory: cocuyo.Cache.Storage(dns.constants.cache_slots_default) = undefined;
+var cache_memory: [cocuyo.Cache.bytes_for(dns.constants.cache_entries_default)]u8 = undefined;
 
-try resolver.init(&loop, &config, cache_memory.slices(), seed, now_ns);
+try resolver.init(&loop, &config, &cache_memory, seed, now_ns);
 ```
 
-With a slot count its own configuration file gave it, it checks the count with
-`cocuyo.Cache.slot_count_valid`, gets `slot_count` slots and `cocuyo.Cache.keys_for(slot_count)`
-keys from wherever it gets memory, and hands them over as `.{ .slots = slots, .keys = keys }`
-(§18, Sizing the memory). With no cache, it hands over `null`. The cap on a TTL is the
+With a count of answers its own configuration file gave it, it checks the count with
+`cocuyo.Cache.entries_valid`, gets `cocuyo.Cache.bytes_for(answers)` octets from wherever it gets
+memory, and hands them over (§18, Sizing the memory). Until §16 decision 69 it got slots and a
+key index, and handed them over as two slices. With no cache, it hands over `null`. The cap on a TTL is the
 configuration's: `config.cache_ttl_seconds_max`, which the consumer may set from the same file.
 
 `reinit` takes the memory as `init` does, so a consumer whose configuration changed may hand
@@ -10423,10 +10564,10 @@ refused with `UdpPayloadTooLarge` changes nothing. The old memory is still the e
 new memory is the consumer's (What `init` and `reinit` return, below).
 
 The engine and its cache's memory are two values now, and each must stay where it is: the loop
-and the table hold pointers into the engine, and the engine's cache holds the two slices. An
-engine on each core has a `Storage` on each core. `test/consumer/embed.zig` hands its resolver a
-`Storage` of two slots, so `zig build consumer-check` shows the types a consumer names are ones
-it can reach, and `examples/threads_rotor.zig` gives each of its two engines one of its own.
+and the table hold pointers into the engine, and the engine's cache holds pointers into the
+buffer. An engine on each core has a buffer on each core. `test/consumer/embed.zig` hands its
+resolver the octets of two answers, so `zig build consumer-check` shows the names a consumer
+writes are ones it can reach, and `examples/threads_rotor.zig` gives each of its two engines one of its own.
 
 ### What `init` and `reinit` return, written on 2026-10-14
 
@@ -12160,7 +12301,7 @@ pub const operations_max: u32; // the most operations in flight, which sizes a h
 pub const sockets_max: u16; // the size of the host's table of sockets
 pub const InitError = error{UdpPayloadTooLarge};
 
-pub fn init(self: *Self, config: *const cocuyo.Config, cache_memory: ?cache.Slices, seed: u64, now_ns: u64) InitError!void;
+pub fn init(self: *Self, config: *const cocuyo.Config, cache_memory: ?[]u8, seed: u64, now_ns: u64) InitError!void;
 /// Does the work of one turn, and writes up to `operations.len` operations.
 pub fn turn(self: *Self, now_ns: u64, operations: []Operation) Turn;
 /// Records one result. It reads a datagram at once, because the bytes are the host's. It writes

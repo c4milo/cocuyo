@@ -296,7 +296,7 @@ test "a refused answer leaves a live answer of the name in place" {
 
 test "the TTL cap caps a failure too" {
     var fixture: fixtures.Fixture(slot_count) = .{};
-    var table = cache.Cache.init(&fixture.slots, &fixture.keys, fixtures.seed, 2);
+    var table = cache.Cache.init(&fixture.memory, fixtures.seed, 2);
     table.put_failure(&ask("down.example"), Error.Timeout, 0);
     try testing.expectEqual(@as(?u32, 2), failure_left(&table, "down.example", 0));
 }

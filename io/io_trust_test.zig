@@ -84,7 +84,7 @@ test "a reinit keeps the key store, and validates every lookup after it" {
     try rig.init(53, scripts(false), .{ .servers = &.{} });
     trust.init(rig.loop.now());
     rig.engine.use_trust(&trust.store);
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 54, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 54, rig.loop.now());
     try testing.expectEqual(@as(?*cocuyo.KeyStore, &trust.store), rig.engine.trust);
     const result = try ask(&rig, "www.signed.example.", .aaaa);
     try testing.expectEqual(core.Security.secure, result.outcome.answer.security);

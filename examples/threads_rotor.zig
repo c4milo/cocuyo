@@ -50,7 +50,7 @@ var loop_memory: [engines][loop_memory_bytes]u8 align(rotor.memory_alignment) = 
 var resolvers: [engines]Resolver = undefined;
 /// Each engine's cache memory, which is the caller's and never shared between two engines
 /// (docs/design.md §19 step 13, §24): the size the README recommends, one for each thread.
-var cache_memory: [engines]cocuyo.Cache.Storage(io.constants.cache_slots_default) = undefined;
+var cache_memory: [engines][cocuyo.Cache.bytes_for(io.constants.cache_entries_default)]u8 = undefined;
 
 /// One engine thread: what it was given, and what it took.
 const Engine = struct {
@@ -135,7 +135,7 @@ fn resolve(state: *Engine) !void {
     defer loop.deinit();
     var events: [events_max]rotor.Event = undefined;
     const resolver = &resolvers[state.index];
-    try resolver.init(&loop, state.config, cache_memory[state.index].slices(), state.seed, state.clock.read());
+    try resolver.init(&loop, state.config, &cache_memory[state.index], state.seed, state.clock.read());
     defer {
         resolver.deinit();
         loop.drain(&events) catch {};

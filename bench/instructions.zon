@@ -15,9 +15,9 @@
         .{ .name = "match-accept", .rounds = 1000, .instructions = 4188000 },
         .{ .name = "round-trip", .rounds = 1000, .instructions = 5499000 },
         .{ .name = "resolv-conf", .rounds = 1000, .instructions = 6684000 },
-        .{ .name = "cache-hit", .rounds = 1000, .instructions = 406000 },
-        .{ .name = "cache-miss", .rounds = 1000, .instructions = 294000 },
-        .{ .name = "cache-put", .rounds = 1000, .instructions = 484000 },
-        .{ .name = "cache-put-evict", .rounds = 1000, .instructions = 1200044 },
+        .{ .name = "cache-hit", .rounds = 1000, .instructions = 851000 },
+        .{ .name = "cache-miss", .rounds = 1000, .instructions = 305000 },
+        .{ .name = "cache-put", .rounds = 1000, .instructions = 1271000 },
+        .{ .name = "cache-put-evict", .rounds = 1000, .instructions = 1684929 },
     },
 }

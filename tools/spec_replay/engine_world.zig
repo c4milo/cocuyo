@@ -83,7 +83,7 @@ pub fn WorldOver(comptime slots: u16, comptime conns: u16, comptime Doh: type) t
         engine: Resolver,
         /// The memory of the engine's cache: two slots, the size it had as an option. The model
         /// holds no cache, and no start of a walk asks a name twice (`names`).
-        cache_memory: cocuyo.Cache.Storage(2),
+        cache_memory: [cocuyo.Cache.bytes_for(2)]u8,
         now_ns: u64,
         /// Names asked so far in this walk: each start asks a new one, so the cache never
         /// answers, as the model has it.
@@ -118,7 +118,7 @@ pub fn begin(self: anytype, transport: Transport) !void {
     // it has one.
     self.now_ns = 1;
     self.names = 0;
-    try self.engine.init(&self.loop, &self.config, self.cache_memory.slices(), seed, self.now_ns);
+    try self.engine.init(&self.loop, &self.config, &self.cache_memory, seed, self.now_ns);
     use_twin_context(self, transport);
     self.engine.tcp_idle_ns = idle_ns;
     self.engine.quic.idle_ns = idle_ns;

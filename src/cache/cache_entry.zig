@@ -10,11 +10,14 @@ const Name = core.Name;
 const Question = core.Question;
 const constants = @import("constants.zig");
 const cache_keys = @import("cache_keys.zig");
+const cache_chunks = @import("cache_chunks.zig");
+const cache_encode = @import("cache_encode.zig");
 const cache = @import("cache.zig");
 const Cache = cache.Cache;
 const none = cache.none;
 
-/// Takes the entry at `index` out of the table. The hand, if it was there, moves on.
+/// Takes the entry at `index` out of the table, and gives its chunks back to the pool. The hand,
+/// if it was there, moves on.
 pub fn evict(self: *Cache, index: u16) void {
     const slot = &self.slots[index];
     assert(slot.occupied);
@@ -22,18 +25,20 @@ pub fn evict(self: *Cache, index: u16) void {
     cache_keys.remove(self.keys, slot.hash, index);
     self.order.unlink(self.slots, index);
     if (self.hand == index) self.hand = if (self.order.len == 0) none else next;
+    self.pool.release(slot.first, cache_chunks.chunks_of(slot.entry_bytes));
     slot.occupied = false;
     release(self, index);
 }
 
-/// The slot holding `question`, found through the key index and confirmed by the name.
+/// The slot holding `question`, found through the key index and confirmed by the name its entry
+/// holds.
 pub fn find(self: *const Cache, question: *const Question, hash: u32) ?u16 {
     var candidates = cache_keys.Candidates.init(self.keys, hash);
     while (candidates.next()) |index| {
         const slot = &self.slots[index];
         assert(slot.occupied);
         if (slot.kind == question.kind and slot.absolute == question.absolute and
-            slot.name.equal(&question.name)) return index;
+            cache_encode.name_equal(self.pool.chunks, slot.first, slot.entry_bytes, &question.name)) return index;
     }
     return null;
 }

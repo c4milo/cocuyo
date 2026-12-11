@@ -1,83 +1,129 @@
-//! The memory a cache is built over, and how much of it a slot count takes (docs/design.md §18,
-//! Sizing the memory).
+//! The buffer a cache is built over, and how many octets a count of answers takes (docs/design.md
+//! §16 decision 69, §18, Sizing the memory).
 //!
-//! The memory is the caller's (CLAUDE.md non-negotiable 2): `slots.len` slots and a key index
-//! whose length is a power of two at least `keys_per_slot_min` times that. `Cache.init` asserts
-//! both. This file says the rule once, for two callers. One knows its slot count when it compiles
-//! and declares a `Storage`. The other reads the count at run time, from a configuration file,
-//! asks `slot_count_valid` whether to refuse it, and sizes its key index with `keys_for`. Nothing
-//! here allocates: a caller that allocates does it with an allocator of its own.
+//! The memory is the caller's (CLAUDE.md non-negotiable 2): one buffer of octets, at any
+//! alignment. `bytes_for(entries)` is its length for a cache that keeps `entries` answers, and
+//! `Cache.init` cuts it into the parts the cache needs. A consumer names none of them. In order:
+//!
+//! - the scratch a hit reads an entry into;
+//! - a header for each entry;
+//! - the key index, a power of two at least `keys_per_slot_min` entries a header;
+//! - the pool of chunks, `chunks_per_entry_default` an answer and `chunks_per_entry_max` at least,
+//!   which takes the rest of the buffer.
+//!
+//! The count of headers comes back from the length: the largest count whose `bytes_for` fits.
 const std = @import("std");
 const assert = std.debug.assert;
 const constants = @import("constants.zig");
 const limits = @import("limits.zig");
-const cache = @import("cache.zig");
-const Slot = @import("cache_slot.zig").Slot;
+const cache_slot = @import("cache_slot.zig");
+const Slot = cache_slot.Slot;
+const Scratch = cache_slot.Scratch;
 const Key = @import("cache_keys.zig").Key;
+const Chunk = @import("cache_chunks.zig").Chunk;
 
-/// Whether a cache takes `slot_count` slots: 1 to `limits.slots_max`. A count read at run
-/// time is input, so its reader asks this and refuses a bad one itself. `Cache.init` asserts
-/// the same bound, which says the caller did.
-pub fn slot_count_valid(slot_count: usize) bool {
-    return slot_count >= 1 and slot_count <= limits.slots_max;
+/// Whether a cache keeps `entries` answers: 1 to `limits.slots_max`. A count read at run time is
+/// input, so its reader asks this and refuses a bad one itself. `Cache.init` asserts the same
+/// bound of the buffer it is handed, which says the caller did.
+pub fn entries_valid(entries: usize) bool {
+    return entries >= 1 and entries <= limits.slots_max;
 }
 
-/// The least key index `slot_count` slots take: `keys_per_slot_min` entries a slot, rounded up
-/// to a power of two, which the index's mask needs. A longer power of two is taken too.
+/// The least key index `slot_count` headers take: `keys_per_slot_min` entries a header, rounded up
+/// to a power of two, which the index's mask needs.
 pub fn keys_for(slot_count: usize) usize {
-    assert(slot_count_valid(slot_count));
+    assert(entries_valid(slot_count));
     const key_count = std.math.ceilPowerOfTwoAssert(usize, slot_count * limits.keys_per_slot_min);
     assert(key_count >= slot_count * limits.keys_per_slot_min);
     return key_count;
 }
 
-/// The memory a cache is built over, as `Cache.init` takes it: slices into memory the caller
-/// owns, which must outlive the cache built over them. The memory needs no value first, since
-/// `Cache.init` writes every slot and every key.
-pub const Slices = struct {
+/// The chunks `bytes_for(entries)` gives a cache: `chunks_per_entry_default` an answer, and enough
+/// for the longest entry whatever the count.
+pub fn chunks_for(entries: usize) usize {
+    assert(entries_valid(entries));
+    return @max(entries * constants.chunks_per_entry_default, limits.chunks_per_entry_max);
+}
+
+/// The scratch, rounded up so that the headers after it start on the parts' alignment.
+const scratch_bytes = std.mem.alignForward(usize, @sizeOf(Scratch), constants.memory_alignment);
+
+comptime {
+    assert(@alignOf(Scratch) <= constants.memory_alignment);
+    assert(@alignOf(Slot) <= constants.memory_alignment);
+    assert(@alignOf(Key) <= constants.memory_alignment);
+    assert(@alignOf(Chunk) <= constants.memory_alignment);
+    assert(@sizeOf(Slot) % @alignOf(Key) == 0);
+    assert(@sizeOf(Key) % @alignOf(Chunk) == 0);
+}
+
+/// The octets of a buffer that keeps `entries` answers, at any alignment. The compiler can run it,
+/// so `[Cache.bytes_for(1024)]u8` declares the memory of a cache of 1,024 answers.
+pub fn bytes_for(entries: usize) usize {
+    assert(entries_valid(entries));
+    return constants.memory_alignment - 1 + scratch_bytes + entries * @sizeOf(Slot) +
+        keys_for(entries) * @sizeOf(Key) + chunks_for(entries) * @sizeOf(Chunk);
+}
+
+/// Whether `Cache.init` takes a buffer of `memory_bytes` octets: from `bytes_for(1)` to
+/// `bytes_for(limits.slots_max)`.
+pub fn memory_valid(memory_bytes: usize) bool {
+    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);
+}
+
+/// The count of answers a buffer of `memory_bytes` octets keeps: the largest count whose
+/// `bytes_for` fits. `bytes_for` grows with the count, so the count is found a bit at a time,
+/// from the highest bit of `slots_max` down.
+pub fn entries_for(memory_bytes: usize) usize {
+    assert(memory_valid(memory_bytes));
+    var entries: usize = 0;
+    var bit: usize = std.math.floorPowerOfTwo(usize, limits.slots_max);
+    var steps: usize = 0;
+    while (bit > 0) : (bit >>= 1) {
+        assert(steps <= @bitSizeOf(usize));
+        steps += 1;
+        const more = entries + bit;
+        if (more <= limits.slots_max and bytes_for(more) <= memory_bytes) entries = more;
+    }
+    assert(entries_valid(entries));
+    assert(bytes_for(entries) <= memory_bytes);
+    return entries;
+}
+
+/// The parts of the caller's buffer.
+pub const Parts = struct {
+    scratch: *Scratch,
     slots: []Slot,
     keys: []Key,
-
-    /// Whether `Cache.init` takes the two: a slot count inside the bounds, and a key index of
-    /// a power of two with `keys_per_slot_min` entries a slot at least.
-    pub fn valid(self: Slices) bool {
-        if (!slot_count_valid(self.slots.len)) return false;
-        // Enough entries first: one slot or more takes an index of some, and the power-of-two
-        // test is asked of no empty one.
-        if (self.keys.len < self.slots.len * limits.keys_per_slot_min) return false;
-        return std.math.isPowerOfTwo(self.keys.len);
-    }
+    chunks: []Chunk,
 };
 
-/// The memory of a cache of `slot_count` slots, for a caller that knows the count when it
-/// compiles: the slots, and the least key index they take. A count outside the bounds does not
-/// compile, and the error says what the bounds are. Declared `undefined`, it is 5080 octets a
-/// slot and 8 a key (docs/design.md §18).
-pub fn Storage(comptime slot_count: usize) type {
-    if (!slot_count_valid(slot_count)) {
-        @compileError(std.fmt.comptimePrint(
-            "a cache takes 1 to {d} slots, and this Storage names {d}",
-            .{ limits.slots_max, slot_count },
-        ));
-    }
-    return struct {
-        slots: [slot_count]Slot = undefined,
-        keys: [keys_for(slot_count)]Key = undefined,
-
-        /// Both arrays as slices, which point into this value: it must stay where it is.
-        pub fn slices(self: *@This()) Slices {
-            const both: Slices = .{ .slots = &self.slots, .keys = &self.keys };
-            assert(both.valid());
-            return both;
-        }
-    };
+/// Cuts `memory` into its parts. Nothing is written: `Cache.init` writes the scratch, the headers
+/// and the key index, and a chunk is written when an entry first needs it.
+pub fn cut(memory: []u8) Parts {
+    assert(memory_valid(memory.len));
+    const entries = entries_for(memory.len);
+    const address = @intFromPtr(memory.ptr);
+    const start = std.mem.alignForward(usize, address, constants.memory_alignment) - address;
+    assert(start < constants.memory_alignment);
+    var rest = memory[start..];
+    const scratch: *Scratch = @ptrCast(@alignCast(rest[0..@sizeOf(Scratch)]));
+    rest = rest[scratch_bytes..];
+    const slots: []Slot = @alignCast(std.mem.bytesAsSlice(Slot, rest[0 .. entries * @sizeOf(Slot)]));
+    rest = rest[entries * @sizeOf(Slot) ..];
+    const key_count = keys_for(entries);
+    const keys: []Key = @alignCast(std.mem.bytesAsSlice(Key, rest[0 .. key_count * @sizeOf(Key)]));
+    rest = rest[key_count * @sizeOf(Key) ..];
+    const chunk_count = rest.len / @sizeOf(Chunk);
+    const chunks: []Chunk = @alignCast(std.mem.bytesAsSlice(Chunk, rest[0 .. chunk_count * @sizeOf(Chunk)]));
+    assert(chunks.len >= chunks_for(entries));
+    assert(slots.len == entries);
+    return .{ .scratch = scratch, .slots = slots, .keys = keys, .chunks = chunks };
 }
 
 // Tests.
 
 const testing = std.testing;
-const fixtures = @import("fixtures.zig");
-const ask = fixtures.question;
 
 test "the least key index is a power of two with two entries a slot" {
     const cases = [_][2]usize{ .{ 1, 2 }, .{ 2, 4 }, .{ 3, 8 }, .{ 1024, 2048 }, .{ 16384, 32768 } };
@@ -91,89 +137,70 @@ test "the least key index is a power of two with two entries a slot" {
     }
 }
 
-test "a cache takes one slot to the most a slot index names, and refuses none and one more" {
-    try testing.expect(!slot_count_valid(0));
-    try testing.expect(slot_count_valid(1));
-    try testing.expect(slot_count_valid(1024));
-    try testing.expect(slot_count_valid(16384));
-    try testing.expect(!slot_count_valid(16385));
+test "a cache keeps one answer to the most a slot index names, and refuses none and one more" {
+    try testing.expect(!entries_valid(0));
+    try testing.expect(entries_valid(1));
+    try testing.expect(entries_valid(1024));
+    try testing.expect(entries_valid(16384));
+    try testing.expect(!entries_valid(16385));
     try testing.expectEqual(@as(usize, 16384), limits.slots_max);
 }
 
-test "slices are valid at the least key index and at a longer one, and at no other shape" {
-    var slots: [3]Slot = undefined;
-    var keys: [16]Key = undefined;
-    // Three slots take eight entries, and sixteen do as well.
-    try testing.expect((Slices{ .slots = &slots, .keys = keys[0..8] }).valid());
-    try testing.expect((Slices{ .slots = &slots, .keys = &keys }).valid());
-    // Two slots take four entries, and four are enough: the least index is exactly the bound.
-    try testing.expect((Slices{ .slots = slots[0..2], .keys = keys[0..4] }).valid());
-    // Four entries are a power of two and too few for three slots, and six are enough and no
-    // power of two.
-    try testing.expect(!(Slices{ .slots = &slots, .keys = keys[0..4] }).valid());
-    try testing.expect(!(Slices{ .slots = &slots, .keys = keys[0..6] }).valid());
-    try testing.expect(!(Slices{ .slots = slots[0..0], .keys = &keys }).valid());
-    try testing.expect(!(Slices{ .slots = &slots, .keys = keys[0..0] }).valid());
+test "the octets of a cache are its scratch, its headers, its keys and its chunks" {
+    // Measured and pinned: a header of 32 octets, a key of 8, a chunk of 64 (§16 decision 69).
+    try testing.expectEqual(@as(usize, 32), @sizeOf(Slot));
+    try testing.expectEqual(@as(usize, 8), @sizeOf(Key));
+    try testing.expectEqual(@as(usize, 64), @sizeOf(Chunk));
+    try testing.expectEqual(@as(usize, 5056), scratch_bytes);
+    // One answer takes the chunks of the longest entry; more take four chunks an answer.
+    try testing.expectEqual(limits.chunks_per_entry_max, chunks_for(1));
+    try testing.expectEqual(@as(usize, 4096), chunks_for(1024));
+    try testing.expectEqual(@as(usize, 7 + 5056 + 32 + 2 * 8 + 83 * 64), bytes_for(1));
+    try testing.expectEqual(@as(usize, 7 + 5056 + 1024 * (32 + 2 * 8 + 4 * 64)), bytes_for(1024));
+    try testing.expectEqual(@as(usize, 7 + 5056 + 8192 * (32 + 2 * 8 + 4 * 64)), bytes_for(8192));
+    try testing.expectEqual(@as(usize, 7 + 5056 + 16384 * (32 + 2 * 8 + 4 * 64)), bytes_for(16384));
 }
 
-test "slices of the most slots are valid, and of one slot more are not, whatever their index" {
-    // `valid` reads the two lengths and nothing else, so the slices here are cut longer than
-    // the memory under them: 16385 slots would be 46 MiB, and no cache is built over these.
-    var slot: [1]Slot = undefined;
-    var key: [1]Key = undefined;
-    const slots: [*]Slot = &slot;
-    const keys: [*]Key = &key;
-    const most: usize = limits.slots_max;
-    try testing.expect((Slices{ .slots = slots[0..most], .keys = keys[0..keys_for(most)] }).valid());
-    // One slot more, under an index that is a power of two and long enough for it.
-    const longer = limits.keys_per_slot_min * keys_for(most);
-    try testing.expect(std.math.isPowerOfTwo(longer) and longer >= limits.keys_per_slot_min * (most + 1));
-    try testing.expect(!(Slices{ .slots = slots[0 .. most + 1], .keys = keys[0..longer] }).valid());
-}
-
-test "a storage declares its slots and the least key index, and hands both over as slices" {
-    var memory: Storage(3) = .{};
-    var slot_count: usize = memory.slots.len;
-    _ = &slot_count;
-    try testing.expectEqual(@as(usize, 3), slot_count);
-    try testing.expectEqual(@as(usize, 8), memory.keys.len);
-    try testing.expectEqual(keys_for(slot_count), memory.keys.len);
-    const both = memory.slices();
-    try testing.expect(both.valid());
-    try testing.expectEqual(@as([*]Slot, &memory.slots), both.slots.ptr);
-    try testing.expectEqual(@as([*]Key, &memory.keys), both.keys.ptr);
-    try testing.expectEqual(memory.slots.len, both.slots.len);
-    try testing.expectEqual(memory.keys.len, both.keys.len);
-}
-
-test "a cache of one slot over the least memory holds one answer, and the next put evicts it" {
-    var memory: Storage(1) = .{};
-    try testing.expectEqual(@as(usize, 1), memory.slots.len);
-    try testing.expectEqual(@as(usize, 2), memory.keys.len);
-    const both = memory.slices();
-    var table = cache.Cache.init(both.slots, both.keys, fixtures.seed, constants.ttl_seconds_max_default);
-    const answers = fixtures.answers_v4(1, 300);
-    table.put(&ask("a.example"), &answers, null, .unchecked, 0);
-    try testing.expect(table.get(&ask("a.example"), 0) != null);
-    table.put(&ask("b.example"), &answers, null, .unchecked, 0);
-    try testing.expectEqual(@as(usize, 1), table.len());
-    try testing.expect(table.get(&ask("a.example"), 0) == null);
-    try testing.expect(table.get(&ask("b.example"), 0) != null);
-}
-
-test "a slot count read at run time sizes a cache over part of a larger memory" {
-    var memory: Storage(8) = .{};
-    // What a configuration file might say: a variable, so nothing here is known at compile time.
-    var slot_count: usize = 3;
-    _ = &slot_count;
-    try testing.expect(slot_count_valid(slot_count));
-    const sized: Slices = .{ .slots = memory.slots[0..slot_count], .keys = memory.keys[0..keys_for(slot_count)] };
-    try testing.expect(sized.valid());
-    var table = cache.Cache.init(sized.slots, sized.keys, fixtures.seed, constants.ttl_seconds_max_default);
-    const answers = fixtures.answers_v4(1, 300);
-    for ([_][]const u8{ "a.example", "b.example", "c.example", "d.example" }) |name| {
-        table.put(&ask(name), &answers, null, .unchecked, 0);
+test "each count comes back from its own octets, and one octet less is one answer less" {
+    var entries: usize = 1;
+    while (entries <= limits.slots_max) : (entries += 1) {
+        try testing.expectEqual(entries, entries_for(bytes_for(entries)));
+        if (entries > 1) try testing.expectEqual(entries - 1, entries_for(bytes_for(entries) - 1));
     }
-    // Four names went into three slots: the cache holds the count it was sized for.
-    try testing.expectEqual(slot_count, table.len());
+    try testing.expect(!memory_valid(bytes_for(1) - 1));
+    try testing.expect(memory_valid(bytes_for(1)));
+    try testing.expect(memory_valid(bytes_for(limits.slots_max)));
+    try testing.expect(!memory_valid(bytes_for(limits.slots_max) + 1));
+}
+
+test "a buffer at each alignment is cut into aligned parts that fit inside it" {
+    const entries = 3;
+    var memory: [bytes_for(entries) + constants.memory_alignment]u8 align(constants.memory_alignment) = undefined;
+    for (0..constants.memory_alignment) |offset| {
+        const buffer = memory[offset..][0..bytes_for(entries)];
+        const parts = cut(buffer);
+        try testing.expectEqual(@as(usize, entries), parts.slots.len);
+        try testing.expectEqual(keys_for(entries), parts.keys.len);
+        try testing.expectEqual(chunks_for(entries), parts.chunks.len);
+        const low = @intFromPtr(buffer.ptr);
+        const high = low + buffer.len;
+        const scratch = @intFromPtr(parts.scratch);
+        try testing.expect(scratch >= low and scratch % constants.memory_alignment == 0);
+        try testing.expect(@intFromPtr(parts.slots.ptr) >= scratch + @sizeOf(Scratch));
+        try testing.expect(@intFromPtr(parts.slots.ptr) % @alignOf(Slot) == 0);
+        try testing.expectEqual(@intFromPtr(parts.slots.ptr) + entries * @sizeOf(Slot), @intFromPtr(parts.keys.ptr));
+        try testing.expectEqual(@intFromPtr(parts.keys.ptr) + parts.keys.len * @sizeOf(Key), @intFromPtr(parts.chunks.ptr));
+        try testing.expect(@intFromPtr(parts.chunks.ptr) + parts.chunks.len * @sizeOf(Chunk) <= high);
+    }
+}
+
+test "a buffer longer than a count needs gives the rest to the pool, and no more headers" {
+    // Past 20 answers the pool is four chunks an answer, so two chunks more are no header more.
+    // Under it the pool is the longest entry's, and spare octets are headers.
+    const entries = 100;
+    var memory: [bytes_for(entries) + 2 * @sizeOf(Chunk)]u8 align(constants.memory_alignment) = undefined;
+    const parts = cut(&memory);
+    try testing.expectEqual(@as(usize, entries), parts.slots.len);
+    // Aligned already, the buffer gives the seven octets of the worst alignment to the pool too.
+    try testing.expectEqual(chunks_for(entries) + 2, parts.chunks.len);
 }

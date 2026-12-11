@@ -150,12 +150,12 @@ const cocuyo = @import("cocuyo");
 
 var slots: [64]cocuyo.Slot = @splat(.{});
 var keys: [cocuyo.Resolver.keys_for(64)]cocuyo.MatchKey = @splat(.{}); // 4,096: 64 for each slot
-var cache_memory: cocuyo.Cache.Storage(1024) = undefined; // 1,024 slots and their key index
+var cache_memory: [cocuyo.Cache.bytes_for(1024)]u8 = undefined; // 309 KiB: 1,024 answers
 
 const cap_seconds = config.cache_ttl_seconds_max; // no answer is kept longer: an hour by default
-var store = cocuyo.Cache.init(&cache_memory.slots, &cache_memory.keys, seed, cap_seconds);
+var cache = cocuyo.Cache.init(&cache_memory, seed, cap_seconds);
 var table = cocuyo.Resolver.init(&slots, &keys, &config, seed);
-table.use_memory(cocuyo.remembered_by(&store)); // optional: the cache under every lookup
+table.use_memory(cocuyo.remembered_by(&cache)); // optional: the cache under every lookup
 
 _ = try table.start(&try cocuyo.Question.parse("example.com.", .a));
 var query: [cocuyo.limits.query_bytes_max]u8 = undefined;
@@ -163,7 +163,7 @@ const event = table.poll(now_ns, &query).?; // event.action is .send_udp: the by
 ```
 The engine takes the cache's memory the same way, at `init` and again at `reinit`, and builds the
 cache itself. Give it `null` and it has no cache. `loop` is your `rotor.Loop`, and `allocator` and
-`slot_count` stand for where your memory and your configuration come from:
+`answers` stand for where your memory and your configuration come from:
 
 <!-- readme-check: engine -->
 ```zig
@@ -183,15 +183,14 @@ const Resolver = dns.Resolver(.{
     .doh = dns.channel.None,
 });
 var resolver: Resolver = undefined;
-// A size known when you compile: 1,024 slots, the size measured below, 5.0 MiB.
-var cache_memory: cocuyo.Cache.Storage(dns.constants.cache_slots_default) = undefined;
-try resolver.init(&loop, &config, cache_memory.slices(), seed, now_ns);
+// A size known when you compile: 1,024 answers, the size measured below, 309 KiB.
+var cache_memory: [cocuyo.Cache.bytes_for(dns.constants.cache_entries_default)]u8 = undefined;
+try resolver.init(&loop, &config, &cache_memory, seed, now_ns);
 
 // A size read at run time, handed over at a `reinit`. The engine must be idle.
-if (!cocuyo.Cache.slot_count_valid(slot_count)) return error.CacheSlotsOutOfRange;
-const entries = try allocator.alloc(cocuyo.Cache.Slot, slot_count);
-const index = try allocator.alloc(cocuyo.Cache.Key, cocuyo.Cache.keys_for(slot_count));
-try resolver.reinit(&config, .{ .slots = entries, .keys = index }, new_seed, now_ns);
+if (!cocuyo.Cache.entries_valid(answers)) return error.CacheSizeOutOfRange;
+const larger = try allocator.alloc(u8, cocuyo.Cache.bytes_for(answers));
+try resolver.reinit(&config, larger, new_seed, now_ns);
 ```
 [docs/usage.md](docs/usage.md#memory-and-configuration) has the rules for this memory: its size,
 how long it must stay valid, and what a failed `reinit` keeps. [`examples/`](examples) holds
@@ -244,8 +243,8 @@ the right gives each resolver's time over cocuyo's within each round: the median
 ![Bars of the CPU time a lookup of each resolver, one panel for each of 5,000 and 20,000 lookups a second offered](https://raw.githubusercontent.com/c4milo/cocuyo/charts/cpu.svg)
 
 **Peak memory** of the program, after 2,000 and 20,000 distinct names asked. Shorter is better.
-cocuyo's cache has 8,192 slots, and hickory-resolver keeps 8,192 answers by default. c-ares states
-no limit on its cache, and Go and glibc keep none.
+cocuyo's cache has the octets of 8,192 answers, 2.38 MiB, and hickory-resolver keeps 8,192 answers
+by default. c-ares states no limit on its cache, and Go and glibc keep none.
 
 ![Bars of the peak resident memory of each resolver's program, one panel for each of 2,000 and 20,000 names asked](https://raw.githubusercontent.com/c4milo/cocuyo/charts/memory.svg)
 

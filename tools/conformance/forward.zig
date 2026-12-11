@@ -37,7 +37,7 @@ const lookups_max = 8;
 const loop_options: rotor.Loop.Options = .{ .operations = Resolver.loop_operations };
 var loop_memory: [rotor.Loop.memory_bytes(&loop_options)]u8 align(rotor.memory_alignment) = undefined;
 var engine: Resolver = undefined;
-var cache_memory: cocuyo.Cache.Storage(io.constants.cache_slots_default) = undefined;
+var cache_memory: [cocuyo.Cache.bytes_for(io.constants.cache_entries_default)]u8 = undefined;
 var trust: trust_text.Trust = .{};
 
 const tick_ns: u64 = 100_000_000;
@@ -133,7 +133,7 @@ pub fn main(init: std.process.Init) !void {
     try loop.init(&loop_memory, &loop_options);
     defer loop.deinit();
     var events: [events_max]rotor.Event = undefined;
-    try engine.init(&loop, &config, cache_memory.slices(), std.mem.readInt(u64, &engine_seed, .little), clock.read());
+    try engine.init(&loop, &config, &cache_memory, std.mem.readInt(u64, &engine_seed, .little), clock.read());
     defer {
         engine.deinit();
         loop.drain(&events) catch {};

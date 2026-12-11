@@ -89,9 +89,12 @@ repository's examples and benchmarks fetch rotor.
 - **Server waits.** A `Config` built by hand that sets `timeout_ns`, a server's wait until it has
   been measured, above 5 seconds raises `timeout_ns_max` as far. That cap on each wait defaults to
   5 seconds.
-- **Cache size.** A cache takes 1 to 16,384 slots, 5,080 octets each, and `cocuyo.Cache.keys_for`
-  gives the key index a slot count needs. `cocuyo.Cache.slot_count_valid` says whether a count you
-  read at run time is one a cache takes.
+- **Cache size.** Give the cache a buffer of octets. `cocuyo.Cache.bytes_for(n)` is the size
+  that keeps `n` answers, for `n` from 1 to 16,384: about 304 octets an answer, and 2.38 MiB for
+  8,192. An answer of a few addresses fits in that share, also through one CNAME. A larger
+  answer, such as a long TXT record, takes more of the buffer, so fewer answers fit. A longer
+  buffer keeps more answers. `cocuyo.Cache.entries_valid` says whether a count you read at run
+  time is one a cache takes.
 - **Cache lifetime.** The memory must stay valid, and where it is, until the engine's `close`, or
   until a `reinit` gives the engine other memory or none. A `reinit` that fails at its sockets has
   still taken the memory you gave it. So never free that memory on that error: give it to the next
@@ -254,8 +257,8 @@ The cache is where a c-ares user meets a difference.
 
 - c-ares's query cache is on unless `ARES_OPT_QUERY_CACHE` turns it off with a TTL of zero, and
   `ares_init_options(3)` gives it a cap on the TTL and no size.
-- cocuyo's cache holds the slots you give it and no more, and the engine has no cache until you
-  give it the memory for one.
+- cocuyo's cache keeps what fits in the buffer you give it and no more, and the engine has no
+  cache until you give it the memory for one.
 - Its cap on a TTL is `Config.cache_ttl_seconds_max`, an hour by default as c-ares's
   `qcache_max_ttl` is. A cap of zero is refused: no memory is how the cache is off.
 - A `qcache_max_ttl` of zero in a configuration you port is yours to turn into `null` memory

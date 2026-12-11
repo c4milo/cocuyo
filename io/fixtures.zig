@@ -151,11 +151,10 @@ pub const quic_cancelled_streams: usize = 140;
 /// lookups, so some requests wait for one.
 pub const doh_answers: usize = 2;
 
-/// The cache's memory in the tests of `io_lifecycle_cache_test.zig`: a cache of two names, which
-/// a third evicts one of, and the least there is, one slot and the two keys it takes.
-pub const cache_two_slots: usize = 2;
-pub const cache_least_slots: usize = 1;
-pub const cache_least_keys: usize = 2;
+/// The cache's memory in the tests of `io_lifecycle_cache_test.zig`: a cache of two answers, which
+/// a third evicts one of, and the least there is, a cache of one answer.
+pub const cache_two_entries: usize = 2;
+pub const cache_least_entries: usize = 1;
 
 /// A TTL past the default cap of an hour, which a scripted server gives its answers so that the
 /// cap shows; a cap under it and one over it, which a configuration sets; and the two caps a

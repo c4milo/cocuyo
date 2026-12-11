@@ -135,6 +135,13 @@ Each as symptom, cause and rule.
   `inline` now, and the walks' own call is `noinline`. When a count moves, compare it by function
   under cachegrind before and after: a function that appears from nothing is a call the compiler
   stopped inlining.
+- **A field read through a general copy.** On 2026-12-11 the cache's first build of design §16
+  decision 69 took a hot hit from 18.9 ns to 64.6 ns. Each octet and each integer of an entry went
+  through the reader's general `read`: a call with a stack guard, then a call of `memcpy` for a
+  length the compiler did not know. A field of a known size now copies that size in place, and
+  the reader's and the writer's functions for one field are `inline`, with `next_part`. The hit
+  then took 43.3 ns. A format read field by field gives each field a copy of its own size, and
+  the machine code of the caller shows each call that stays (`otool -tV` on macOS).
 
 ## Commands
 

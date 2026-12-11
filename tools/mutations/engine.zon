@@ -1189,7 +1189,7 @@
         .id = "CZ18",
         .what = "the engine caps its cache at the constant of an hour, whatever the configuration says",
         .edits = .{
-            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, cache.constants.ttl_seconds_max_default);" },
+            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory, seed, cache.constants.ttl_seconds_max_default);" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1198,7 +1198,7 @@
         .id = "CZ19",
         .what = "the engine's cache has no cap",
         .edits = .{
-            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, std.math.maxInt(u32));" },
+            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory, seed, std.math.maxInt(u32));" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1207,16 +1207,16 @@
         .id = "CZ20",
         .what = "the engine keys its cache by a constant, not by the seed it is given",
         .edits = .{
-            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, 0, config.cache_ttl_seconds_max);" },
+            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory, 0, config.cache_ttl_seconds_max);" },
         },
         .caught_by = .{ .step = "test-io" },
     },
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ21",
-        .what = "the engine builds its cache over the first slot alone",
+        .what = "the engine builds its cache over the octets of one answer alone",
         .edits = .{
-            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory.slots[0..1], memory.keys, seed, config.cache_ttl_seconds_max);" },
+            .{ .file = "io/io_lifecycle.zig", .old = "        self.cache = cocuyo.Cache.init(memory, seed, config.cache_ttl_seconds_max);", .new = "        self.cache = cocuyo.Cache.init(memory[0..cocuyo.Cache.bytes_for(1)], seed, config.cache_ttl_seconds_max);" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1243,7 +1243,7 @@
         .id = "CZ24",
         .what = "the README's engine block starts the engine without its cache memory, as before the ruling",
         .edits = .{
-            .{ .file = "README.md", .old = "try resolver.init(&loop, &config, cache_memory.slices(), seed, now_ns);", .new = "try resolver.init(&loop, &config, seed, now_ns);" },
+            .{ .file = "README.md", .old = "try resolver.init(&loop, &config, &cache_memory, seed, now_ns);", .new = "try resolver.init(&loop, &config, seed, now_ns);" },
         },
         .caught_by = .{ .step = "readme-check" },
     },
@@ -7781,9 +7781,9 @@
     .{
         .section = "The chain a lookup keeps",
         .id = "LK7",
-        .what = "a cache slot keeps the end but not the links",
+        .what = "a hit hands back the chain's end but not its links",
         .edits = .{
-            .{ .file = "src/cache/cache.zig", .old = "    slot.aliases.assign(kept.aliases);\n    assert(slot.aliases.count == kept.aliases.count);\n", .new = "" },
+            .{ .file = "src/cache/cache.zig", .old = "            .aliases = if (slot.aliased) &self.scratch.aliases else &core.Aliases.none,", .new = "            .aliases = &core.Aliases.none," },
         },
         .caught_by = .{ .step = "test-cache" },
     },

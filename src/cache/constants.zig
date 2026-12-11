@@ -25,6 +25,23 @@ pub const hash_kind_shift: u6 = 48;
 /// (CLAUDE.md non-negotiable 4).
 pub const ns_per_s: u64 = 1_000_000_000;
 
+/// The octets of one chunk of the pool: a link of four octets to the next chunk of its entry,
+/// and the rest data. Sixty octets of data hold an answer of the trace of `bench/cache_trace.zig`,
+/// a name and one address, in one chunk (docs/design.md §16 decision 69).
+pub const chunk_bytes: usize = 64;
+
+/// The octets of data in a chunk: what is left after the link.
+pub const chunk_data_bytes: usize = chunk_bytes - @sizeOf(u32);
+
+/// The chunks `Cache.bytes_for` gives each answer: 240 octets of data. Two hold an answer of a
+/// few addresses through one CNAME, and the other two leave room for an HTTPS or a TXT answer of
+/// a few hundred octets. Estimated from the format, not measured on traffic (§16 decision 69).
+pub const chunks_per_entry_default: usize = 4;
+
+/// The alignment `Cache.init` gives each part of the caller's buffer: a header and a key each
+/// hold a `u64`, and no part needs more.
+pub const memory_alignment: usize = 8;
+
 comptime {
     if (limits.slots_max * limits.keys_per_slot_min > 1 << 16) @compileError("the key index cannot be indexed by a u16");
     if (limits.slots_max >= 0xfffe) @compileError("a slot index would collide with a sentinel");

@@ -113,7 +113,7 @@ pub fn Resolver(comptime options: Options) type {
         slots: [options.lookups]cocuyo.Slot,
         keys: [table_keys_for(options.lookups)]cocuyo.MatchKey,
         /// The cache under the table, built over the memory `init` or the last `reinit` was
-        /// handed, or null when that was none. The slots and the key index are the caller's.
+        /// handed, or null when that was none. The buffer is the caller's.
         cache: ?cocuyo.Cache,
         /// The key store every lookup is validated under, or null until `use_trust` names one.
         trust: ?*cocuyo.KeyStore,
@@ -181,8 +181,7 @@ pub fn Resolver(comptime options: Options) type {
         scratch: [cocuyo.limits.query_bytes_max]u8,
         closing: bool,
 
-        /// The key table the lookups' slots need, which the table itself gives. The cache's key
-        /// index is sized by its caller, with `cocuyo.Cache.keys_for`.
+        /// The key table the lookups' slots need, which the table itself gives.
         fn table_keys_for(lookups: usize) usize {
             return cocuyo.Resolver.keys_for(lookups);
         }
@@ -215,13 +214,13 @@ pub fn Resolver(comptime options: Options) type {
         }
 
         /// Starts the engine on the caller's loop. `cache_memory` is the memory of its cache,
-        /// the slots and the key index as `cocuyo.Cache.init` takes them, or null for an engine
-        /// with no cache, whose every lookup goes to its servers. The engine builds the cache
+        /// a buffer of `cocuyo.Cache.bytes_for(n)` octets, or null for an engine with no cache,
+        /// whose every lookup goes to its servers. The engine builds the cache
         /// over it, keyed by `seed` and capped at `config.cache_ttl_seconds_max`. The memory is
         /// the caller's and this engine's alone, and must stay valid and unmoved until `close`
         /// returns, or until a `reinit` that is handed other memory or none returns
-        /// (docs/design.md §19 step 13, the cache's memory). Slices `Cache.init` would refuse
-        /// are a programmer error: `cocuyo.Cache.slot_count_valid` and `keys_for` say what it
+        /// (docs/design.md §19 step 13, the cache's memory). A buffer `Cache.init` would refuse
+        /// is a programmer error: `cocuyo.Cache.entries_valid` and `bytes_for` say what it
         /// takes. The engine starts with no context for DoT, DoQ or DoH, whatever its memory
         /// held: a consumer that speaks one calls `use_tls`, `use_quic` or `use_doh` next, before
         /// its first lookup (§24, the context a session starts from, rule 4). A
@@ -233,7 +232,7 @@ pub fn Resolver(comptime options: Options) type {
             self: *Self,
             loop: *rotor.Loop,
             config: *const cocuyo.Config,
-            cache_memory: ?cache.Slices,
+            cache_memory: ?[]u8,
             seed: u64,
             now_ns: u64,
         ) InitError!void {
@@ -392,7 +391,7 @@ pub fn Resolver(comptime options: Options) type {
         pub fn reinit(
             self: *Self,
             config: *const cocuyo.Config,
-            cache_memory: ?cache.Slices,
+            cache_memory: ?[]u8,
             seed: u64,
             now_ns: u64,
         ) InitError!void {

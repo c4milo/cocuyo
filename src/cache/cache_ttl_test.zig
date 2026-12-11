@@ -114,7 +114,7 @@ test "a hit's answers hold the life the entry was given, capped, and the hit wha
 }
 
 fn cache_init_capped(fixture: *fixtures.Fixture(slot_count), ttl_seconds_max: u32) Cache {
-    return Cache.init(&fixture.slots, &fixture.keys, fixtures.seed, ttl_seconds_max);
+    return Cache.init(&fixture.memory, fixtures.seed, ttl_seconds_max);
 }
 
 test "a negative answer is cached with its outcome, its TTL and no records" {

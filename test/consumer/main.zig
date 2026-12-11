@@ -27,6 +27,11 @@ comptime {
     // `Cache` declares what sizes its memory, and no namespace says it again (docs/mutations.md,
     // CF1).
     if (@hasDecl(cocuyo, "cache")) @compileError("a consumer reached cocuyo.cache");
+    // A consumer hands the cache one buffer, and names none of its parts (docs/design.md §16
+    // decision 69; docs/mutations.md, BF23 and BF24).
+    for ([_][]const u8{ "Storage", "Slices", "Slot", "Key", "Chunk", "keys_for", "slot_count_valid", "chunks_for" }) |name| {
+        if (@hasDecl(cocuyo.Cache, name)) @compileError("a consumer reached cocuyo.Cache." ++ name);
+    }
     // A text is read by `parse`, as `std.Uri.parse` reads one, and by no second name
     // (docs/mutations.md, PT1 to PT3).
     for (.{ cocuyo.Name, cocuyo.Question, cocuyo.Address }) |Read| {
@@ -39,7 +44,7 @@ pub fn main() !void {
     // The table asserts a floor of keys for each slot (docs/design.md §17 question 123), and gives
     // the length that meets it. `zig build consumer-check` runs this program, so the assertion runs.
     var keys: [cocuyo.Resolver.keys_for(lookups)]cocuyo.MatchKey = @splat(.{});
-    var cache_memory: cocuyo.Cache.Storage(cache_entries) = undefined;
+    var cache_memory: [cocuyo.Cache.bytes_for(cache_entries)]u8 = undefined;
 
     const servers = [_]cocuyo.Server{
         .{ .endpoint = .{ .address = cocuyo.Address.from_v4(.{ 127, 0, 0, 1 }) } },
@@ -71,7 +76,7 @@ pub fn main() !void {
         .cache_failure_seconds_min = cocuyo.constants.cache_failure_seconds_min_default,
     };
 
-    var store = cocuyo.Cache.init(&cache_memory.slots, &cache_memory.keys, seed, config.cache_ttl_seconds_max);
+    var store = cocuyo.Cache.init(&cache_memory, seed, config.cache_ttl_seconds_max);
     var table = cocuyo.Resolver.init(&slots, &keys, &config, seed);
     table.use_memory(cocuyo.remembered_by(&store));
 

@@ -4,33 +4,59 @@
 //! clearing the visited bit of anything it passes and evicting the first entry it finds with the
 //! bit clear. A hit sets the bit and moves nothing, which is what keeps the read path to one
 //! write. What the paper does not have is an entry that dies on its own: the hand here evicts an
-//! expired entry on sight, visited or not, which is the eviction c-ares spends a skip list on.
+//! expired entry on sight, visited or not, which is the eviction c-ares spends a skip list on. Nor
+//! does it have entries of different lengths: the hand here runs until the put has a slot and the
+//! chunks its entry takes (§16 decision 69).
 const std = @import("std");
 const assert = std.debug.assert;
 const cache = @import("cache.zig");
 const cache_entry = @import("cache_entry.zig");
-const constants = @import("constants.zig");
 const limits = @import("limits.zig");
 const none = cache.none;
 
-/// Frees one slot of a full cache. From where the hand stopped, or the oldest entry, toward the
-/// newest: an expired entry is evicted on sight; a visited one has its bit cleared and stays; the
-/// first unvisited one is evicted. One pass clears every bit and the next must then find one, so
-/// twice the slot count bounds the walk, and the bound is asserted rather than trusted.
-pub fn evict_one(self: *cache.Cache, now_ns: u64) void {
-    assert(self.free == none);
-    assert(self.order.len == self.slots.len);
+/// What a put needs before it writes: a free slot when it is new, and the chunks of its entry. A
+/// put in place keeps its slot, and the hand passes over it.
+pub const Room = struct {
+    slot: bool,
+    chunks: u32,
+    keep: u16,
+};
+
+/// Whether the cache holds `room` free.
+fn has_room(self: *const cache.Cache, room: Room) bool {
+    if (room.slot and self.free == none) return false;
+    return self.pool.free_count >= room.chunks;
+}
+
+/// Frees what a put needs. From where the hand stopped, or the oldest entry, toward the newest:
+/// an expired entry is evicted on sight; a visited one has its bit cleared and stays; an unvisited
+/// one is evicted. The hand goes on until the put has its room, so a large entry may evict several
+/// small ones. One pass clears every bit, and the next evicts each entry it meets but the one kept,
+/// after which the pool is free but for nothing: so twice the slot count bounds the walk, and the
+/// bound is asserted rather than trusted (`limits.sweep_steps_max`).
+pub fn make_room(self: *cache.Cache, room: Room, now_ns: u64) void {
+    assert(room.chunks >= 1 and room.chunks <= limits.chunks_per_entry_max);
+    assert(room.slot == (room.keep == none));
+    if (has_room(self, room)) return;
+    assert(self.order.len >= 1);
     var index = if (self.hand == none) self.order.oldest else self.hand;
     const bound = limits.sweep_steps_max(self.slots.len);
     var steps: usize = 0;
     while (steps < bound) : (steps += 1) {
         const slot = &self.slots[index];
         assert(slot.occupied);
+        if (index == room.keep) {
+            index = self.order.after(self.slots, index);
+            continue;
+        }
         if (now_ns >= slot.expires_ns or !slot.visited) {
             self.hand = index;
             cache_entry.evict(self, index);
-            assert(self.free != none);
-            return;
+            if (has_room(self, room)) return;
+            // The entry kept is in the order, so the hand rests on an entry.
+            assert(self.hand != none);
+            index = self.hand;
+            continue;
         }
         slot.visited = false;
         index = self.order.after(self.slots, index);

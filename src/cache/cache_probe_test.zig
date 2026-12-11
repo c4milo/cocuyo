@@ -68,8 +68,8 @@ test "find checks the type and the flag the hash already mixed, because a hash i
 // Moved from `cache.zig` to keep it under 500 lines.
 test "the hash is keyed: two seeds land one name in two places" {
     var fixture: fixtures.Fixture(slot_count) = .{};
-    const one = cache.Cache.init(&fixture.slots, &fixture.keys, 1, constants.ttl_seconds_max_default);
-    const two = cache.Cache.init(&fixture.slots, &fixture.keys, 2, constants.ttl_seconds_max_default);
+    const one = cache.Cache.init(&fixture.memory, 1, constants.ttl_seconds_max_default);
+    const two = cache.Cache.init(&fixture.memory, 2, constants.ttl_seconds_max_default);
     const asked = fixtures.question("example.com");
     try testing.expect(cache_entry.hash_of(&one, &asked) != cache_entry.hash_of(&two, &asked));
     try testing.expectEqual(cache_entry.hash_of(&one, &asked), cache_entry.hash_of(&one, &fixtures.question("EXAMPLE.COM")));

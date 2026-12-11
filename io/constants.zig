@@ -9,12 +9,12 @@ const rotor = @import("rotor");
 /// The lookups an engine holds in flight, when the caller says nothing.
 pub const lookups_default: usize = 256;
 
-/// The slots of the cache a caller with no number of its own hands an engine: a thousand, which
-/// §18 measures at 2.9 MiB, and at 49% to 60% of a real log's questions answered with no packet.
-/// The README and the examples declare this many. It is no default the engine takes: an engine
-/// holds no cache memory, and has the cache it is handed the memory of, or none (docs/design.md
-/// §19 step 13, the cache's memory; §16 decision 37).
-pub const cache_slots_default: usize = 1024;
+/// The answers of the cache a caller with no number of its own hands an engine: a thousand, which
+/// `Cache.bytes_for` gives 309 KiB, and which §18 measures at 49% to 60% of a real log's questions
+/// answered with no packet. The README and the examples declare this many. It is no default the
+/// engine takes: an engine holds no cache memory, and has the cache it is handed the memory of, or
+/// none (docs/design.md §19 step 13, the cache's memory; §16 decisions 37 and 69).
+pub const cache_entries_default: usize = 1024;
 
 /// The high sixteen bits of every `user_data` the engine submits, so a caller sharing the loop
 /// tells the engine's events from its own. One by default; a caller with several engines on
@@ -108,7 +108,7 @@ comptime {
     if (limits.udp_payload_bytes_max < core.constants.udp_payload_bytes_default) {
         @compileError("a group buffer cannot hold the payload cocuyo advertises after rotor's prefix");
     }
-    if (!@import("cache").Cache.slot_count_valid(cache_slots_default)) {
+    if (!@import("cache").Cache.entries_valid(cache_entries_default)) {
         @compileError("the cache size the README and the examples declare is one no cache takes");
     }
     // The chunk that ends one item can start the next, and the connection takes the whole chunk

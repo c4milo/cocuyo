@@ -64,7 +64,7 @@ var engine: Resolver = undefined;
 /// The cache's memory, which is the caller's (docs/design.md §19 step 13): the size the README
 /// recommends, 2.9 MiB. The engine builds its cache over it at `init`, and `null` in its place
 /// would be an engine with no cache.
-var cache_memory: cocuyo.Cache.Storage(io.constants.cache_slots_default) = undefined;
+var cache_memory: [cocuyo.Cache.bytes_for(io.constants.cache_entries_default)]u8 = undefined;
 /// The key store under the word `dnssec`, and the memory it names.
 var trust: trust_text.Trust = .{};
 
@@ -150,7 +150,7 @@ pub fn main(init: std.process.Init) !void {
     try loop.init(&loop_memory, &loop_options);
     defer loop.deinit();
     var events: [events_max]rotor.Event = undefined;
-    try engine.init(&loop, &config, cache_memory.slices(), std.mem.readInt(u64, &engine_seed, .little), clock.read());
+    try engine.init(&loop, &config, &cache_memory, std.mem.readInt(u64, &engine_seed, .little), clock.read());
     // The engine has no context of its own, and a lookup started before this call would stop the
     // program at an assertion (docs/design.md §16 decision 39).
     engine.use_tls(.init(anchors[0..roots.len], crypto, .{ .unix_seconds = unix_seconds, .monotonic_ns = clock.read() }));

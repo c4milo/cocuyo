@@ -24,6 +24,10 @@ pub const Hosts = hosts.Hosts;
 pub const name_text = @import("name_text.zig");
 pub const name_reverse = @import("name_reverse.zig");
 pub const Name = @import("name.zig").Name;
+/// Whether two names in wire form, or two parts of them that start at one offset, are equal
+/// whatever the case of their letters. The cache compares a name to an entry that its chunks hold
+/// in parts (docs/design.md §16 decision 69).
+pub const wire_equal = @import("name.zig").wire_equal;
 pub const Aliases = @import("aliases.zig").Aliases;
 pub const canonical = @import("canonical.zig");
 

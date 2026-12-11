@@ -46,8 +46,7 @@ pub const all = [_]Case{
     .{ .name = "cache put, evicting, 1024 entries full", .iterations = iterations, .run = &run_put_evict, .setup = &setup_cache },
 };
 
-var slots: [slot_count]cache.Cache.Slot = undefined;
-var keys: [key_count]cache.Cache.Key = undefined;
+var memory: [cache.Cache.bytes_for(slot_count)]u8 = undefined;
 var table: cache.Cache = undefined;
 var questions: [slot_count]Question = undefined;
 var answers: wire.Answers = undefined;
@@ -56,7 +55,7 @@ var fresh: Question = undefined;
 var rotation: usize = 0;
 
 fn setup_cache() void {
-    table = cache.Cache.init(&slots, &keys, seed, cache.constants.ttl_seconds_max_default);
+    table = cache.Cache.init(&memory, seed, cache.constants.ttl_seconds_max_default);
     answers = wire.fixtures.answers_address(cocuyo.Address.from_v4(.{ 192, 0, 2, 1 }), ttl_seconds);
     var buffer: [24]u8 = undefined;
     for (&questions, 0..) |*question, index| {

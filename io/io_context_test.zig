@@ -140,7 +140,7 @@ test "reinit keeps the contexts: one set before it still counts, and one never s
     const over_doq = config_of(&doq);
     const over_doh = config_of(&doh);
     var rig: Rig = .{};
-    const memory = rig.cache_memory.slices();
+    const memory = &rig.cache_memory;
     try rig.init_on(115, .{ .{}, .{} }, &over_dot);
     rig.engine.use_tls(test_tls);
     try expect_answered(&rig, "one.example.");

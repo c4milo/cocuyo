@@ -12456,3 +12456,78 @@ and ran again.
 | SM4 | the consumer fixture pins colibri v0.17.2, where `build.zig.zon` pins v0.27.0 | `zig build consumer-check` | `CAUGHT` |
 
 1 mutation, 1 `CAUGHT`.
+
+## The cache's one buffer and its chunks
+
+2026-12-11. Design §16 decision 69. A cache takes one buffer of octets, and keeps each entry at
+its own length in chunks of 64 octets. `Storage`, `Slices`, `Slot`, `Key`, `keys_for` and
+`slot_count_valid` left the surface, and `bytes_for` and `entries_valid` replaced them.
+
+17 mutations named text that the change moved. Each now breaks its check at the new text:
+
+- CZ1 and CZ2 break `entries_valid`, which has the bound `slot_count_valid` had.
+- CZ6 to CZ9 and CZ25 broke `Slices.valid`, which the change removed. Each now breaks
+  `memory_valid`, the check of the buffer that replaced it. Their text says so.
+- CZ14, CZ18 to CZ21 and CZ24 break the same calls, which now hand over one buffer.
+- LK7 now hands back the chain's end without its links on a hit, since a put writes the chain
+  through the format.
+- TA6 breaks the TTL the format writes. TA7 breaks the life of the one entry that both paths of
+  a put write. TA8 broke the new path's own TTL, which no longer exists apart. It now breaks the
+  new path's expiry, and its text says so.
+
+BF1 to BF24 break the new checks. BF18 was `NOT CAUGHT` at first: two distinct names in wire form
+differ inside the shorter one, so only a name longer than its whole entry needs the length check.
+The test "a name longer than its whole entry is not the key, and the compare reads nothing past
+it" now catches it. BF23 and BF24 put a part back on `Cache`, which the consumer fixture refuses.
+
+`zig build mutations -- lookup` with CZ1 to CZ9, CZ14, CZ25, TA6 to TA8 and BF1 to BF24, and
+`zig build mutations -- engine CZ18 CZ19 CZ20 CZ21 CZ24 LK7`, ran each row.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| CZ1 | `entries_valid` takes a cache of no answers | `zig build test-cache` | `CAUGHT` |
+| CZ2 | `entries_valid` takes one answer more than the most | `zig build test-cache` | `CAUGHT` |
+| CZ3 | `keys_for` gives one key a slot, and its own assertion asks no more | `zig build test-cache` | `CAUGHT` |
+| CZ4 | `keys_for` does not round up to a power of two | `zig build test-cache` | `CAUGHT` |
+| CZ5 | `keys_for` gives twice the least key index | `zig build test-cache` | `CAUGHT` |
+| CZ6 | `memory_valid` takes a buffer one octet shorter than the least | `zig build test-cache` | `CAUGHT` |
+| CZ7 | `memory_valid` takes a buffer one octet longer than the most | `zig build test-cache` | `CAUGHT` |
+| CZ8 | `memory_valid` refuses the least buffer | `zig build test-cache` | `CAUGHT` |
+| CZ9 | `memory_valid` asks nothing of the least | `zig build test-cache` | `CAUGHT` |
+| CZ25 | `memory_valid` refuses the longest buffer | `zig build test-cache` | `CAUGHT` |
+| CZ14 | the consumer fixture starts its resolver without its cache memory | `zig build consumer-check` | `CAUGHT` |
+| CZ18 | the engine caps its cache at the constant of an hour, whatever the configuration says | `zig build test-io` | `CAUGHT` |
+| CZ19 | the engine's cache has no cap | `zig build test-io` | `CAUGHT` |
+| CZ20 | the engine keys its cache by a constant, not by the seed it is given | `zig build test-io` | `CAUGHT` |
+| CZ21 | the engine builds its cache over the octets of one answer alone | `zig build test-io` | `CAUGHT` |
+| CZ24 | the README's engine block starts the engine without its cache memory | `zig build readme-check` | `CAUGHT` |
+| LK7 | a hit hands back the chain's end but not its links | `zig build test-cache` | `CAUGHT` |
+| TA6 | a put keeps the answers' own TTL rather than the life the entry is given | `zig build test-cache` | `CAUGHT` |
+| TA7 | a put, in place or new, keeps the TTL before the cap in its answers | `zig build test-cache` | `CAUGHT` |
+| TA8 | a new entry lives the TTL before the cap | `zig build test-cache` | `CAUGHT` |
+| BF1 | `chunks_for` gives no floor of the longest entry | `zig build test-cache` | `CAUGHT` |
+| BF2 | `chunks_for` gives one chunk an answer | `zig build test-cache` | `CAUGHT` |
+| BF3 | `bytes_for` leaves no room to align the buffer | `zig build test-cache` | `CAUGHT` |
+| BF4 | `entries_for` keeps a count whose octets do not fit | `zig build test-cache` | `CAUGHT` |
+| BF5 | `entries_for` starts a bit too low, and never reaches the most | `zig build test-cache` | `CAUGHT` |
+| BF6 | `cut` does not align the start of the buffer | `zig build test-cache` | `CAUGHT` |
+| BF7 | `cut` gives the pool what `bytes_for` counts, not the rest of the buffer | `zig build test-cache` | `CAUGHT` |
+| BF8 | `chunks_of` rounds down | `zig build test-cache` | `CAUGHT` |
+| BF9 | `chunks_of` gives one chunk more to an entry that fills its last chunk | `zig build test-cache` | `CAUGHT` |
+| BF10 | the pool takes a chunk no entry used before a freed one | `zig build test-cache` | `CAUGHT` |
+| BF11 | a release gives no chunk back to the count of free chunks | `zig build test-cache` | `CAUGHT` |
+| BF12 | `flush` leaves the pool as it was | `zig build test-cache` | `CAUGHT` |
+| BF13 | an eviction gives no chunk back | `zig build test-cache` | `CAUGHT` |
+| BF14 | a put in place keeps its old chunks | `zig build test-cache` | `CAUGHT` |
+| BF15 | the hand evicts the entry a put in place keeps | `zig build test-cache` | `CAUGHT` |
+| BF16 | a put takes a free slot as room enough, whatever chunks it needs | `zig build test-cache` | `CAUGHT` |
+| BF17 | the hand stops when one chunk is free, whatever chunks the put needs | `zig build test-cache` | `CAUGHT` |
+| BF18 | `name_equal` takes a name of another length | `zig build test-cache` | `CAUGHT` |
+| BF19 | `name_equal` compares the length alone | `zig build test-cache` | `CAUGHT` |
+| BF20 | the folded compare takes a name that differs in one octet | `zig build test-cache` | `CAUGHT` |
+| BF21 | `bytes_of` counts no octet for an address family | `zig build test-cache` | `CAUGHT` |
+| BF22 | the longest entry leaves out the chain | `zig build test-cache` | `CAUGHT` |
+| BF23 | `Cache` declares its slot again | `zig build consumer-check` | `CAUGHT` |
+| BF24 | `Cache` declares the length of its key index again | `zig build consumer-check` | `CAUGHT` |
+
+44 mutations, 44 `CAUGHT`. BF18 was `NOT CAUGHT` before its test.

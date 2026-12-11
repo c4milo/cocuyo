@@ -347,18 +347,16 @@ const std = @import("std");
 const assert = std.debug.assert;
 const testing = std.testing;
 
-const cache_slot_count: usize = 8;
-const cache_key_count: usize = 16;
+const cache_entries: usize = 8;
 const remembered_ttl_seconds: u32 = 300;
 
-/// A cache and the storage it is given, in one value a test puts on its stack.
+/// A cache and the buffer it is given, in one value a test puts on its stack.
 const CacheRig = struct {
-    slots: [cache_slot_count]Cache.Slot = @splat(Cache.Slot.empty),
-    keys: [cache_key_count]Cache.Key = @splat(.{}),
+    memory: [Cache.bytes_for(cache_entries)]u8 = undefined,
     store: Cache = undefined,
 
     fn open(self: *CacheRig) void {
-        self.store = Cache.init(&self.slots, &self.keys, 0, cache_module.constants.ttl_seconds_max_default);
+        self.store = Cache.init(&self.memory, 0, cache_module.constants.ttl_seconds_max_default);
     }
 };
 
@@ -471,7 +469,7 @@ test "a hit through the table hands each record back less the time it spent in t
     // record has lost twenty, counted from the 60 the entry was given and not from its own 300
     // (RFC 1035 §6.1.3, c4milo/cocuyo#39).
     var rig: CacheRig = .{};
-    rig.store = Cache.init(&rig.slots, &rig.keys, 0, capped_ttl_seconds);
+    rig.store = Cache.init(&rig.memory, 0, capped_ttl_seconds);
     const memory = remembered_by(&rig.store);
     const question = try Question.parse("example.com.", .mx);
     var chain = question.name;

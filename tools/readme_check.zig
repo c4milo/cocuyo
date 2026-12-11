@@ -13,8 +13,8 @@
 //! - `quick-start` is given `config`, `seed` and `now_ns`, and ends with `event`, the table's first
 //!   event, whose action must be `send_udp`.
 //! - `engine` is the engine over rotor, built and not run: it is given `loop`, a `rotor.Loop`,
-//!   `config`, `seed`, `new_seed` and `now_ns`, and an `allocator` and a `slot_count` for the cache
-//!   memory a caller sizes at run time (docs/design.md §19 step 13, the cache's memory).
+//!   `config`, `seed`, `new_seed` and `now_ns`, and an `allocator` and a count of `answers` for the
+//!   cache memory a caller sizes at run time (docs/design.md §19 step 13, the cache's memory).
 //! - `build` is the part of a dependent's `build.zig` that imports cocuyo: it is given `b`,
 //!   `target` and `exe`.
 //!
@@ -213,7 +213,7 @@ pub fn write_main(writer: *std.Io.Writer, blocks: Blocks) std.Io.Writer.Error!vo
     // The engine's loop is the caller's `rotor.Loop`, whose type the engine's own field names:
     // the package's program imports `cocuyo_rotor`, and rotor only through it.
     try writer.writeAll(
-        \\fn engine_start(config: @import("cocuyo").Config, seed: u64, new_seed: u64, now_ns: u64, allocator: std.mem.Allocator, slot_count: usize) !void {
+        \\fn engine_start(config: @import("cocuyo").Config, seed: u64, new_seed: u64, now_ns: u64, allocator: std.mem.Allocator, answers: usize) !void {
         \\    const Loop = @typeInfo(@FieldType(@import("cocuyo_rotor").Resolver(.{}), "loop")).pointer.child;
         \\    var loop: Loop = undefined;
         \\

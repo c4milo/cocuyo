@@ -70,7 +70,7 @@ test "an engine reads the table's copy of its configuration, and never the calle
     try testing.expectEqual(held, rig.engine.config.cache_ttl_seconds_max);
     // A `reinit` copies the configuration it is handed, and the engine reads that copy.
     var next = rig.config;
-    try rig.engine.reinit(&next, rig.cache_memory.slices(), 24, rig.loop.now());
+    try rig.engine.reinit(&next, &rig.cache_memory, 24, rig.loop.now());
     next.cache_ttl_seconds_max = held - 2;
     try testing.expect(rig.engine.config != &next);
     try testing.expectEqual(held - 1, rig.engine.config.cache_ttl_seconds_max);
@@ -95,7 +95,7 @@ test "reinit cancels what is in flight, empties the cache, and asks the new serv
 
     var servers = [_]cocuyo.Server{.{ .endpoint = endpoint_of(rotor.Network.server_address(1)) }};
     const replacement: cocuyo.Config = .{ .servers = &servers, .search = &.{} };
-    try rig.engine.reinit(&replacement, rig.cache_memory.slices(), 22, rig.loop.now());
+    try rig.engine.reinit(&replacement, &rig.cache_memory, 22, rig.loop.now());
     // The cache went with the servers that filled it, so the name is asked about again.
     _ = try rig.engine.start(&question("example.com."), rig.loop.now());
     // Nothing is waiting to be taken, so the cache did not answer it: it goes to a server.
@@ -341,9 +341,9 @@ test "reinit refuses a payload one octet past the room, and the engine keeps wha
     try testing.expect(stream.up and stream.receiving);
     const sockets_open = open_sockets(&rig.loop);
     const past = advertising(&rig, io.limits.udp_payload_bytes_max + 1);
-    var other: cocuyo.Cache.Storage(fixtures.cache_least_slots) = undefined;
+    var other: [cocuyo.Cache.bytes_for(fixtures.cache_least_entries)]u8 = undefined;
     @memset(std.mem.asBytes(&other), fixtures.memory_mark);
-    const refused = rig.engine.reinit(&past, other.slices(), 54, rig.loop.now());
+    const refused = rig.engine.reinit(&past, &other, 54, rig.loop.now());
     try testing.expectError(error.UdpPayloadTooLarge, refused);
     // Nothing changed: the configuration, the cache over the memory it held, and the socket and
     // the stream, each with its receive. The memory of the call is the caller's, and the engine
@@ -352,7 +352,7 @@ test "reinit refuses a payload one octet past the room, and the engine keeps wha
     try testing.expectEqual(&rig.engine.resolver.config, rig.engine.config);
     try testing.expectEqual(rig.config.udp_payload_bytes, rig.engine.config.udp_payload_bytes);
     try testing.expect(rig.engine.config.udp_payload_bytes != past.udp_payload_bytes);
-    try testing.expectEqual(@as([*]cocuyo.Cache.Slot, &rig.cache_memory.slots), rig.engine.cache.?.slots.ptr);
+    try testing.expect(sim_test.cache_over(&rig.cache_memory, &rig.engine.cache.?));
     try testing.expectEqual(@as(u64, 53), rig.engine.cache.?.seed);
     try testing.expectEqual(socket, rig.engine.sockets.items[0]);
     try testing.expectEqual(stream, stream_of(&rig.engine));
@@ -365,7 +365,7 @@ test "reinit refuses a payload one octet past the room, and the engine keeps wha
 
     // At the room the reinit takes the configuration, and its queries advertise the room.
     const at = advertising(&rig, io.limits.udp_payload_bytes_max);
-    try rig.engine.reinit(&at, rig.cache_memory.slices(), 55, rig.loop.now());
+    try rig.engine.reinit(&at, &rig.cache_memory, 55, rig.loop.now());
     try testing.expectEqual(at.udp_payload_bytes, rig.engine.config.udp_payload_bytes);
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     try testing.expectEqual(@as(u16, @intCast(io.limits.udp_payload_bytes_max)), try advertised(&rig.engine, handle));
@@ -409,7 +409,7 @@ fn expect_reinit_waits(tls: bool, seed: u64) !void {
     var servers = rig.servers;
     if (!tls) servers[0].tls = null;
     const config: cocuyo.Config = .{ .servers = &servers, .use_tcp = !tls, .timeout_ns = fixtures.stream_timeout_ns, .timeout_ns_max = fixtures.stream_timeout_ns, .failover_retry_chance = 0 };
-    try rig.engine.reinit(&config, rig.cache_memory.slices(), seed + 1, rig.loop.now());
+    try rig.engine.reinit(&config, &rig.cache_memory, seed + 1, rig.loop.now());
     try testing.expect(connection.state == .closed);
     try testing.expectEqual(@as(?u16, first.index), connection.records_send);
     _ = try rig.engine.start(&question("example.com."), rig.loop.now());

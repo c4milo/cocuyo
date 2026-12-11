@@ -49,19 +49,19 @@ pub fn RigOfServers(comptime EngineType: type, comptime server_count: u8) type {
     return struct {
         const RigType = @This();
         const loop_options: rotor.Loop.Options = .{ .operations = EngineType.loop_operations };
-        /// The engine's lookups, read from the table's slots it declares.
-        pub const cache_slots = @typeInfo(@FieldType(EngineType, "slots")).array.len;
+        /// The cache's answers: the engine's lookups, read from the table's slots it declares.
+        pub const cache_entries = @typeInfo(@FieldType(EngineType, "slots")).array.len;
 
         loop: rotor.Loop = undefined,
         memory: [0]u8 align(rotor.memory_alignment) = undefined,
-        cache_memory: cocuyo.Cache.Storage(cache_slots) = .{},
+        cache_memory: [cocuyo.Cache.bytes_for(cache_entries)]u8 = undefined,
         servers: [server_count]cocuyo.Server = servers_of(server_count),
         config: cocuyo.Config = undefined,
         engine: EngineType = undefined,
         events: [fixtures.events_max]rotor.Event = undefined,
 
         pub fn init(rig: *RigType, seed: u64, scripts: [server_count]rotor.server.Script, config: cocuyo.Config) !void {
-            try rig.init_with(seed, scripts, config, rig.cache_memory.slices());
+            try rig.init_with(seed, scripts, config, &rig.cache_memory);
         }
 
         /// As `init`, with the cache memory the test names: the rig's whole, part of it, or
@@ -71,7 +71,7 @@ pub fn RigOfServers(comptime EngineType: type, comptime server_count: u8) type {
             seed: u64,
             scripts: [server_count]rotor.server.Script,
             config: cocuyo.Config,
-            cache_memory: ?cache.Slices,
+            cache_memory: ?[]u8,
         ) !void {
             try rig.loop.init(&rig.memory, &loop_options);
             rig.loop.seed(seed);
@@ -89,7 +89,7 @@ pub fn RigOfServers(comptime EngineType: type, comptime server_count: u8) type {
             rig.loop.seed(seed);
             @memcpy(rig.loop.network().scripts[0..server_count], &scripts);
             rig.loop.network().server_count = server_count;
-            try rig.engine.init(&rig.loop, config, rig.cache_memory.slices(), seed, rig.loop.now());
+            try rig.engine.init(&rig.loop, config, &rig.cache_memory, seed, rig.loop.now());
         }
 
         /// Hands the engine a test's context for each encrypted transport it speaks over one of
@@ -183,6 +183,16 @@ fn servers_of(comptime count: u8) [count]cocuyo.Server {
 
 pub fn endpoint_of(address: rotor.Address) cocuyo.Endpoint {
     return .{ .address = cocuyo.Address.from_v4(address.bytes[0..cocuyo.constants.address_v4_bytes].*), .port = address.port };
+}
+
+/// Whether `store` is a cache over `memory`: its headers and its chunks lie inside the buffer.
+pub fn cache_over(memory: []const u8, store: *const cocuyo.Cache) bool {
+    const low = @intFromPtr(memory.ptr);
+    const high = low + memory.len;
+    const headers = @intFromPtr(store.slots.ptr);
+    const chunks = @intFromPtr(store.pool.chunks.ptr);
+    return headers >= low and headers < high and chunks >= headers and
+        chunks + store.pool.chunks.len * @sizeOf(@TypeOf(store.pool.chunks[0])) <= high;
 }
 
 pub fn question(text: []const u8) cocuyo.Question {
@@ -382,8 +392,8 @@ test "the receive is armed again after the group runs dry, and every answer stil
     const servers = [_]cocuyo.Server{.{ .endpoint = endpoint_of(rotor.Network.server_address(0)) }};
     const config: cocuyo.Config = .{ .servers = &servers };
     var engine: Small = undefined;
-    var cache_memory: cocuyo.Cache.Storage(fixtures.small_lookups) = .{};
-    try engine.init(&loop, &config, cache_memory.slices(), 8, loop.now());
+    var cache_memory: [cocuyo.Cache.bytes_for(fixtures.small_lookups)]u8 = undefined;
+    try engine.init(&loop, &config, &cache_memory, 8, loop.now());
     var buffer: [fixtures.name_text_bytes]u8 = undefined;
     var started: usize = 0;
     while (started < fixtures.small_lookups) : (started += 1) {

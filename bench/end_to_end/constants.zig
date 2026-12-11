@@ -122,10 +122,10 @@ pub const responder_batch = 64;
 /// The room for `/proc/self/status`, where a client reads its peak resident set, `VmHWM`. The file
 /// is about 1.5 KiB on Linux 6.
 pub const proc_status_bytes = 4096;
-/// The slots of cocuyo's cache in the rivals' comparison: hickory-resolver's default
+/// The answers of cocuyo's cache in the rivals' comparison: hickory-resolver's default
 /// `cache_size`, which the owner chose on 2026-12-11. cocuyo has no default; its caller hands it
 /// the cache's memory.
-pub const rivals_cache_slots = 8192;
+pub const rivals_cache_entries = 8192;
 /// The most lookups one row of the rivals' comparison runs: two seconds at the highest rate
 /// bench/rivals/run.py offers, 640,000 a second.
 pub const rivals_lookups_max = 1_280_000;

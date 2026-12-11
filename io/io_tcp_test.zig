@@ -221,7 +221,7 @@ test "a reinit after a cancel's leave keeps the send's buffer lent until the can
     // it closed. The send's buffer stays lent until the cancel's event, which speaks for nobody.
     var rig: Rig = .{};
     const first = try stall_a_query(&rig, 25);
-    try rig.engine.reinit(&rig.config, rig.cache_memory.slices(), 26, rig.loop.now());
+    try rig.engine.reinit(&rig.config, &rig.cache_memory, 26, rig.loop.now());
     try expect_buffer_at_cancel(&rig, first);
     try rig.deinit();
 }
@@ -269,8 +269,8 @@ test "the stream receive is armed again after its group runs dry" {
     const servers = [_]cocuyo.Server{.{ .endpoint = endpoint_of(rotor.Network.server_address(0)) }};
     const config: cocuyo.Config = .{ .servers = &servers, .timeout_ns = 5_000_000_000 };
     var engine: Dry = undefined;
-    var cache_memory: cocuyo.Cache.Storage(fixtures.small_lookups) = .{};
-    try engine.init(&loop, &config, cache_memory.slices(), 20, loop.now());
+    var cache_memory: [cocuyo.Cache.bytes_for(fixtures.small_lookups)]u8 = undefined;
+    try engine.init(&loop, &config, &cache_memory, 20, loop.now());
     var buffer: [fixtures.name_text_bytes]u8 = undefined;
     var started: usize = 0;
     while (started < fixtures.small_lookups) : (started += 1) {

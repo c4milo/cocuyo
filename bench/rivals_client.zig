@@ -36,7 +36,7 @@ const Stack = enum { cocuyo, @"c-ares", getaddrinfo, floor };
 var latencies: [constants.rivals_lookups_max]u64 = undefined;
 var late: [constants.rivals_lookups_max]u64 = undefined;
 /// cocuyo's cache. Each row builds a new engine, which clears it.
-var cache_memory: cocuyo.Cache.Storage(constants.rivals_cache_slots) = undefined;
+var cache_memory: [cocuyo.Cache.bytes_for(constants.rivals_cache_entries)]u8 = undefined;
 
 pub fn main(init: std.process.Init) !void {
     const arguments = try init.minimal.args.toSlice(init.arena.allocator());
@@ -78,7 +78,7 @@ pub fn main(init: std.process.Init) !void {
 
 fn run(stack: Stack, port: u16, schedule: Schedule, total: u32, record: Record) !Outcome {
     return switch (stack) {
-        .cocuyo => rotor_loop.run_with_cache(port, schedule, total, record, .distinct, cache_memory.slices()),
+        .cocuyo => rotor_loop.run_with_cache(port, schedule, total, record, .distinct, &cache_memory),
         .@"c-ares" => cares_loop.run(port, schedule, total, record, .distinct),
         .getaddrinfo => getaddrinfo_loop.run(schedule, total, record, .distinct),
         .floor => floor_loop.run(port, schedule, total, record),

@@ -640,25 +640,25 @@
         .id = "TA6",
         .what = "a put keeps the answers' own TTL rather than the life the entry is given",
         .edits = .{
-            .{ .file = "src/cache/cache.zig", .old = "        slot.answers.assign(kept, kind);\n        slot.answers.ttl_seconds = ttl_seconds;", .new = "        slot.answers.assign(kept, kind);" },
+            .{ .file = "src/cache/cache_encode.zig", .old = "        writer.int(u32, entry.ttl_seconds);", .new = "        writer.int(u32, answers.ttl_seconds);" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
     .{
         .section = "Truncated answers kept out of the cache, and recalled TTLs aged",
         .id = "TA7",
-        .what = "a put in place keeps the TTL before the cap",
+        .what = "a put, in place or new, keeps the TTL before the cap in its answers",
         .edits = .{
-            .{ .file = "src/cache/cache.zig", .old = "            keep_answers(slot, answers, question.kind, ttl);", .new = "            keep_answers(slot, answers, question.kind, ttl_seconds);" },
+            .{ .file = "src/cache/cache.zig", .old = "            .ttl_seconds = ttl,", .new = "            .ttl_seconds = ttl_seconds," },
         },
         .caught_by = .{ .step = "test-cache" },
     },
     .{
         .section = "Truncated answers kept out of the cache, and recalled TTLs aged",
         .id = "TA8",
-        .what = "a new entry keeps the TTL before the cap",
+        .what = "a new entry lives the TTL before the cap",
         .edits = .{
-            .{ .file = "src/cache/cache.zig", .old = "        keep_answers(slot, answers, question.kind, ttl);\n        keep_chain(slot, chain);\n        slot.expires_ns = expires_ns;\n        slot.hash = hash;", .new = "        keep_answers(slot, answers, question.kind, ttl_seconds);\n        keep_chain(slot, chain);\n        slot.expires_ns = expires_ns;\n        slot.hash = hash;" },
+            .{ .file = "src/cache/cache.zig", .old = "        slot.expires_ns = expires_ns;\n        slot.hash = hash;", .new = "        slot.expires_ns = now_ns + @as(u64, ttl_seconds) * constants.ns_per_s;\n        slot.hash = hash;" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
@@ -2098,18 +2098,18 @@
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ1",
-        .what = "slot_count_valid takes a cache of no slots",
+        .what = "entries_valid takes a cache of no answers",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "    return slot_count >= 1 and slot_count <= limits.slots_max;", .new = "    return slot_count <= limits.slots_max;" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return entries >= 1 and entries <= limits.slots_max;", .new = "    return entries <= limits.slots_max;" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ2",
-        .what = "slot_count_valid takes one slot more than the most",
+        .what = "entries_valid takes one answer more than the most",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "    return slot_count >= 1 and slot_count <= limits.slots_max;", .new = "    return slot_count >= 1 and slot_count <= limits.slots_max + 1;" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return entries >= 1 and entries <= limits.slots_max;", .new = "    return entries >= 1 and entries <= limits.slots_max + 1;" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
@@ -2144,36 +2144,36 @@
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ6",
-        .what = "Slices.valid takes a key index that is no power of two",
+        .what = "memory_valid, which replaced Slices.valid, takes a buffer one octet shorter than the least",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "        return std.math.isPowerOfTwo(self.keys.len);", .new = "        return true;" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);", .new = "    return memory_bytes + 1 >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ7",
-        .what = "Slices.valid takes a key index of fewer than two entries a slot",
+        .what = "memory_valid, which replaced Slices.valid, takes a buffer one octet longer than the most",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "        if (self.keys.len < self.slots.len * limits.keys_per_slot_min) return false;", .new = "        if (self.keys.len == 0) return false;" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);", .new = "    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max) + 1;" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ8",
-        .what = "Slices.valid refuses the least key index",
+        .what = "memory_valid, which replaced Slices.valid, refuses the least buffer",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "        if (self.keys.len < self.slots.len * limits.keys_per_slot_min) return false;", .new = "        if (self.keys.len <= self.slots.len * limits.keys_per_slot_min) return false;" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);", .new = "    return memory_bytes > bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ9",
-        .what = "Slices.valid asks nothing of the slot count",
+        .what = "memory_valid, which replaced Slices.valid, asks nothing of the least",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "        if (!slot_count_valid(self.slots.len)) return false;\n", .new = "" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);", .new = "    return memory_bytes <= bytes_for(limits.slots_max);" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
@@ -2218,16 +2218,16 @@
         .id = "CZ14",
         .what = "the consumer fixture starts its resolver without its cache memory, as before the ruling",
         .edits = .{
-            .{ .file = "test/consumer/embed.zig", .old = "    try resolver.init(&loop, &config, cache_memory.slices(), seed, now_ns);", .new = "    try resolver.init(&loop, &config, seed, now_ns);" },
+            .{ .file = "test/consumer/embed.zig", .old = "    try resolver.init(&loop, &config, &cache_memory, seed, now_ns);", .new = "    try resolver.init(&loop, &config, seed, now_ns);" },
         },
         .caught_by = .{ .step = "consumer-check" },
     },
     .{
         .section = "The engine's cache over memory the caller hands it",
         .id = "CZ25",
-        .what = "Slices.valid takes more slots than the most, where it refuses none",
+        .what = "memory_valid, which replaced Slices.valid, refuses the longest buffer",
         .edits = .{
-            .{ .file = "src/cache/cache_storage.zig", .old = "        if (!slot_count_valid(self.slots.len)) return false;", .new = "        if (self.slots.len == 0) return false;" },
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return memory_bytes >= bytes_for(1) and memory_bytes <= bytes_for(limits.slots_max);", .new = "    return memory_bytes >= bytes_for(1) and memory_bytes < bytes_for(limits.slots_max);" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
@@ -4442,5 +4442,245 @@
             .{ .file = "src/resolver/lookup_earlier.zig", .old = "            if (saved.state == .awaiting_udp or saved.state == .awaiting_tcp) self.tries.push(try_of(self, saved));\n", .new = "" },
         },
         .caught_by = .{ .step = "test-resolver" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF1",
+        .what = "chunks_for gives no floor of the longest entry",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return @max(entries * constants.chunks_per_entry_default, limits.chunks_per_entry_max);", .new = "    return entries * constants.chunks_per_entry_default;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF2",
+        .what = "chunks_for gives one chunk an answer",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return @max(entries * constants.chunks_per_entry_default, limits.chunks_per_entry_max);", .new = "    return @max(entries, limits.chunks_per_entry_max);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF3",
+        .what = "bytes_for leaves no room to align the buffer",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "    return constants.memory_alignment - 1 + scratch_bytes + entries * @sizeOf(Slot) +", .new = "    return scratch_bytes + entries * @sizeOf(Slot) +" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF4",
+        .what = "entries_for keeps a count whose octets do not fit",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "        if (more <= limits.slots_max and bytes_for(more) <= memory_bytes) entries = more;", .new = "        if (more <= limits.slots_max) entries = more;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF5",
+        .what = "entries_for starts a bit too low, and never reaches the most",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "    var bit: usize = std.math.floorPowerOfTwo(usize, limits.slots_max);", .new = "    var bit: usize = std.math.floorPowerOfTwo(usize, limits.slots_max) / 2;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF6",
+        .what = "cut does not align the start of the buffer",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "    const start = std.mem.alignForward(usize, address, constants.memory_alignment) - address;", .new = "    const start = address - address;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF7",
+        .what = "cut gives the pool what bytes_for counts, not the rest of the buffer",
+        .edits = .{
+            .{ .file = "src/cache/cache_storage.zig", .old = "    const chunk_count = rest.len / @sizeOf(Chunk);", .new = "    const chunk_count = chunks_for(entries);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF8",
+        .what = "chunks_of rounds down",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "    return @intCast((entry_bytes + constants.chunk_data_bytes - 1) / constants.chunk_data_bytes);", .new = "    return @intCast(entry_bytes / constants.chunk_data_bytes);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF9",
+        .what = "chunks_of gives one chunk more to an entry that fills its last chunk",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "    return @intCast((entry_bytes + constants.chunk_data_bytes - 1) / constants.chunk_data_bytes);", .new = "    return @intCast(entry_bytes / constants.chunk_data_bytes + 1);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF10",
+        .what = "the pool takes a chunk no entry used before a freed one",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        if (self.freed != none) {", .new = "        if (self.freed != none and self.fresh == self.chunks.len) {" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF11",
+        .what = "a release gives no chunk back to the count of free chunks",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        self.free_count += count;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF12",
+        .what = "flush leaves the pool as it was",
+        .edits = .{
+            .{ .file = "src/cache/cache.zig", .old = "        self.pool.reset();\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF13",
+        .what = "an eviction gives no chunk back",
+        .edits = .{
+            .{ .file = "src/cache/cache_entry.zig", .old = "    self.pool.release(slot.first, cache_chunks.chunks_of(slot.entry_bytes));\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF14",
+        .what = "a put in place keeps its old chunks",
+        .edits = .{
+            .{ .file = "src/cache/cache.zig", .old = "            self.pool.release(slot.first, cache_chunks.chunks_of(slot.entry_bytes));\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF15",
+        .what = "the hand evicts the entry a put in place keeps",
+        .edits = .{
+            .{ .file = "src/cache/cache_sweep.zig", .old = "        if (index == room.keep) {", .new = "        if (false and index == room.keep) {" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF16",
+        .what = "a put takes a free slot as room enough, whatever chunks it needs",
+        .edits = .{
+            .{ .file = "src/cache/cache_sweep.zig", .old = "    if (room.slot and self.free == none) return false;", .new = "    if (room.slot) return self.free != none;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF17",
+        .what = "the hand stops when one chunk is free, whatever chunks the put needs",
+        .edits = .{
+            .{ .file = "src/cache/cache_sweep.zig", .old = "    return self.pool.free_count >= room.chunks;", .new = "    return self.pool.free_count >= 1;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF18",
+        .what = "name_equal takes a name of another length",
+        .edits = .{
+            .{ .file = "src/cache/cache_encode.zig", .old = "    if (reader.byte() != name.len) return false;", .new = "    _ = reader.byte();" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF19",
+        .what = "name_equal compares the length alone",
+        .edits = .{
+            .{ .file = "src/cache/cache_encode.zig", .old = "    return reader.equal_folded(name.wire());", .new = "    return true;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF20",
+        .what = "the folded compare takes a name that differs in one octet",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "            if (!core.wire_equal(part, rest[0..part.len])) return false;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF21",
+        .what = "bytes_of counts no octet for an address family",
+        .edits = .{
+            .{ .file = "src/cache/cache_encode.zig", .old = "            for (answers.addresses()) |*address| total += family_bytes + address.slice().len;", .new = "            for (answers.addresses()) |*address| total += address.slice().len;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF22",
+        .what = "the longest entry leaves out the chain",
+        .edits = .{
+            .{ .file = "src/cache/cache_encode.zig", .old = "    return name_bytes(core.limits.name_bytes_max) + answers_header_bytes + items + chain;", .new = "    return name_bytes(core.limits.name_bytes_max) + answers_header_bytes + items + chain - chain;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF23",
+        .what = "Cache declares its slot again",
+        .edits = .{
+            .{ .file = "src/cache/cache.zig", .old = "    pub const entries_valid = cache_storage.entries_valid;\n", .new = "    pub const entries_valid = cache_storage.entries_valid;\n    pub const Slot = cache_slot.Slot;\n" },
+        },
+        .caught_by = .{ .step = "consumer-check" },
+    },
+
+    .{
+        .section = "The cache's one buffer and its chunks (§16 decision 69)",
+        .id = "BF24",
+        .what = "Cache declares the length of its key index again",
+        .edits = .{
+            .{ .file = "src/cache/cache.zig", .old = "    pub const entries_valid = cache_storage.entries_valid;\n", .new = "    pub const entries_valid = cache_storage.entries_valid;\n    pub const keys_for = cache_storage.keys_for;\n" },
+        },
+        .caught_by = .{ .step = "consumer-check" },
     },
 }

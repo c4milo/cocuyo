@@ -41,13 +41,14 @@ pub fn cancel_every(self: anytype) void {
     }
 }
 
-/// What `init` and `reinit` require of the cache memory they are handed: none, or slices
-/// `Cache.init` takes. A caller that reads a slot count at run time refuses a bad one itself,
-/// with `cocuyo.Cache.slot_count_valid`, so slices of another shape are a programmer error
-/// (docs/design.md §18, Sizing the memory).
-pub fn assert_cache_memory(cache_memory: ?cache.Slices) void {
+/// What `init` and `reinit` require of the cache memory they are handed: none, or a buffer
+/// `Cache.init` takes. A caller that reads a count of answers at run time refuses a bad one
+/// itself, with `cocuyo.Cache.entries_valid`, and sizes its buffer with `cocuyo.Cache.bytes_for`.
+/// So a buffer of another length is a programmer error (docs/design.md §18, Sizing the memory;
+/// §16 decision 69).
+pub fn assert_cache_memory(cache_memory: ?[]u8) void {
     const memory = cache_memory orelse return;
-    assert(memory.valid());
+    assert(cache.memory_valid(memory.len));
 }
 
 /// What `init` and `reinit` check first, before they change anything: the payload size the
@@ -69,7 +70,7 @@ pub fn check_payload(config: *const cocuyo.Config) error{UdpPayloadTooLarge}!voi
 /// engine has no cache, and every lookup goes to its servers (docs/design.md §19 step 13, the
 /// cache's memory; §20). A send the old table made keeps its buffer until its final event, which
 /// then speaks for nobody (the stream's rules 6 and 7).
-pub fn reset_tables(self: anytype, config: *const cocuyo.Config, cache_memory: ?cache.Slices, seed: u64) void {
+pub fn reset_tables(self: anytype, config: *const cocuyo.Config, cache_memory: ?[]u8, seed: u64) void {
     // `check_payload` refused a larger size before the call changed anything (rule 7).
     assert(config.udp_payload_bytes <= limits.udp_payload_bytes_max);
     self.resolver = cocuyo.Resolver.init(&self.slots, &self.keys, config, seed);
@@ -78,7 +79,7 @@ pub fn reset_tables(self: anytype, config: *const cocuyo.Config, cache_memory: ?
     self.config = &self.resolver.config;
     self.cache = null;
     if (cache_memory) |memory| {
-        self.cache = cocuyo.Cache.init(memory.slots, memory.keys, seed, config.cache_ttl_seconds_max);
+        self.cache = cocuyo.Cache.init(memory, seed, config.cache_ttl_seconds_max);
         self.cache.?.failure_seconds_min = config.cache_failure_seconds_min;
         self.resolver.use_memory(cocuyo.remembered_by(&self.cache.?));
     }
@@ -129,7 +130,7 @@ pub fn reset_tables(self: anytype, config: *const cocuyo.Config, cache_memory: ?
 pub fn reinit(
     self: anytype,
     config: *const cocuyo.Config,
-    cache_memory: ?cache.Slices,
+    cache_memory: ?[]u8,
     seed: u64,
     now_ns: u64,
 ) @import("io.zig").InitError!void {

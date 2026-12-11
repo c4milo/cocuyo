@@ -9,15 +9,13 @@ pub const second: u64 = constants.ns_per_s;
 /// One seed for every test, so a test that depends on where a name lands says so by naming it.
 pub const seed: u64 = 1;
 
-/// A table of `slot_count` slots and the smallest key index the load factor allows: a power of
-/// two at least `keys_per_slot_min` entries a slot.
+/// The buffer of a cache of `slot_count` answers, and the cache over it.
 pub fn Fixture(comptime slot_count: usize) type {
     return struct {
-        slots: [slot_count]cache.Cache.Slot = undefined,
-        keys: [cache.Cache.keys_for(slot_count)]cache.Cache.Key = undefined,
+        memory: [cache.Cache.bytes_for(slot_count)]u8 = undefined,
 
         pub fn init(self: *@This()) cache.Cache {
-            return cache.Cache.init(&self.slots, &self.keys, seed, constants.ttl_seconds_max_default);
+            return cache.Cache.init(&self.memory, seed, constants.ttl_seconds_max_default);
         }
     };
 }
