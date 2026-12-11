@@ -38,6 +38,8 @@ const Row = struct {
     total: u32,
     record: Record,
     names: Names,
+    /// 0 until every thread exists and `begin_ns` is read; the threads sleep on it until then.
+    started: std.atomic.Value(u32) = .init(0),
     next: std.atomic.Value(u32) = .init(0),
     failures: std.atomic.Value(u32) = .init(0),
 };
@@ -48,16 +50,22 @@ pub fn run(schedule: Schedule, total: u32, record: Record, names: Names) !Outcom
     assert(schedule.in_flight >= 1 and schedule.in_flight <= constants.in_flight_max);
     assert(record.holds(total));
     const kernel_before = kernel.read();
-    var row: Row = .{ .schedule = schedule, .begin_ns = harness.now_ns(), .total = total, .record = record, .names = names };
+    var row: Row = .{ .schedule = schedule, .begin_ns = 0, .total = total, .record = record, .names = names };
     var threads: [constants.in_flight_max]std.Thread = undefined;
     var spawned: u32 = 0;
-    // A thread that started runs the row to its end, so a failed spawn still waits for it.
-    errdefer for (threads[0..spawned]) |thread| thread.join();
+    // A thread that started runs the row to its end once the row starts, so a failed spawn
+    // starts the row and still waits for each thread.
+    errdefer {
+        start(&row);
+        for (threads[0..spawned]) |thread| thread.join();
+    }
     while (spawned < schedule.in_flight) : (spawned += 1) {
         // Zig's default stack. glibc's resolver keeps large buffers on its thread's stack, and a
         // frame larger than the guard page can step over it into another thread's memory.
         threads[spawned] = try std.Thread.spawn(.{}, lookups, .{&row});
     }
+    // The row starts once each thread exists, so the time to create them is no lookup's lateness.
+    start(&row);
     for (threads[0..spawned]) |thread| thread.join();
     return .{
         .elapsed_ns = harness.now_ns() - row.begin_ns,
@@ -68,8 +76,18 @@ pub fn run(schedule: Schedule, total: u32, record: Record, names: Names) !Outcom
     };
 }
 
-/// One thread: takes lookups in turn until none is left.
+/// Reads the row's start, and wakes each thread that sleeps until it.
+fn start(row: *Row) void {
+    row.begin_ns = harness.now_ns();
+    row.started.store(1, .release);
+    std.Io.Threaded.global_single_threaded.io().futexWake(u32, &row.started.raw, constants.in_flight_max);
+}
+
+/// One thread: sleeps until the row starts, then takes lookups in turn until none is left.
 fn lookups(row: *Row) void {
+    const io = std.Io.Threaded.global_single_threaded.io();
+    // A wake can come early, so the thread looks again: bounded by `start`, which every run makes.
+    while (row.started.load(.acquire) == 0) io.futexWaitUncancelable(u32, &row.started.raw, 0);
     while (true) {
         const index = row.next.fetchAdd(1, .monotonic);
         if (index >= row.total) return;
@@ -104,4 +122,18 @@ fn wait_until(due_ns: u64) void {
         };
         _ = std.c.nanosleep(&request, null);
     }
+}
+
+test "no thread takes a lookup before the row starts, and each one takes them once it has" {
+    var row: Row = .{ .schedule = .{ .period_ns = 0, .in_flight = 2 }, .begin_ns = 0, .total = 0, .record = undefined, .names = .distinct };
+    var threads: [2]std.Thread = undefined;
+    for (&threads) |*thread| thread.* = try std.Thread.spawn(.{}, lookups, .{&row});
+    // Long enough for a thread that does not wait to take its first index.
+    const pause: std.c.timespec = .{ .sec = 0, .nsec = 20 * constants.ns_per_ms };
+    _ = std.c.nanosleep(&pause, null);
+    try std.testing.expectEqual(@as(u32, 0), row.next.load(.acquire));
+    start(&row);
+    for (threads) |thread| thread.join();
+    try std.testing.expectEqual(@as(u32, 2), row.next.load(.acquire));
+    try std.testing.expect(row.begin_ns > 0);
 }

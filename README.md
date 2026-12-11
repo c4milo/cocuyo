@@ -226,22 +226,32 @@ Each transport needs a context and some lines in your build.
 The charts compare cocuyo with c-ares, glibc's `getaddrinfo`, Go's resolver and
 hickory-resolver. Each release tag draws them again on GitHub's `ubuntu-24.04-arm` runner, an Arm
 Neoverse-N2 (design §16 decision 68). Each resolver runs on one core and asks one responder on the
-loopback for the A records of 20,000 distinct names, so no cache answers.
-[`bench/rivals/README.md`](bench/rivals/README.md) names each program and its version.
+loopback for the A records of 20,000 distinct names, so no cache answers. The dashed gray line
+is UDP with no resolver: each query sent and its reply read on one socket. cocuyo is blue, and
+each other resolver is gray, with its name beside it. Each value is the median of ten rounds. A bar's whisker is their range, and a line chart draws each round as a small
+dot. [`bench/rivals/README.md`](bench/rivals/README.md) names each program, its version and the
+options it does not keep at their defaults.
 
-**Throughput**, in lookups a second, with 1, 16 and 128 lookups in flight. Longer is better.
+**Throughput**, in lookups a second, with 1, 16 and 128 lookups in flight. Higher is better.
+cocuyo and c-ares send every query from one source port, and the others open a socket for each
+query, as each does by default.
 
-![Bars of the lookups a second of each resolver on one Neoverse-N2 core, one panel for each of 1, 16 and 128 lookups in flight](https://raw.githubusercontent.com/c4milo/cocuyo/charts/throughput.svg)
+![Lines of the lookups a second of each resolver on one Neoverse-N2 core against 1, 16 and 128 lookups in flight, on log scales](https://raw.githubusercontent.com/c4milo/cocuyo/charts/throughput.svg)
 
-**CPU time a lookup**, at 5,000 and 20,000 lookups a second. Shorter is better.
+**CPU time a lookup**, at 5,000 and 20,000 lookups a second. Shorter is better. The column at
+the right gives each resolver's time over cocuyo's within each round: the median, then the range.
 
 ![Bars of the CPU time a lookup of each resolver, one panel for each of 5,000 and 20,000 lookups a second offered](https://raw.githubusercontent.com/c4milo/cocuyo/charts/cpu.svg)
 
-**Peak memory** of the process, with 1 and 128 lookups in flight. Shorter is better.
+**Peak memory** of the program, after 2,000 and 20,000 distinct names asked. Shorter is better.
+cocuyo's cache has 8,192 slots, and hickory-resolver keeps 8,192 answers by default. c-ares states
+no limit on its cache, and Go and glibc keep none.
 
-![Bars of the peak resident memory of each resolver's process, one panel for each of 1 and 128 lookups in flight](https://raw.githubusercontent.com/c4milo/cocuyo/charts/memory.svg)
+![Bars of the peak resident memory of each resolver's program, one panel for each of 2,000 and 20,000 names asked](https://raw.githubusercontent.com/c4milo/cocuyo/charts/memory.svg)
 
-**Latency**: the p99 at fixed rates, with a bound of 1 ms.
+**Latency**: the p99 at each rate a resolver reached, with a bound of 1 ms. A cross marks the
+first rate at which a resolver fell behind: it reached less than 95% of the rate in most rounds.
+A run draws this chart only when UDP with no resolver held 1 ms at each rate it reached.
 
 ![Lines of each resolver's p99 latency against the rate offered, on log scales, with the bound of 1 ms](https://raw.githubusercontent.com/c4milo/cocuyo/charts/latency.svg)
 

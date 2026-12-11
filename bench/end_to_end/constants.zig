@@ -110,3 +110,22 @@ pub const socket_buffer_bytes = 4 * 1024 * 1024;
 /// JSON a client prints.
 pub const bytes_per_kib = 1024;
 pub const report_bytes_max = 512;
+/// The floor of the rivals' comparison (`floor_loop.zig`): the room of one query, `h<number>`
+/// with ten digits at most; what follows that label, `example`, the root, type A and class IN;
+/// and how long the floor waits for a reply before it counts every lookup out as failed.
+pub const floor_query_bytes_max = 48;
+pub const floor_question_tail = [_]u8{ 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0, 0, 1, 0, 1 };
+pub const floor_wait_ns_max = ns_per_s;
+/// The datagrams the rivals' responder reads, or answers, in one call on Linux. 128 queries then
+/// cost it four calls, where one call for each datagram cost 256.
+pub const responder_batch = 64;
+/// The room for `/proc/self/status`, where a client reads its peak resident set, `VmHWM`. The file
+/// is about 1.5 KiB on Linux 6.
+pub const proc_status_bytes = 4096;
+/// The slots of cocuyo's cache in the rivals' comparison: hickory-resolver's default
+/// `cache_size`, which the owner chose on 2026-12-11. cocuyo has no default; its caller hands it
+/// the cache's memory.
+pub const rivals_cache_slots = 8192;
+/// The most lookups one row of the rivals' comparison runs: two seconds at the highest rate
+/// bench/rivals/run.py offers, 640,000 a second.
+pub const rivals_lookups_max = 1_280_000;

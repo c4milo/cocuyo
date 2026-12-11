@@ -1,8 +1,8 @@
 # The README's charts: cocuyo against c-ares, glibc's getaddrinfo, Go's resolver and
 # hickory-resolver (docs/design.md §11, "Against four other resolvers", and §16 decision 68).
 #
-#   - `measure` builds the five clients and the responder on GitHub's arm64 runner, runs three
-#     rounds of each row with bench/rivals/run.py, and draws the charts with bench/rivals/chart.py.
+#   - `measure` builds the clients and the responder on GitHub's arm64 runner, runs ten rounds
+#     of each row with bench/rivals/run.py, and draws the charts with bench/rivals/chart.py.
 #     The charts and their values go to the run's artifact, and the table to the run's summary.
 #   - `charts` writes them as the one commit of the branch `charts`, which the README shows them
 #     from. On a tag it then waits for the tag's release, attaches the charts to it, and puts a
@@ -79,10 +79,12 @@ jobs:
           cmake --install cares-build
           echo "CARES_PREFIX=$PWD/cares-prefix" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$PWD/cares-prefix/lib" >> "$GITHUB_ENV"
-      - name: The scripts' own tests
+      - name: The clients' and the scripts' own tests
         run: |
           python3 bench/rivals/run.py --test
           python3 bench/rivals/chart.py --test
+          (cd bench/rivals/go && go vet ./... && go test ./...)
+          (cd bench/rivals/hickory && cargo test --release --locked)
       # glibc's resolv.conf names no port, so the responder takes port 53, which an unprivileged
       # process may bind once the kernel allows it.
       - name: Let the responder bind port 53

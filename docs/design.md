@@ -2009,18 +2009,45 @@ hickory-resolver (§16 decision 68). `bench/rivals/README.md` names each program
 `.github/workflows/bench.yml` runs them on each release tag.
 
 - **The load.** Each client asks the responder of the comparison above for the A records of
-  20,000 distinct names, after 2,000 that it does not measure. A row either keeps 1, 16 or 128
-  lookups in flight, or offers 5,000 to 160,000 lookups a second with at most 128 in flight.
+  distinct names, after 2,000 that it does not measure. A closed row keeps 1, 16 or 128 lookups
+  in flight for 20,000 lookups. A rate row offers 5,000 to 640,000 lookups a second with at most
+  128 in flight, for 2 s and at least 20,000 lookups. A names row asks 2,000 or 20,000 distinct
+  names one at a time, with no warm-up, for memory alone.
+- **The floor.** A sixth client sends each query on one UDP socket and reads its reply, with no
+  resolver, on the same schedule (`bench/end_to_end/floor_loop.zig`). Each chart draws it as a
+  dashed line: what the kernel, the responder and the machine cost alone.
 - **The machine.** GitHub's `ubuntu-24.04-arm` runner, a Neoverse-N2 with four cores. Each client
-  runs on core 1 and the responder on core 2. A round runs each row of each client in turn, and
-  each value is the median of three rounds.
+  runs on core 1 and the responder on core 2. No process keeps a core awake: a spinner made each
+  round trip slower (decision 68). The responder reads and answers 64 datagrams in a call. Each
+  client reads the responder's CPU time over its measured row, and the summary names a row of a
+  resolver in which the responder used more than 70% of its core. A round runs each row of each
+  client in turn, and a run has ten rounds.
 - **Each rival's defaults.** c-ares runs its event thread. glibc runs one thread for each lookup in
-  flight, in a mount namespace whose `resolv.conf` names the responder and whose `nsswitch.conf`
-  asks DNS alone. Go's resolver dials the responder for each exchange. hickory-resolver runs on
-  Tokio's runtime and reads no hosts file. Each other option is the library's default.
-- **What a chart shows.** Lookups a second, CPU time of each thread of the client's process for
-  each lookup, its peak resident memory, and its p99 latency. A latency runs from when the lookup
-  was due to its result.
+  flight. glibc and Go run in a mount namespace whose `resolv.conf` names the responder and whose
+  `nsswitch.conf` asks DNS alone. Go's resolver dials the responder for each exchange.
+  hickory-resolver runs on Tokio's runtime and reads no hosts file. cocuyo's cache has 8,192
+  slots, the count of answers hickory-resolver keeps by default. Each other option is the
+  library's default. So cocuyo and c-ares send every query from one source port, and the others
+  open a socket for each query. Each client builds a new resolver for its measured row.
+- **The wait for a due time.** Each client waits in its own runtime. A client that sleeps sets its
+  timer slack to 1 ns, and a `timerfd` fires with no slack. Go waits on a `timerfd` that its poller
+  reads, and hickory-resolver on one that Tokio's reactor reads. Their own timers count whole
+  milliseconds, and a `nanosleep` holds the only core from the goroutines or tasks that read
+  replies. c-ares's thread that sends sleeps on a futex while the most lookups are out, and glibc's
+  row starts once each thread exists.
+- **What a chart shows.** Lookups a second by the lookups in flight. CPU time of each thread of
+  the client's process for each lookup. The program's peak resident memory, `VmHWM`, by the names
+  asked. The p99 latency at each rate the client reached, from when a lookup was due to its
+  result.
+- **The rules over the rounds.** A bar is the median of the rounds, and its whisker their range.
+  A line chart draws each round as a small dot. A round reaches a rate when its client answered
+  95% of it, and a rate is reached when more than half of the rounds reached it. A rate that is
+  not reached has no p99, because a backlog that the row's length builds sets it, and the line
+  ends there. The latency chart is drawn only when the floor held each rate it reached; otherwise
+  its p99 measures the machine.
+- **A ratio.** A bar chart gives each resolver's value over cocuyo's within each round, as the
+  median and the range of those ratios. A ratio of medians would compare two rounds that ran at
+  different times on a shared machine.
 
 These numbers come from a shared runner. They compare the resolvers with each other in one run,
 and no row of them enters this section.
@@ -5255,7 +5282,9 @@ step until `zig build test` passes.
     - The rivals are c-ares, glibc's `getaddrinfo` on a pool of threads, Go's `net.Resolver` with
       Go's own resolver, and hickory-resolver on Tokio. Each is a ruled dependency of the
       comparison alone, built by `bench.yml`, and nothing in the library or the engine links it.
-    - The charts are throughput, CPU time a lookup, peak memory and p99 latency at fixed rates.
+    - The charts are throughput by the lookups in flight, CPU time a lookup, peak memory by the
+      names asked, and p99 latency at fixed rates. Each draws the floor, a client with no
+      resolver, and each value is the median of ten rounds with their range.
     - Each `v*` tag runs `bench.yml` on GitHub's `ubuntu-24.04-arm` runner, as colibri's decision
       185 does. A job with a write token draws the charts, writes them to the branch `charts`, and
       puts a section on them in the release's notes. A person can run it on a commit by hand.
@@ -5268,6 +5297,37 @@ step until `zig build test` passes.
       commit.
     - c-ares alone. A reader who leaves c-ares also asks about the system resolver and the
       resolvers of Go and Rust.
+    - Peak memory from `ru_maxrss`. Linux keeps the peak of the process before its `exec`, so a
+      client of 4 MiB that Python started reported 110 MiB.
+    - Memory by the lookups in flight. A resolver's cache grows with the names asked: from 2,000
+      to 20,000 names, c-ares grew from 5.0 to 25.7 MiB, and cocuyo from 3.8 to 4.1 MiB.
+    - A p99 for a rate the client did not reach. The row's length sets it, and not the resolver.
+    - A responder that answers one datagram in each call. It used 52% of its core at 215,620
+      lookups a second, near the rate cocuyo reached.
+
+    Ruled by the owner on 2026-12-11, after a review of the first charts:
+
+    - cocuyo's cache has 8,192 slots in the comparison, hickory-resolver's default count, and the
+      memory chart names each resolver's cache.
+    - A bar chart compares a resolver with cocuyo by their ratio within each round, as a median
+      and a range, over ten rounds.
+    - The latency chart is drawn only when the floor holds 1 ms at each rate it reaches.
+
+    Rejected on 2026-12-11:
+
+    - A ratio of the medians, with "≈ cocuyo" where the ranges overlap. Within each round,
+      glibc's CPU time was 1.79 to 3.25 times cocuyo's where the chart said "≈ cocuyo".
+    - The counts of `perf stat` for CPU time. A shared runner has no counters to read.
+    - cocuyo with the harness's cache of 129 slots, which is no resolver's default.
+    - A warm-up before each row to wake the cores. A core sleeps again between two lookups of the
+      row.
+    - A spinner of the `SCHED_IDLE` policy on the client's core and the responder's, ruled first
+      and then refused by the owner. In the Linux virtual machine of an Apple laptop, a UDP round
+      trip between the two cores took 1.2 ms at the median with the spinners, and 48 µs without
+      them. Every client fell from about 35,000 to 650 lookups a second with one in flight.
+    - A rate row of 20,000 lookups. At 640,000 a second it lasts 31 ms.
+    - Go's client in a `nanosleep`. It held Go's only core from the goroutines that read replies,
+      and Go's p50 at 5,000 lookups a second rose to 13.7 ms.
 
 ## 17. Questions for the owner
 

@@ -27,6 +27,8 @@ const State = struct {
     /// The thread that sends. A callback that runs on it ran inside `ares_query_dnsrec`.
     sender: std.Thread.Id,
     done: std.atomic.Value(u32) = .init(0),
+    /// Whether the sender sleeps on `done` for room, so that a callback wakes it.
+    sender_waits: std.atomic.Value(bool) = .init(false),
     failures: std.atomic.Value(u32) = .init(0),
     hits: std.atomic.Value(u32) = .init(0),
 };
@@ -110,12 +112,26 @@ fn wait_empty(channel: ?*c.ares_channel_t) error{CaresStalled}!void {
 
 /// Waits while the schedule's most are out. c-ares has been seen to hold a query and never end
 /// it (docs/design.md §11), so the wait ends at `deadline_ns` like the queue's, and the row gives
-/// up. It spins: this thread has nothing else to do, and a sleep would add its own lateness.
+/// up. It sleeps on `done` until a callback wakes it. A spin took the CPU of c-ares's own thread
+/// when the two shared a core, as they do in the rivals' comparison (bench/rivals/README.md).
 fn wait_for_room(index: u32, deadline_ns: u64) error{CaresStalled}!void {
-    while (index - state.done.load(.acquire) >= state.schedule.in_flight) {
-        if (harness.now_ns() >= deadline_ns) return error.CaresStalled;
-        std.atomic.spinLoopHint();
+    const io = std.Io.Threaded.global_single_threaded.io();
+    // Bounded by `deadline_ns`: each pass either finds room, ends the row, or sleeps until then.
+    while (true) {
+        state.sender_waits.store(true, .seq_cst);
+        const done = state.done.load(.seq_cst);
+        if (index - done < state.schedule.in_flight) break;
+        const now = harness.now_ns();
+        if (now >= deadline_ns) {
+            state.sender_waits.store(false, .seq_cst);
+            return error.CaresStalled;
+        }
+        // A callback that ends a lookup after the load above changes `done`, so the sleep
+        // returns at once, or it reads `sender_waits` and wakes this thread.
+        const wait: std.Io.Timeout = .{ .duration = .{ .raw = .fromNanoseconds(deadline_ns - now), .clock = .awake } };
+        io.futexWaitTimeout(u32, &state.done.raw, done, wait) catch {};
     }
+    state.sender_waits.store(false, .seq_cst);
 }
 
 /// Sleeps until lookup `index` is due, and returns the clock when it is.
@@ -162,8 +178,10 @@ fn on_answer(arg: ?*anyopaque, status: c.ares_status_t, timeouts: usize, record:
     } else if (std.Thread.getCurrentId() == state.sender) {
         _ = state.hits.fetchAdd(1, .monotonic);
     }
-    const at = state.done.fetchAdd(1, .release);
+    const at = state.done.fetchAdd(1, .seq_cst);
     assert(at < state.total);
+    // The sender sleeps only while the most are out, so most callbacks make no system call.
+    if (state.sender_waits.load(.seq_cst)) std.Io.Threaded.global_single_threaded.io().futexWake(u32, &state.done.raw, 1);
 }
 
 const testing = std.testing;

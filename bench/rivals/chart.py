@@ -6,21 +6,25 @@
     python3 bench/rivals/chart.py --test
 
 `draw` writes throughput.svg, cpu.svg, memory.svg, latency.svg and summary.md into <out>, with a
-copy of the values. Each value is the median of the rounds. `publish` writes the files of <out> as
+copy of the values. Each value is the median of the rounds, drawn with their range. chart_values.py
+holds the values and the rules, and chart_svg.py draws them. `publish` writes the files of <out> as
 the one commit of the branch `charts`, which the README shows each chart from. With <tag> it also
 attaches them to the tag's release and puts a section on them in the release's notes.
 """
 import json
-import math
 import os
 import pathlib
 import re
 import shutil
-import statistics
 import subprocess
 import sys
 import tempfile
 import time
+
+from chart_svg import (ROW_PX, WIDTH, bars_panel, cpu_chart, latency_chart, latency_marks, memory_chart, text_width,
+                       throughput_chart, whisker)
+from chart_values import (FORMAT, RESOLVERS, Spread, first_behind, floor_fault, held, held_text, highest_held, rates,
+                          ratio, ratio_text, responder_bound, summarize, summary, versions)
 
 REPOSITORY = "c4milo/cocuyo"
 BRANCH = "charts"
@@ -28,284 +32,13 @@ AUTHOR = ("github-actions[bot]", "41898182+github-actions[bot]@users.noreply.git
 SECTION = "## Charts"
 # A tag's run can end before a person publishes the tag's release, so `publish` waits this long.
 RELEASE_TRIES, RELEASE_PAUSE_S = 60, 60
-NAMES = {"cocuyo": "cocuyo", "c-ares": "c-ares", "getaddrinfo": "glibc getaddrinfo", "go": "Go net",
-         "hickory": "hickory-resolver"}
-# One categorical color for each resolver in the latency chart, in a fixed order. The bar charts
-# draw cocuyo in the first and every other resolver in gray. These are colibri's charts' colors.
-SLOTS = {"cocuyo": "--s1", "c-ares": "--s2", "getaddrinfo": "--s3", "go": "--s4", "hickory": "--s5"}
-THROUGHPUT_LOADS = (1, 16, 128)
-CPU_RATES = (5_000, 20_000)
-MEMORY_LOADS = (1, 128)
-# A rate is held when no lookup failed, 95% of the rate was reached, and the p99 is under the bound.
-REACHED_SHARE = 0.95
-BOUND_MS = 1.0
-NS_PER_S, NS_PER_US, NS_PER_MS = 1e9, 1e3, 1e6
-WIDTH, PAD = 840, 24
-STYLE = '''<style>
-svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --other:#a3a29c;
-  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; }
-@media (prefers-color-scheme: dark) {
-  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --other:#6b6a64;
-    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; }
-}
-text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
-.title { font-size: 16px; font-weight: 600; }
-.sub { font-size: 12.5px; fill: var(--ink2); }
-.panel { font-size: 14px; font-weight: 600; }
-.row { font-size: 12.5px; fill: var(--ink2); }
-.val { font-size: 11px; font-weight: 600; }
-.tick { font-size: 11px; fill: var(--muted); }
-</style>'''
-
-
-def medians(document):
-    """{(kind, load): {stack: value}}: each value's median over the rounds, and its rate reached."""
-    grouped = {}
-    for value in document["values"]:
-        grouped.setdefault((value["kind"], value["load"]), {}).setdefault(value["stack"], []).append(value)
-    result = {}
-    for row, stacks in grouped.items():
-        result[row] = {}
-        for stack, rounds in stacks.items():
-            middle = {key: statistics.median(value[key] for value in rounds)
-                      for key in ("p50_ns", "p99_ns", "p999_ns", "rss_kib")}
-            middle["rate"] = statistics.median(value["lookups"] * NS_PER_S / value["elapsed_ns"] for value in rounds)
-            middle["cpu_ns"] = statistics.median(value["cpu_ns"] / value["lookups"] for value in rounds)
-            middle["failures"] = max(value["failures"] for value in rounds)
-            result[row][stack] = middle
-    return result
-
-
-def held(rate, value):
-    return value["failures"] == 0 and value["rate"] >= REACHED_SHARE * rate and value["p99_ns"] < BOUND_MS * NS_PER_MS
-
-
-def highest_held(values, stack):
-    rates = [load for (kind, load), stacks in values.items() if kind == "rate" and stack in stacks
-             and held(load, stacks[stack])]
-    return max(rates) if rates else None
-
-
-def versions(document):
-    found = {}
-    for value in document["values"]:
-        found.setdefault(value["stack"], value["version"])
-    words = {"cocuyo": "cocuyo {}", "c-ares": "c-ares {}", "getaddrinfo": "glibc {}", "go": "Go {}",
-             "hickory": "hickory-resolver {}"}
-    return ", ".join(words[stack].format(found[stack].removeprefix("go")) for stack in SLOTS if stack in found)
-
-
-def footer(document, run):
-    where = f"run {run} of bench.yml" if run else "one run"
-    rounds = "One round" if document["rounds"] == 1 else f"Median of {document['rounds']} rounds"
-    return f"{rounds}, {where}, {document['machine']}, {document['date']}."
-
-
-def svg_head(height, title, description):
-    return [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" width="{WIDTH}" '
-            f'height="{height}" role="img" aria-labelledby="t d">', f'<title id="t">{title}</title>',
-            f'<desc id="d">{description}</desc>', STYLE,
-            f'<rect width="{WIDTH}" height="{height}" rx="8" fill="var(--surface)"/>']
-
-
-def heading(title, lines):
-    parts, y = [f'<text class="title" x="{PAD}" y="34">{title}</text>'], 56
-    for line in lines:
-        parts.append(f'<text class="sub" x="{PAD}" y="{y}">{line}</text>')
-        y += 18
-    return parts, y
-
-
-def nice_step(high, ticks_max):
-    """The smallest of 1, 2 and 5 times a power of ten that marks [0, high] with ticks_max ticks."""
-    power = 10 ** math.floor(math.log10(high / ticks_max))
-    for factor in (1, 2, 5, 10):
-        if high / (factor * power) <= ticks_max:
-            return factor * power
-    return 10 * power
-
-
-def bar(x, y, width, height, fill):
-    """A bar anchored at x whose far end is rounded."""
-    width = max(width, 1)
-    radius = min(4, width / 2)
-    return (f'<path d="M{x},{y} h{width - radius:.1f} a{radius},{radius} 0 0 1 {radius},{radius} '
-            f'v{height - 2 * radius} a{radius},{radius} 0 0 1 {-radius},{radius} h{-(width - radius):.1f} z" '
-            f'fill="var({fill})"/>')
-
-
-def bars_panel(stacks, label, place, lower_wins, units):
-    """One panel: cocuyo first and in blue, then the others in gray, best first, each with its value
-    and how far it is from cocuyo's."""
-    (left, y0, panel_w), (unit, axis) = place, units
-    bar_h, bar_gap, label_w = 18, 9, 118
-    parts = [f'<text class="panel" x="{left}" y="{y0 + 14}">{label}</text>']
-    # The room right of the longest bar holds its label.
-    bar_left, bar_room = left + label_w, panel_w - label_w - 168
-    ours = stacks["cocuyo"]
-    others = sorted((stack for stack in stacks if stack != "cocuyo"), key=lambda stack: stacks[stack], reverse=not lower_wins)
-    high = max(stacks.values())
-    step = nice_step(high, 3)
-    scale = bar_room / (math.ceil(high / step) * step)
-    rows_y = y0 + 28
-    axis_y = rows_y + (len(others) + 1) * (bar_h + bar_gap)
-    ticks = [index * step for index in range(math.ceil(high / step) + 1)]
-    for tick in ticks:
-        x = bar_left + tick * scale
-        # The last tick names the axis's unit.
-        text = f"{tick:,g} {axis}" if tick == ticks[-1] else f"{tick:,g}"
-        parts.append(f'<line x1="{x:.1f}" y1="{rows_y - 4}" x2="{x:.1f}" y2="{axis_y - bar_gap + 4}" stroke="var(--grid)" stroke-width="1"/>')
-        parts.append(f'<text class="tick" x="{x:.1f}" y="{axis_y + 10}" text-anchor="middle">{text}</text>')
-    for row, stack in enumerate(["cocuyo"] + others):
-        y = rows_y + row * (bar_h + bar_gap)
-        value = stacks[stack]
-        parts.append(f'<text class="row" x="{bar_left - 8}" y="{y + bar_h / 2 + 4:.1f}" text-anchor="end">{NAMES[stack]}</text>')
-        parts.append(bar(bar_left, y, value * scale, bar_h, "--s1" if stack == "cocuyo" else "--other"))
-        ratio = value / ours if lower_wins else ours / value
-        digits = 1 if ratio >= 10 else 2
-        times = "" if stack == "cocuyo" else (f", {ratio:.{digits}f}× cocuyo" if lower_wins else f", cocuyo {ratio:.{digits}f}×")
-        parts.append(f'<text class="val" x="{bar_left + value * scale + 6:.1f}" y="{y + bar_h / 2 + 4:.1f}">{unit(value)}{times}</text>')
-    return parts, axis_y + 16
-
-
-def bars_chart(panels, lower_wins, units, title, lines, description):
-    """Panels of bars, two to a row. `panels` holds (label, {stack: value})."""
-    head, top = heading(title, lines)
-    panel_w, gap_x, parts, bottom = 384, 24, [], top
-    for index, (label, stacks) in enumerate(panels):
-        place = (PAD + (index % 2) * (panel_w + gap_x), top + 16 + (index // 2) * (len(stacks) * 27 + 62), panel_w)
-        drawn, end = bars_panel(stacks, label, place, lower_wins, units)
-        parts += drawn
-        bottom = max(bottom, end)
-    height = bottom + 12
-    return "\n".join(svg_head(height, title, description) + head + parts + ["</svg>"]) + "\n"
-
-
-def per_second(thousands):
-    return f"{thousands:,.0f}k/s" if thousands >= 10 else f"{thousands * 1000:,.0f}/s"
-
-
-def microseconds(value):
-    return f"{value:,.1f} µs" if value < 10 else f"{value:,.0f} µs"
-
-
-def mebibytes(value):
-    return f"{value:,.1f} MiB"
-
-
-def described(panels, unit):
-    return "; ".join(f"{label}: " + ", ".join(f"{NAMES[stack]} {unit(value)}" for stack, value in stacks.items())
-                     for label, stacks in panels)
-
-
-def method(document, rule):
-    """The lines that say what each client does, and the rule of this chart."""
-    return [f"Each resolver asks one responder on the loopback for the A records of {document['total']:,} distinct names,",
-            f"on one core. {rule}"]
-
-
-def throughput_chart(document, values, run):
-    panels = [(f"{load} in flight", {stack: value["rate"] / 1000 for stack, value in values[("closed", load)].items()})
-              for load in THROUGHPUT_LOADS if ("closed", load) in values]
-    lines = [versions(document), *method(document, "A lookup starts as soon as one ends."), footer(document, run)]
-    title = "Lookups a second, by the lookups in flight"
-    return bars_chart(panels, False, (per_second, "k/s"), title, lines, described(panels, per_second))
-
-
-def cpu_chart(document, values, run):
-    panels = [(f"{rate:,} lookups a second offered", {stack: value["cpu_ns"] / NS_PER_US for stack, value in values[("rate", rate)].items()})
-              for rate in CPU_RATES if ("rate", rate) in values]
-    lines = [versions(document), *method(document, "The time counts each thread of the client's process."),
-             footer(document, run)]
-    title = "CPU time a lookup, at a fixed rate"
-    return bars_chart(panels, True, (microseconds, "µs"), title, lines, described(panels, microseconds))
-
-
-def memory_chart(document, values, run):
-    panels = [(f"{load} in flight", {stack: value["rss_kib"] / 1024 for stack, value in values[("closed", load)].items()})
-              for load in MEMORY_LOADS if ("closed", load) in values]
-    lines = [versions(document), *method(document, "The value is the peak resident memory of the client's process."),
-             footer(document, run)]
-    title = "Peak memory, by the lookups in flight"
-    return bars_chart(panels, True, (mebibytes, "MiB"), title, lines, described(panels, mebibytes))
-
-
-def latency_chart(document, values, run):
-    rates = sorted(load for kind, load in values if kind == "rate")
-    stacks = [stack for stack in SLOTS if any(stack in values[("rate", rate)] for rate in rates)]
-    p99s = [values[("rate", rate)][stack]["p99_ns"] / NS_PER_MS for rate in rates for stack in stacks if stack in values[("rate", rate)]]
-    y_low = 10 ** math.floor(math.log10(min(p99s)))
-    y_high = 10 ** math.ceil(math.log10(max(max(p99s), BOUND_MS * 10)))
-    title = f"p99 latency at each rate offered, with the bound of {BOUND_MS:g} ms"
-    lines = [versions(document), *method(document, f"At most {document['in_flight_max']} are in flight."),
-             f"A filled point is a rate held: no lookup failed, {REACHED_SHARE:.0%} of the rate was reached, and the p99 is under {BOUND_MS:g} ms.",
-             footer(document, run)]
-    head, top = heading(title, lines)
-    # The room right of the plot holds the name at the end of each line.
-    left, plot_w, plot_h, top = PAD + 48, WIDTH - PAD - 48 - 200, 240, top + 12
-    height = top + plot_h + 44
-
-    def sx(rate):
-        return left + (math.log10(rate / rates[0])) / math.log10(rates[-1] / rates[0]) * plot_w
-
-    def sy(ms):
-        ms = min(max(ms, y_low), y_high)
-        return top + plot_h - math.log10(ms / y_low) / math.log10(y_high / y_low) * plot_h
-
-    parts = []
-    for power in range(round(math.log10(y_low)), round(math.log10(y_high)) + 1):
-        ms, bound = 10.0 ** power, math.isclose(10.0 ** power, BOUND_MS)
-        dash = ' stroke-dasharray="4 3"' if bound else ""
-        parts.append(f'<line x1="{left}" y1="{sy(ms):.1f}" x2="{left + plot_w}" y2="{sy(ms):.1f}" '
-                     f'stroke="var({"--ink2" if bound else "--grid"})" stroke-width="1"{dash}/>')
-        tick = f"{ms:g} ms" if ms < 1000 else f"{ms / 1000:g} s"
-        parts.append(f'<text class="tick" x="{left - 6}" y="{sy(ms) + 4:.1f}" text-anchor="end">{tick}</text>')
-    for rate in rates:
-        parts.append(f'<text class="tick" x="{sx(rate):.1f}" y="{top + plot_h + 16}" text-anchor="middle">{rate / 1000:g}k</text>')
-    parts.append(f'<text class="tick" x="{left + plot_w}" y="{top + plot_h + 32}" text-anchor="end">lookups a second offered</text>')
-    for stack in reversed(stacks):
-        points = [(sx(rate), sy(values[("rate", rate)][stack]["p99_ns"] / NS_PER_MS), held(rate, values[("rate", rate)][stack]))
-                  for rate in rates if stack in values[("rate", rate)]]
-        fill = SLOTS[stack]
-        parts.append(f'<polyline points="{" ".join(f"{x:.1f},{y:.1f}" for x, y, _ in points)}" fill="none" stroke="var({fill})" stroke-width="2"/>')
-        for x, y, kept in points:
-            parts.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4" fill="var({"" + fill if kept else "--surface"})" stroke="var({fill})" stroke-width="2"/>')
-    parts += end_labels(stacks, values, rates, sx, sy, left + plot_w)
-    description = ", ".join(f"{NAMES[stack]} holds {highest_held(values, stack) or 0:,} lookups a second" for stack in stacks)
-    return "\n".join(svg_head(height, title, f"{title}. {description}.") + head + parts + ["</svg>"]) + "\n"
-
-
-def end_labels(stacks, values, rates, sx, sy, right):
-    """Each line's name at its last point, moved apart where two would overlap."""
-    ends = sorted((sy(values[("rate", rates[-1])][stack]["p99_ns"] / NS_PER_MS), stack) for stack in stacks
-                  if stack in values[("rate", rates[-1])])
-    parts, last = [], -math.inf
-    for y, stack in ends:
-        y = max(y + 4, last + 14)
-        last = y
-        parts.append(f'<rect x="{right + 12}" y="{y - 9:.1f}" width="10" height="10" rx="2" fill="var({SLOTS[stack]})"/>')
-        parts.append(f'<text class="row" x="{right + 27}" y="{y:.1f}">{NAMES[stack]}</text>')
-    return parts
-
-
-def summary(document, values, run):
-    """A table of the values the charts draw, for the release's notes and the run's summary."""
-    stacks = [stack for stack in SLOTS if stack in values.get(("closed", 128), {})]
-    lines = ["| Resolver | Lookups a second at 128 in flight | CPU a lookup at 20,000/s | Peak memory at 128 in flight | Highest rate held |",
-             "| --- | --- | --- | --- | --- |"]
-    for stack in stacks:
-        closed, rated = values[("closed", 128)][stack], values.get(("rate", 20_000), {}).get(stack)
-        held_rate = highest_held(values, stack)
-        lines.append(f"| {NAMES[stack]} | {closed['rate']:,.0f} | {microseconds(rated['cpu_ns'] / NS_PER_US) if rated else '-'} | "
-                     f"{mebibytes(closed['rss_kib'] / 1024)} | {f'{held_rate:,}' if held_rate else 'none'} |")
-    return "\n".join([versions(document) + ".", "", *lines, "", footer(document, run), ""])
 
 
 def draw(source, out, run):
     document = json.loads(pathlib.Path(source).read_text())
-    if document.get("format") != 1:
-        raise SystemExit(f"chart.py: {source} is not run.py's format 1")
-    values = medians(document)
+    if document.get("format") != FORMAT:
+        raise SystemExit(f"chart.py: {source} is not run.py's format {FORMAT}")
+    values = summarize(document)
     out.mkdir(parents=True, exist_ok=True)
     for name, chart in (("throughput", throughput_chart), ("cpu", cpu_chart), ("memory", memory_chart), ("latency", latency_chart)):
         (out / f"{name}.svg").write_text(chart(document, values, run))
@@ -323,13 +56,13 @@ def with_section(body, section):
     return "\n".join(lines + ([""] if lines else []) + section.rstrip("\n").split("\n")) + "\n"
 
 
-def released(tag, tries=RELEASE_TRIES, pause_s=RELEASE_PAUSE_S):
+def released(tag, tries=RELEASE_TRIES, pause_s=RELEASE_PAUSE_S, sleep=time.sleep):
     """Whether the release of `tag` exists, or comes to exist within `tries` checks."""
     for attempt in range(tries):
         if subprocess.run(["gh", "release", "view", tag, "--json", "tagName"], capture_output=True).returncode == 0:
             return True
         if attempt + 1 < tries:
-            time.sleep(pause_s)
+            sleep(pause_s)
     return False
 
 
@@ -371,60 +104,179 @@ def write_branch(files, label):
             subprocess.run(["git", "worktree", "remove", "--force", str(tree)], check=False)
 
 
+# Each stack's factor in the sample: the floor costs half of what cocuyo costs, and each other
+# resolver costs its factor times cocuyo's.
+FACTORS = {"floor": 0.5, "cocuyo": 1, "c-ares": 2, "getaddrinfo": 3, "go": 4, "hickory": 5}
+
+
 def sample():
-    """A file as run.py writes it: three rounds of every row of the five resolvers."""
+    """A file as run.py writes it: three rounds of every row of the five resolvers and the floor."""
     values = []
+    rows = [("closed", 1), ("closed", 16), ("closed", 128), ("rate", 5_000), ("rate", 20_000), ("rate", 160_000),
+            ("names", 2_000), ("names", 20_000)]
     for index in range(3):
-        for kind, load in [("closed", 1), ("closed", 16), ("closed", 128)] + [("rate", rate) for rate in (5_000, 20_000, 160_000)]:
-            for slot, stack in enumerate(SLOTS):
-                rate = load if kind == "rate" else 100_000 / (slot + 1)
-                elapsed = 20_000 / min(rate, 60_000 / (slot + 1)) * NS_PER_S
-                values.append({"stack": stack, "kind": kind, "load": load, "round": index, "lookups": 20_000,
-                               "elapsed_ns": elapsed, "failures": 0, "p50_ns": 50_000 * (slot + 1),
-                               "p99_ns": 200_000 * (slot + 1) * (1 if load < 160_000 else 50), "p999_ns": 0,
-                               "max_ns": 0, "cpu_ns": 20_000 * 1_000 * (slot + 1 + index * index), "rss_kib": 2_048 * (slot + 1),
-                               "version": {"go": "go1.27.4"}.get(stack, "1.0")})
-    return {"format": 1, "date": "2026-12-10", "machine": "Neoverse-N2, 4 cores, Linux 6.11", "rounds": 3,
-            "total": 20_000, "warm_up": 2_000, "in_flight_max": 128, "values": values}
+        for kind, load in rows:
+            for stack, factor in FACTORS.items():
+                lookups = load if kind == "names" else 20_000
+                # A rate row reaches its rate up to 60,000 a second over the factor.
+                rate = min(load, 60_000 / factor) if kind == "rate" else 100_000 / factor
+                value = {"stack": stack, "kind": kind, "load": load, "round": index, "lookups": lookups,
+                         "elapsed_ns": lookups / rate * 1e9, "failures": 0,
+                         "cpu_ns": int(lookups * 100 * factor * (10 + index * index)), "rss_kib": int(2_048 * factor) + index,
+                         "responder_busy": 0.5 + index / 100 if (stack, load) == ("floor", 128) else 0.3,
+                         "version": {"go": "go1.27.4", "floor": ""}.get(stack, "1.0")}
+                if kind == "rate":
+                    value.update(p50_ns=50_000 * factor, p99_ns=200_000 * factor + index, p999_ns=0, max_ns=0,
+                                 late_p99_ns=0)
+                values.append(value)
+    return {"format": FORMAT, "date": "2026-12-10", "machine": "Neoverse-N2, 4 cores, Linux 6.11", "rounds": 3,
+            "total": 20_000, "rate_seconds": 2, "warm_up": 2_000, "in_flight_max": 128, "values": values}
+
+
+def changed(document, stack, load, key, number, rounds=(0,)):
+    """`document` with `key` of one row set to `number` in each of `rounds`."""
+    for value in document["values"]:
+        if (value["stack"], value["load"]) == (stack, load) and value["round"] in rounds:
+            value[key] = number
+    return document
+
+
+def test_rounds():
+    """The rules that judge a rate over the rounds, and cocuyo's ratio within each round."""
+    values = summarize(sample())
+    # A rate reached in two rounds of three is reached, and its p99 is the median of those two.
+    slow = summarize(changed(changed(sample(), "cocuyo", 20_000, "elapsed_ns", 4e9), "cocuyo", 20_000, "p99_ns", 10**8))
+    assert slow[("rate", 20_000)]["cocuyo"]["reached"] and slow[("rate", 20_000)]["cocuyo"]["p99_ns"].high < 10**6
+    assert highest_held(slow, "cocuyo") == 20_000
+    # Reached in one round of three, it is not, and the line ends below it.
+    slower = summarize(changed(sample(), "cocuyo", 20_000, "elapsed_ns", 4e9, rounds=(0, 1)))
+    assert highest_held(slower, "cocuyo") == 5_000 and first_behind(slower, "cocuyo") == 20_000
+    # A round that did not run the row, as its client fell behind a lower rate, did not reach it.
+    document = sample()
+    document["values"] = [value for value in document["values"]
+                          if not ((value["stack"], value["load"]) == ("cocuyo", 20_000) and value["round"] < 2)]
+    assert first_behind(summarize(document), "cocuyo") == 20_000
+    # A rate no round of the stack ran, as each fell behind a lower rate, was not reached either.
+    document["values"] = [value for value in document["values"] if (value["stack"], value["load"]) != ("cocuyo", 20_000)]
+    assert first_behind(summarize(document), "cocuyo") == 20_000
+    # A failure in a round that did not reach the rate is not the point's.
+    failed = changed(changed(sample(), "cocuyo", 20_000, "elapsed_ns", 4e9), "cocuyo", 20_000, "failures", 1)
+    assert highest_held(summarize(failed), "cocuyo") == 20_000
+    # cocuyo's ratio is taken within each round: the median of 1.0, 2.0 and 2.0, not 2,200 over 1,400.
+    cpu = values[("rate", 5_000)]
+    assert ratio(cpu["c-ares"], cpu["cocuyo"], "cpu_ns") == Spread(2.0, 2.0, 2.0)
+    doubled = summarize(changed(sample(), "cocuyo", 5_000, "cpu_ns", 40_000_000))[("rate", 5_000)]
+    assert ratio(doubled["c-ares"], doubled["cocuyo"], "cpu_ns") == Spread(2.0, 1.0, 2.0)
+    assert ratio_text(Spread(2.0, 1.0, 2.0)) == "2.0× (1.0–2.0)" and ratio_text(Spread(12, 9.4, 15)) == "12× (9–15)"
+    assert ratio_text(Spread(0.59, 0.58, 0.6)) == "0.59× (0.58–0.60)"
+    assert ratio_text(Spread(0.066, 0.065, 0.068)) == "0.066× (0.065–0.068)"
+    # The floor holds each rate it reaches, so the latency chart is drawn; a p99 of 2 ms in two
+    # rounds of three at 5,000 a second is a fault. A rate it does not reach is no fault.
+    assert floor_fault(values) is None
+    assert floor_fault(summarize(changed(sample(), "floor", 5_000, "p99_ns", 2 * 10**6, rounds=(0, 1)))) == 5_000
+    assert floor_fault(summarize(changed(sample(), "floor", 160_000, "p99_ns", 10**9, rounds=(0, 1, 2)))) is None
+    # A row of a resolver in which the responder used over 70% of its core is named, and the floor's is not.
+    busy = summarize(changed(changed(sample(), "cocuyo", 128, "responder_busy", 0.8, rounds=(0, 1)),
+                             "floor", 16, "responder_busy", 0.9, rounds=(0, 1, 2)))
+    assert responder_bound(busy) == [("cocuyo", "closed", 128)], responder_bound(busy)
+
+
+def test_values():
+    document = sample()
+    values = summarize(document)
+    cocuyo = values[("rate", 5_000)]["cocuyo"]
+    # The median of 1,000, 1,100 and 1,400 ns of CPU a lookup is 1,100, and their mean is not.
+    assert cocuyo["cpu_ns"] == Spread(1_100, 1_000, 1_400), cocuyo["cpu_ns"]
+    assert values[("names", 2_000)]["c-ares"]["rss_kib"] == Spread(4_097, 4_096, 4_098)
+    assert round(cocuyo["rate"].mid) == 5_000
+    # cocuyo holds 5,000 and 20,000 a second, and reaches 60,000 of the 160,000 offered.
+    assert highest_held(values, "cocuyo") == 20_000 and held_text(values, "cocuyo") == "20,000"
+    # hickory's p99 is 1 ms, which is not under the bound.
+    assert highest_held(values, "hickory") is None and held_text(values, "hickory") == "none"
+    # Go reaches 15,000 of the 20,000 a second offered, under 95% of it.
+    assert highest_held(values, "go") == 5_000 and first_behind(values, "go") == 20_000
+    # One failed lookup in one round, and the rate is not held.
+    assert highest_held(summarize(changed(sample(), "cocuyo", 20_000, "failures", 1)), "cocuyo") == 5_000
+    # A rate held above one that is not held does not count.
+    assert highest_held(summarize(changed(sample(), "cocuyo", 5_000, "failures", 1)), "cocuyo") is None
+    # A p99 of 100 ms in one round of three leaves the median, and the rate stays held.
+    assert highest_held(summarize(changed(sample(), "cocuyo", 20_000, "p99_ns", 10**8)), "cocuyo") == 20_000
+    assert not held(values[("rate", 160_000)]["cocuyo"])
+    # The top rate held is a lower bound on what the stack holds.
+    del values[("rate", 160_000)]
+    assert held_text(values, "cocuyo") == "20,000 or more"
+    assert versions(document).startswith("cocuyo 1.0, c-ares 1.0, glibc 1.0, Go 1.27.4, hickory-resolver 1.0")
+    table = summary(document, summarize(document), 7)
+    assert "| hickory-resolver | 20,000 | 5.5 µs | 10.0 MiB | none |" in table, table
+    assert "| UDP, no resolver | 200,000 | 0.6 µs | 1.0 MiB | 20,000 |" in table, table
+    assert "at most 52% of its core" in table and "3 rounds, run 7 of bench.yml" in table, table
+    assert "no latency chart" not in table
+    faulty = changed(sample(), "floor", 5_000, "p99_ns", 2 * 10**6, rounds=(0, 1, 2))
+    assert "p99 was over 1 ms at 5,000 lookups a second" in summary(faulty, summarize(faulty), 7)
+
+
+def test_bars():
+    stacks = {"cocuyo": (Spread(10, 10, 10), None), "go": (Spread(30, 29, 31), Spread(3, 2.9, 3.1)),
+              "c-ares": (Spread(20, 19, 21), Spread(2, 1.9, 2.1)), "hickory": (Spread(40, 39, 41), Spread(4, 3.9, 4.1)),
+              "getaddrinfo": (Spread(5, 4, 6), Spread(0.5, 0.4, 0.6))}
+    drawn = "".join(bars_panel(stacks, Spread(2, 2, 2), "", (0, 0, 792), str)[0])
+    # Every resolver sorts best first, cocuyo too.
+    rows = re.findall(r'class="row"[^>]*>([^<]*)<', drawn)
+    assert rows == ["glibc getaddrinfo", "cocuyo", "c-ares", "Go net", "hickory-resolver"], rows
+    # Each value's label ends left of the ratio column, and each ratio ends at the panel's edge.
+    for x, text in re.findall(r'class="val" x="([^"]*)" y="[^"]*">([^<]*)<', drawn):
+        assert float(x) + text_width(text) <= 792 - 150 + 0.1, (x, text)
+    assert re.findall(r'class="val" x="792" [^>]*text-anchor="end">([^<]*)<', drawn) == \
+        ["0.50× (0.40–0.60)", "2.0× (1.9–2.1)", "3.0× (2.9–3.1)", "4.0× (3.9–4.1)"]
+    # A range under 4 px draws no whisker: cocuyo's, whose rounds agree, has none.
+    assert whisker(10, 13.9, 5) == [] and len(whisker(10, 14, 5)) == 3
+    assert drawn.count('stroke="var(--ink)"') == 4 * 3, drawn
+    assert "UDP, no resolver: 2" in drawn and drawn.count('class="val"') == 5 + 4
+
+
+def test_charts():
+    document = sample()
+    values = summarize(document)
+    throughput = throughput_chart(document, values, 7)
+    assert throughput.count("<polyline") == 6 and throughput.count('stroke-dasharray="6 4"') == 1, throughput
+    # A dot for each round of each stack at each load.
+    assert throughput.count('r="2"') == 6 * 3 * 3
+    assert "cocuyo 100k/s" in throughput and "3 rounds, run 7 of bench.yml" in throughput
+    cpu = cpu_chart(document, values, None)
+    assert "1.1 µs" in cpu and "2.0× (2.0–2.0)" in cpu and "UDP, no resolver: 0.6 µs" in cpu, cpu
+    memory = memory_chart(document, values, None)
+    assert "2,000 names asked" in memory and "cocuyo 8,192 slots" in memory and "UDP, no resolver: 1.0 MiB" in memory
+    latency = latency_chart(document, values, 7)
+    # hickory reaches 5,000 a second with its p99 over the bound, and then falls behind: one open ring.
+    assert latency_marks(rates(values), values, "hickory")[0][0][2] is False
+    assert latency.count('r="4.5" fill="var(--surface)"') == 1, latency
+    # Each stack falls behind once, and the legend draws one more cross.
+    assert latency.count('stroke-linecap="round"') == 2 * (len(RESOLVERS) + 1 + 1), latency
+    assert "cocuyo holds 20,000 lookups a second" in latency
+    # Go's line ends at 5,000 a second, below the rate it fell behind.
+    assert latency_marks(rates(values), values, "go")[1] == 20_000
+    # Go's and hickory's lines each hold one point, at 5,000 a second.
+    assert latency.count("<polyline") == 6 and len(re.findall(r'<polyline points="[0-9.,]+" fill="none"', latency)) == 2
+    # The crosses stand at their rate, one under another: four at 160,000 a second and two at 20,000.
+    names = re.findall(r'class="tick" x="([^"]*)" y="([^"]*)">(cocuyo|c-ares|glibc|Go|hickory|floor)<', latency)
+    columns = {}
+    for x, y, _ in names:
+        columns.setdefault(x, set()).add(y)
+    assert sorted(len(column) for column in columns.values()) == [2, 4], names
+    # Each line's name ends inside the chart.
+    for x, text in re.findall(r'class="end" x="([^"]*)" y="[^"]*">([^<]*)<', throughput + latency):
+        assert float(x) + text_width(text, ROW_PX) <= WIDTH, (x, text)
+    # Where the floor does not hold a rate it reaches, the chart says why it draws nothing.
+    faulty = changed(sample(), "floor", 5_000, "p99_ns", 2 * 10**6, rounds=(0, 1, 2))
+    withheld = latency_chart(faulty, summarize(faulty), 7)
+    assert "not drawn for this run" in withheld and "<polyline" not in withheld and "at 5,000 lookups" in withheld
 
 
 def test():
-    document = sample()
-    values = medians(document)
-    cocuyo = values[("rate", 5_000)]["cocuyo"]
-    # The median of 1,000, 2,000 and 5,000 ns of CPU a lookup is 2,000, and their mean is not.
-    assert math.isclose(cocuyo["cpu_ns"], 2_000), cocuyo["cpu_ns"]
-    assert math.isclose(cocuyo["rate"], 5_000)
-    # cocuyo's p99 is 0.2 ms at 5,000 and 20,000 a second, and 10 ms at 160,000.
-    assert highest_held(values, "cocuyo") == 20_000
-    # hickory's p99 is 1 ms, which is not under the bound.
-    assert highest_held(values, "hickory") is None
-    # Go reaches 15,000 of the 20,000 a second offered, under 95% of it.
-    assert highest_held(values, "go") == 5_000
-    # One failed lookup in one round, and the rate is not held.
-    failed = sample()
-    next(value for value in failed["values"] if value["stack"] == "cocuyo" and value["load"] == 20_000)["failures"] = 1
-    assert highest_held(medians(failed), "cocuyo") == 5_000
-    assert not held(160_000, values[("rate", 160_000)]["cocuyo"])
-    # A p99 of 100 ms in one round of three leaves the median, and the rate stays held.
-    outlier = sample()
-    next(value for value in outlier["values"] if value["stack"] == "cocuyo" and value["load"] == 20_000)["p99_ns"] = 10**8
-    assert highest_held(medians(outlier), "cocuyo") == 20_000
-    # The others sort best first, whichever way a value wins, and not in the order they came.
-    shuffled = {"cocuyo": 10, "go": 30, "c-ares": 20, "hickory": 40, "getaddrinfo": 5}
-    rows = lambda lower_wins: re.findall(r'class="row"[^>]*>([^<]*)<',
-                                         "".join(bars_panel(shuffled, "", (0, 0, 400), lower_wins, (str, ""))[0]))
-    assert rows(True) == ["cocuyo", "glibc getaddrinfo", "c-ares", "Go net", "hickory-resolver"], rows(True)
-    assert rows(False) == ["cocuyo", "hickory-resolver", "Go net", "c-ares", "glibc getaddrinfo"], rows(False)
-    assert versions(document).startswith("cocuyo 1.0, c-ares 1.0, glibc 1.0, Go 1.27.4")
-    throughput = throughput_chart(document, values, 7)
-    assert "cocuyo 2.00×" in throughput and "run 7 of bench.yml" in throughput, throughput
-    cpu = cpu_chart(document, values, None)
-    assert "2.0 µs" in cpu and "1.50× cocuyo" in cpu, cpu
-    latency = latency_chart(document, values, 7)
-    assert latency.count("<polyline") == 5 and "cocuyo holds 20,000 lookups a second" in latency
-    table = summary(document, values, 7)
-    assert "| hickory-resolver | 12,000 | 6.0 µs | 10.0 MiB | none |" in table, table
+    test_rounds()
+    test_values()
+    test_bars()
+    test_charts()
     assert with_section("Notes.\n", "## Charts\n\nA.\n") == "Notes.\n\n## Charts\n\nA.\n"
     assert with_section("Notes.\n\n## Charts\n\nOld.\n\n## Later\n", "## Charts\n\nNew.\n") == \
         "Notes.\n\n## Charts\n\nNew.\n\n## Later\n"
@@ -437,17 +289,23 @@ def test():
         os.environ["PATH"] = f"{scratch}{os.pathsep}{path}"
         try:
             # Two checks pause once between them, and not after the last.
-            begin = time.monotonic()
-            assert not released("v1.0.0", tries=2, pause_s=0.2)
-            assert 0.2 <= time.monotonic() - begin < 0.4
-            assert released("v1.0.0", tries=1, pause_s=0)
+            pauses = []
+            assert not released("v1.0.0", tries=2, pause_s=60, sleep=pauses.append)
+            assert pauses == [60], pauses
+            assert released("v1.0.0", tries=1, pause_s=60, sleep=pauses.append) and pauses == [60]
         finally:
             os.environ["PATH"] = path
         source = pathlib.Path(scratch, "rivals.json")
-        source.write_text(json.dumps(document))
+        source.write_text(json.dumps(sample()))
         draw(source, pathlib.Path(scratch, "out"), 7)
         assert sorted(path.name for path in pathlib.Path(scratch, "out").iterdir()) == \
             ["cpu.svg", "latency.svg", "memory.svg", "rivals.json", "summary.md", "throughput.svg"]
+        source.write_text(json.dumps({**sample(), "format": 2}))
+        try:
+            draw(source, pathlib.Path(scratch, "old"), 7)
+            raise AssertionError("a file of format 2 was drawn")
+        except SystemExit:
+            pass
     print("chart.py: every test passed")
 
 

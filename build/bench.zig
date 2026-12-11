@@ -60,7 +60,7 @@ pub fn add(
         "The c-ares install prefix for bench-cares and bench-rivals (default " ++ cares_prefix_default ++ ")",
     ) orelse cares_prefix_default;
     add_cares(b, target, graph, debug_graph, prefix, rotor, sanitize_thread);
-    add_rivals(b, target, graph, prefix, rotor);
+    add_rivals(b, target, graph, debug_graph, prefix, rotor);
     add_log(b, target, graph, test_step);
     add_dnssec(b, target, graph, test_step);
 }
@@ -170,10 +170,15 @@ fn add_rivals(
     b: *std.Build,
     target: std.Build.ResolvedTarget,
     graph: modules.Graph,
+    debug_graph: modules.Graph,
     prefix: []const u8,
     rotor: ?*std.Build.Dependency,
 ) void {
     const step = b.step("bench-rivals", "Build the programs that bench/rivals/run.py runs");
+    // The client's own tests run first, in Debug, as the comparison's do.
+    const test_module = cares_module(b, "bench/rivals_client.zig", target, .Debug, prefix, debug_graph, rotor);
+    const tests = b.addTest(.{ .name = "rivals", .root_module = test_module });
+    step.dependOn(&b.addRunArtifact(tests).step);
     const client_module = cares_module(b, "bench/rivals_client.zig", target, .ReleaseSafe, prefix, graph, rotor);
     const client = b.addExecutable(.{ .name = "bench-rivals-client", .root_module = client_module });
     step.dependOn(&b.addInstallArtifact(client, .{}).step);

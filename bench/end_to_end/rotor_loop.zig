@@ -9,6 +9,7 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const cocuyo = @import("cocuyo");
+const cache_module = @import("cache");
 const rotor = @import("rotor");
 const io = @import("io");
 const harness = @import("../harness.zig");
@@ -41,6 +42,12 @@ var lookup_of: [constants.in_flight_max + 1]u32 = @splat(0);
 /// due and asking the name `names` gives it, and writes each one's latency and lateness into
 /// `record`. Repeated names are each asked once first, unmeasured, so the cache holds them.
 pub fn run(port: u16, schedule: Schedule, total: u32, record: Record, names: Names) !Outcome {
+    return run_with_cache(port, schedule, total, record, names, cache_memory.slices());
+}
+
+/// `run`, with the engine's cache in `cache`: the rivals' comparison hands it a cache of
+/// `rivals_cache_slots` (bench/rivals/README.md).
+pub fn run_with_cache(port: u16, schedule: Schedule, total: u32, record: Record, names: Names, cache: cache_module.Slices) !Outcome {
     assert(schedule.in_flight >= 1 and schedule.in_flight <= constants.in_flight_max);
     assert(record.holds(total));
     const servers = [_]cocuyo.Server{.{ .endpoint = .{ .address = cocuyo.Address.from_v4(constants.loopback_v4), .port = port } }};
@@ -49,7 +56,7 @@ pub fn run(port: u16, schedule: Schedule, total: u32, record: Record, names: Nam
     try loop.init(&loop_memory, &loop_options);
     defer loop.deinit();
     var events: [constants.events_max]rotor.Event = undefined;
-    try engine.init(&loop, &config, cache_memory.slices(), constants.engine_seed, harness.now_ns());
+    try engine.init(&loop, &config, cache, constants.engine_seed, harness.now_ns());
     defer {
         engine.deinit();
         loop.drain(&events) catch {};

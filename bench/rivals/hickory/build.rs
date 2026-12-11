@@ -5,7 +5,9 @@ fn main() {
     while let Some(line) = lines.next() {
         if line == "name = \"hickory-resolver\"" {
             let version = lines.next().expect("a version line");
-            let version = version.trim_start_matches("version = \"").trim_end_matches('"');
+            let version = version
+                .trim_start_matches("version = \"")
+                .trim_end_matches('"');
             println!("cargo:rustc-env=HICKORY_VERSION={version}");
             println!("cargo:rerun-if-changed=Cargo.lock");
             return;

@@ -293,14 +293,16 @@ The architecture depends on every rule in this section.
   require, so it and its tests (`zig build test-cares`) run only when asked. The numbers go in
   design §11 beside cocuyo's, with the c-ares version the binary prints.
 - Rivals: `python3 bench/rivals/run.py [--rounds <n>] [--port <port>] [--stacks <a,b>] <out.json>`
-  measures cocuyo, c-ares, glibc's `getaddrinfo`, Go's resolver and hickory-resolver against one
-  responder, and `python3 bench/rivals/chart.py draw <out.json> <folder>` draws the README's charts
-  (design §16 decision 68, `bench/rivals/README.md`). `zig build bench-rivals -Dcares=<prefix>`
-  builds the Zig client and the responder. It needs Go and cargo too, and glibc's client runs only
-  on Linux with `--port 53` and `sudo -n`. `.github/workflows/bench.yml` runs it on each `v*` tag on
-  GitHub's `ubuntu-24.04-arm` runner and writes the charts to the branch `charts`; no number from
-  another machine is published. `run.py --test` and `chart.py --test` check the two scripts, and
-  CI's `engine` job runs them.
+  measures cocuyo, c-ares, glibc's `getaddrinfo`, Go's resolver, hickory-resolver and the floor, raw
+  UDP with no resolver, against one responder, and `python3 bench/rivals/chart.py draw <out.json>
+  <folder>` draws the README's charts (design §16 decision 68, `bench/rivals/README.md`). `zig build
+  bench-rivals -Dcares=<prefix>` runs the Zig client's tests, then builds it and the responder. It
+  needs Go and cargo too, and on Linux `taskset`. glibc's client runs only on Linux with `--port 53`
+  and `sudo -n`, and Go's runs in the same namespace there. It runs ten rounds.
+  `.github/workflows/bench.yml` runs it on each `v*` tag on GitHub's `ubuntu-24.04-arm` runner and
+  writes the charts to the branch `charts`; no number from another machine is published. `run.py
+  --test` and `chart.py --test` check the two scripts, and CI's `engine` job runs them. `bench.yml`
+  also runs `go test` in `bench/rivals/go` and `cargo test` in `bench/rivals/hickory`.
 - Threads: `zig build example-threads-rotor` runs two engines on two threads of one image, each
   on its own rotor loop, against a responder on the loopback (design §24 step 6); CI runs it on
   macOS and Linux. With `-Dsanitize-thread` (Linux) it is built with every module under
