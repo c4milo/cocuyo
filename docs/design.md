@@ -5345,8 +5345,8 @@ step until `zig build test` passes.
 
     Ruled by the owner on 2026-12-11, after a review of the first charts:
 
-    - cocuyo's cache has 8,192 slots in the comparison, hickory-resolver's default count, and the
-      memory chart names each resolver's cache.
+    - cocuyo's cache holds 8,192 answers in the comparison, hickory-resolver's default count, and
+      the memory chart names each resolver's cache. It held 8,192 slots until decision 69.
     - A bar chart compares a resolver with cocuyo by their ratio within each round, as a median
       and a range, over ten rounds.
     - The latency chart stops below the lowest rate at which the floor missed 1 ms, after the

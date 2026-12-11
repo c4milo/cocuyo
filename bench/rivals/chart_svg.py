@@ -16,7 +16,7 @@ SHORT = {"cocuyo": "cocuyo", "c-ares": "c-ares", "getaddrinfo": "glibc", "go": "
 THROUGHPUT_LOADS = (1, 16, 128)
 CPU_RATES = (5_000, 20_000)
 MEMORY_NAMES = (2_000, 20_000)
-CACHES = ("The caches: cocuyo 8,192 slots, hickory-resolver 8,192 answers, c-ares no limit it states, "
+CACHES = ("The caches: cocuyo 8,192 answers, hickory-resolver 8,192 answers, c-ares no limit it states, "
           "Go and glibc none.")
 WIDTH, PAD, GAP = 840, 24, 8
 STYLE = '''<style>

@@ -245,7 +245,7 @@ def test_charts():
     cpu = cpu_chart(document, values, None)
     assert "1.1 µs" in cpu and "2.0× (2.0–2.0)" in cpu and "UDP, no resolver: 0.6 µs" in cpu, cpu
     memory = memory_chart(document, values, None)
-    assert "2,000 names asked" in memory and "cocuyo 8,192 slots" in memory and "UDP, no resolver: 1.0 MiB" in memory
+    assert "2,000 names asked" in memory and "cocuyo 8,192 answers" in memory and "UDP, no resolver: 1.0 MiB" in memory
     latency = latency_chart(document, values, 7)
     # hickory reaches 5,000 a second with its p99 over the bound, and then falls behind: one open ring.
     assert latency_marks(rates(values), values, "hickory")[0][0][2] is False
