@@ -3885,9 +3885,9 @@
     .{
         .section = "The session module",
         .id = "SM4",
-        .what = "the consumer fixture pins colibri v0.17.2, where build.zig.zon pins v0.26.0",
+        .what = "the consumer fixture pins colibri v0.17.2, where build.zig.zon pins v0.27.0",
         .edits = .{
-            .{ .file = "test/consumer/build.zig.zon", .old = ".hash = \"colibri-0.26.0-Wo-AvhZ9vQRhFGVKGOLJ20ylq4pFxZeTNhLavrT3e1Hn\",", .new = ".hash = \"colibri-0.17.2-Wo-Avn1vsgRPhQacsHtGAHD178K6cTcRXasxu7r0S8bE\"," },
+            .{ .file = "test/consumer/build.zig.zon", .old = ".hash = \"colibri-0.27.0-Wo-AvoMnzwQhLet1cLEzOODcRB78tJUIwFbPKUcK1_BY\",", .new = ".hash = \"colibri-0.17.2-Wo-Avn1vsgRPhQacsHtGAHD178K6cTcRXasxu7r0S8bE\"," },
         },
         .caught_by = .{ .step = "consumer-check" },
     },

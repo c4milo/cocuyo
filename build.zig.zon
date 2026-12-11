@@ -8,8 +8,8 @@
         // requested only when cocuyo is the root build, so a project depending on cocuyo never
         // fetches it.
         .pepegrillo = .{
-            .url = "git+https://github.com/c4milo/pepegrillo#9ae244b9ab55eb8c7259a656d08db85c9f8c42e8",
-            .hash = "pepegrillo-0.0.0-axiFUFeJDACO8UB_GWT7OSbSKD2QOChXCg68MdfzduJq",
+            .url = "git+https://github.com/c4milo/pepegrillo#53540160c6900953b64841366668473632d27024",
+            .hash = "pepegrillo-0.0.0-axiFUKPcDQC2IQGzXfCagOe2KdcB_Ad8t8Gb63yQCBsf",
             .lazy = true,
         },
         // The event loop the second example is driven by, and the engine of `io/` under
@@ -17,8 +17,8 @@
         // tests. Lazy, so a build that asks for neither does not resolve it. Pinned to the
         // release tag, whose public module is the whole of what rotor supports.
         .rotor = .{
-            .url = "git+https://github.com/c4milo/rotor?ref=v0.11.0#f2890f5283fd5577243f6472648a05dda7a7f4e6",
-            .hash = "rotor-0.11.0-YZkxRH0dJwBgz9oa8yO6YOTVtpFTnV6Iiz7C0OwjTffl",
+            .url = "git+https://github.com/c4milo/rotor?ref=v0.12.0#0f236fdedc0ce32027853c896bb988de791bde2c",
+            .hash = "rotor-0.12.0-YZkxRLRBJwBpUjRXz3PWKSUJmItbQQb5MpgTLnLMetBR",
             .lazy = true,
         },
         // colibri's QUIC, which `cocuyo_quic` puts under the engine's request interface
@@ -27,8 +27,8 @@
         // engine's DoH interface (decision 33). Never of the library in `src/`. Lazy, so a build
         // that asks for none of them does not resolve it.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#8f9d2ded23bdb883d30bab615b572e56736998ec",
-            .hash = "colibri-0.26.0-Wo-AvhZ9vQRhFGVKGOLJ20ylq4pFxZeTNhLavrT3e1Hn",
+            .url = "git+https://github.com/c4milo/colibri#4583e0b1888e33a46ee1d633e3c2a30042e4f0a0",
+            .hash = "colibri-0.27.0-Wo-AvoMnzwQhLet1cLEzOODcRB78tJUIwFbPKUcK1_BY",
             .lazy = true,
         },
         // stdx's `platform` and `crypto`: the DoT, DoQ and DoH examples detect the CPU's features,
@@ -39,8 +39,8 @@
         // the context is the type colibri's TLS holds. Lazy, and requested only when cocuyo is the
         // root build, so a project depending on cocuyo never fetches it.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#d251ef0f12787afd279a9f22c4d10c989f74da98",
-            .hash = "stdx-0.5.0-BD60tj4WYAAtJ0P8MD_J_pJehlXsf3rktg8OEniDudl4",
+            .url = "git+https://github.com/c4milo/stdx#154cecbc00737bff40d0601ca3f0c538cf285615",
+            .hash = "stdx-0.6.1-BD60tlAmYABP2xYZb3dK99bmbnqCGPAsS2r1bcC1cnZG",
             .lazy = true,
         },
     },

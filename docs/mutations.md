@@ -12442,3 +12442,17 @@ each is `CAUGHT`.
 | VS2 | the rule of stdx for `src/` passes `cocuyo_dnssec` too | the canary: "graph-check BROKEN: the rule of stdx in src/ passes a module rooted at src/cocuyo.zig that imports stdx's stdx through io/io_dnssec.zig", `zig build graph-check` | `CAUGHT` |
 
 8 mutations, 8 `CAUGHT`. CX20, CX33 and CG1, run again, are `CAUGHT` too.
+
+## The pins of colibri v0.27.0 and Rotor v0.12.0
+
+2026-12-10. cocuyo pins colibri v0.27.0, the stdx 0.6.1 that colibri pins, Rotor v0.12.0 and
+pepegrillo `5354016`. colibri v0.27.0 ends halts that a peer's bytes or a program's order of calls
+reached. Rotor v0.12.0 renames `rotor.Backend.uring` to `.io_uring`, and no source file of cocuyo
+names `rotor.Backend`. No source file changes, and `zig build test` passes. SM4 names the new pin,
+and ran again.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| SM4 | the consumer fixture pins colibri v0.17.2, where `build.zig.zon` pins v0.27.0 | `zig build consumer-check` | `CAUGHT` |
+
+1 mutation, 1 `CAUGHT`.

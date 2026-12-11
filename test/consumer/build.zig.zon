@@ -8,23 +8,23 @@
         // The consumer's own loop, at the pin cocuyo's comparison uses, bound into
         // `cocuyo_rotor` by build.zig.
         .rotor = .{
-            .url = "git+https://github.com/c4milo/rotor?ref=v0.11.0#f2890f5283fd5577243f6472648a05dda7a7f4e6",
-            .hash = "rotor-0.11.0-YZkxRH0dJwBgz9oa8yO6YOTVtpFTnV6Iiz7C0OwjTffl",
+            .url = "git+https://github.com/c4milo/rotor?ref=v0.12.0#0f236fdedc0ce32027853c896bb988de791bde2c",
+            .hash = "rotor-0.12.0-YZkxRLRBJwBpUjRXz3PWKSUJmItbQQb5MpgTLnLMetBR",
         },
         // The consumer's own colibri, at the pin of cocuyo's `build.zig.zon`, whose one module
         // build.zig binds into `cocuyo_quic`, `chapulin_quic` and `chapulin`. It is not lazy, as a
         // consumer that speaks DoQ or DoT needs it, so the package fetches colibri, and stdx and
         // chapulin under it.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#8f9d2ded23bdb883d30bab615b572e56736998ec",
-            .hash = "colibri-0.26.0-Wo-AvhZ9vQRhFGVKGOLJ20ylq4pFxZeTNhLavrT3e1Hn",
+            .url = "git+https://github.com/c4milo/colibri#4583e0b1888e33a46ee1d633e3c2a30042e4f0a0",
+            .hash = "colibri-0.27.0-Wo-AvoMnzwQhLet1cLEzOODcRB78tJUIwFbPKUcK1_BY",
         },
         // The consumer's own stdx, at the commit colibri pins, whose `crypto.init` makes the
         // context colibri's TLS takes (colibri decision 175). build.zig asks it as colibri does,
         // so the image holds one stdx and one chapulin.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#d251ef0f12787afd279a9f22c4d10c989f74da98",
-            .hash = "stdx-0.5.0-BD60tj4WYAAtJ0P8MD_J_pJehlXsf3rktg8OEniDudl4",
+            .url = "git+https://github.com/c4milo/stdx#154cecbc00737bff40d0601ca3f0c538cf285615",
+            .hash = "stdx-0.6.1-BD60tlAmYABP2xYZb3dK99bmbnqCGPAsS2r1bcC1cnZG",
         },
     },
     .paths = .{
