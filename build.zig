@@ -192,7 +192,7 @@ pub fn build(b: *std.Build) void {
     add_coverage(b, &(unit_test_modules ++ replays), graph, colibri != null, test_step);
     doq.add(b, target, optimize, graph, test_step, .{ .rotor = rotor, .colibri = colibri, .stdx = stdx_module });
     doh.add(b, target, optimize, graph, test_step, .{ .rotor = rotor, .colibri = colibri, .stdx = stdx_module });
-    dnssec_verifier.add(b, graph, test_step, colibri);
+    dnssec_verifier.add(b, graph, test_step, stdx_module);
     dnslib.add(b, target, graph, test_step, tool_test_step);
     fuzz.add(b, target, graph, test_step, tool_test_step);
     orders.add(b, target, graph, test_step, tool_test_step);

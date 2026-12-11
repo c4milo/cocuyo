@@ -249,7 +249,9 @@ failover and cache stay as they are over UDP; what changes is the connection a q
   it as colibri does, with `.crypto = true`, so the image holds one stdx. Only cocuyo's own build
   requests stdx for the examples, so a package that depends on cocuyo never fetches it through
   cocuyo. `zig build graph-check` fails when a module of the library reaches stdx, or when a
-  module of the engine reaches it other than through colibri.
+  module of the engine reaches it other than through colibri or `cocuyo_dnssec`.
+- A program that validates binds the same stdx into the `stdx` import of `cocuyo_dnssec`, whose
+  verifier reads chapulin through `stdx.crypto.dnssec`. It needs no colibri for that.
 - cocuyo's library depends on none of them. The engine speaks TLS through a session interface,
   which this repository fills with chapulin's session in colibri's `tls`; QUIC through
   `cocuyo_quic`; and HTTPS through `cocuyo_doh`. A consumer that speaks DoQ or DoH binds colibri's

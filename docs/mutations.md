@@ -12417,3 +12417,28 @@ mutations, none `CAUGHT`.
 | --- | --- | --- | --- | --- |
 | SL1 | the session stages none of the records colibri sealed | the query goes out | nothing: **a session that is up, c4milo/cocuyo#32** | NOT CAUGHT |
 | SL2 | a query colibri refuses to seal leaves the session up | a query the session cannot seal fails it | nothing: **a session that is up, c4milo/cocuyo#32** | NOT CAUGHT |
+
+## The verifier over stdx
+
+2026-12-10. Design §16 decision 35, as amended that day, after colibri's decision 188.
+`cocuyo_dnssec` reads chapulin's DNSSEC calls from `stdx.crypto.dnssec`, in place of colibri's
+`dnssec` module. The verifier gives the same verdicts. `zig build mutations -- engine DV1 DV2 DV3
+DV4 DV5 DV6` ran the six again, with DV1 to DV3 rewritten for the new lines.
+
+The rule of stdx for `io/` in `zig build graph-check` now passes `cocuyo_dnssec`. VS1 and VS2
+break the new rule, and the corpus keeps them. CX20, CX33 and CG1 edit the rule's line, so they
+were rewritten for it. `zig build mutations -- engine CX20 CX33 CG1 VS1 VS2` ran the five, and
+each is `CAUGHT`.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| DV1 | every algorithm is one chapulin checks | `zig build test-cocuyo_dnssec` | `CAUGHT` |
+| DV2 | every digest type is one chapulin computes | `zig build test-cocuyo_dnssec` | `CAUGHT` |
+| DV3 | a check verifies whatever chapulin says | `zig build test-cocuyo_dnssec` | `CAUGHT` |
+| DV4 | a DS digest loses its last octet | `zig build test-cocuyo_dnssec` | `CAUGHT` |
+| DV5 | an NSEC3 hash takes one iteration too few | `zig build test-cocuyo_dnssec` | `CAUGHT` |
+| DV6 | an NSEC3 round leaves the salt out | `zig build test-cocuyo_dnssec` | `CAUGHT` |
+| VS1 | the rule of stdx for `io/` does not pass `cocuyo_dnssec` | "graph-check FAILED: the module rooted at io/io_dnssec_test.zig reaches stdx's module", `zig build graph-check` | `CAUGHT` |
+| VS2 | the rule of stdx for `src/` passes `cocuyo_dnssec` too | the canary: "graph-check BROKEN: the rule of stdx in src/ passes a module rooted at src/cocuyo.zig that imports stdx's stdx through io/io_dnssec.zig", `zig build graph-check` | `CAUGHT` |
+
+8 mutations, 8 `CAUGHT`. CX20, CX33 and CG1, run again, are `CAUGHT` too.

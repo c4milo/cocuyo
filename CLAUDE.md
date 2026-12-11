@@ -132,9 +132,9 @@ The architecture depends on every rule in this section.
   `wire` and holds no cryptography, and `sim` reads the first three and `dnssec`. `resolver` cannot reach `config`, and `zig build graph-check` compiles a fixture to show
   the compiler rejects it. Its second part (`build/graph_check_packages.zig`) walks each module's
   imports at any depth: `src/` reaches neither colibri nor stdx, and `io/` reaches stdx only
-  through colibri. The tests of `io/` alone also reach it through `tools/crypto_context.zig`,
-  which makes their `stdx.crypto.Context`, and no registered module may reach that module (design
-  §16 decision 48, as amended on 2026-11-26).
+  through colibri or in `cocuyo_dnssec`. The tests of `io/` alone also reach it through
+  `tools/crypto_context.zig`, which makes their `stdx.crypto.Context`, and no registered module may
+  reach that module (design §16 decision 48, as amended on 2026-11-26).
 - `io/` holds the engine of §19 step 13, outside `src/` because it owns sockets. It reads
   `cocuyo` and a `rotor` import the build binds to `sim`, so `zig build test-io` runs it on the
   twin, and to rotor itself for `zig build bench-cares` alone. It is exported as `cocuyo_rotor`,
@@ -154,8 +154,9 @@ The architecture depends on every rule in this section.
   under the engine's DoH interface, whose `colibri` import a consumer that speaks DoH binds to
   colibri's one module (design §16 decision 33). Its tests run colibri's server under the TLS
   identity in `io/testdata/`, a test's own, valid from 2026 to 2126. `io/io_dnssec.zig` is
-  `cocuyo_dnssec`, the DNSSEC verifier over chapulin, whose `colibri` import a consumer that
-  validates binds to colibri's one module (design §16 decision 35, as amended; §25 step 10).
+  `cocuyo_dnssec`, the DNSSEC verifier over chapulin, whose `stdx` import a consumer that
+  validates binds to the stdx that colibri pins, with colibri's options (design §16 decision 35,
+  as amended on 2026-12-10; §25 step 10).
 - Each module owns its `limits.zig` and its `constants.zig`. A limit two modules share lives in
   `src/core/limits.zig`, and a protocol size or a default two modules share in
   `src/core/constants.zig`.
@@ -194,13 +195,16 @@ The architecture depends on every rule in this section.
   2026-09-30: CI's Linux job installs Ubuntu's package, and nothing links or imports it. dnslib's
   test responses are ruled data of the dnslib check alone, approved by the owner on 2026-09-26
   (c4milo/cocuyo#22): `tools/dnslib/run.sh` fetches them at a pinned commit and checks their tree
-  id, and nothing builds, links or imports them. chapulin reaches cocuyo through colibri alone since
+  id, and nothing builds, links or imports them. chapulin reaches cocuyo through colibri since
   2026-09-27 (decision 32): colibri's `tls` module carries its objects at the commit colibri pins,
-  and cocuyo pins no chapulin of its own. stdx is a ruled dependency of the DoT, DoQ and DoH
-  examples alone, approved by the owner on 2026-10-20 (design §16 decision 48 as amended):
+  and cocuyo pins no chapulin of its own. Since 2026-12-10 `cocuyo_dnssec` reads chapulin's DNSSEC
+  calls from `stdx.crypto.dnssec`, the same objects (decision 35, as amended). stdx is a ruled
+  dependency of the DoT, DoQ and DoH examples, approved by the owner on 2026-10-20 (design §16
+  decision 48 as amended), and of `cocuyo_dnssec`, approved on 2026-12-10 (decision 35 as
+  amended):
   `build.zig.zon` pins it by hash as a lazy dependency at the commit colibri pins, and only the
   root build requests it. `zig build graph-check` fails when a module of `src/` reaches it, or a
-  module of `io/` reaches it other than through colibri or, for the tests,
+  module of `io/` reaches it other than through colibri, in `cocuyo_dnssec` or, for the tests,
   `tools/crypto_context.zig`.
   hickory-dns's DNSSEC conformance suite is a ruled dependency of the conformance check alone,
   approved by the owner on 2026-11-03 (c4milo/cocuyo#59, design §25 step 17), with Docker and a

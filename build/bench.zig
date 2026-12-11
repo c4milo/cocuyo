@@ -60,11 +60,12 @@ pub fn add(
 }
 
 /// `zig build bench-dnssec`: what one validation costs, by algorithm (docs/design.md §25 step 15,
-/// §11). It reads chapulin's verifier through colibri, which is lazy and is asked here for its
-/// ReleaseSafe build, so nothing is added until colibri is fetched. The gate compiles it.
+/// §11). It reads chapulin's verifier through stdx, which is lazy and is asked here for its
+/// ReleaseSafe build with `.crypto = true`, so nothing is added until stdx is fetched. The gate
+/// compiles it.
 fn add_dnssec(b: *std.Build, target: std.Build.ResolvedTarget, graph: modules.Graph, test_step: *std.Build.Step) void {
-    const colibri = b.lazyDependency("colibri", .{ .target = target, .release = true }) orelse return;
-    graph.cocuyo_dnssec.addImport("colibri", colibri.module("colibri"));
+    const stdx = b.lazyDependency("stdx", .{ .target = target, .release = true, .crypto = true }) orelse return;
+    graph.cocuyo_dnssec.addImport("stdx", stdx.module("stdx"));
     const fixtures = b.createModule(.{
         .root_source_file = b.path("io/dnssec/fixtures.zig"),
         .target = target,

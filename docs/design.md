@@ -2493,6 +2493,24 @@ step until `zig build test` passes.
     with chapulin's `DNSSEC=on` (colibri's decision 142, c4milo/colibri#122). colibri builds it
     when Stage B asks, for the chapulin commit Stage B names. The rule stands: each hash and each
     signature is chapulin's, and nothing under `src/` holds cryptography.
+
+    **Amended on 2026-12-10, on the owner's ruling of colibri's decision 188.** Since colibri's
+    decision 174, stdx builds chapulin's objects, and `stdx.crypto.dnssec` exports chapulin's
+    DNSSEC calls. So `cocuyo_dnssec` reads them from stdx, and colibri removes its `dnssec` once
+    cocuyo has moved. A consumer that validates binds stdx's module into the `stdx` import of
+    `cocuyo_dnssec`. It asks stdx at the commit colibri pins and with colibri's options, so the
+    image holds one stdx. A consumer that validates over plain DNS alone needs no colibri. The
+    rule stands: each hash and each signature is chapulin's, and nothing under `src/` holds
+    cryptography.
+
+    - The rule of stdx for `io/` in `zig build graph-check` passes `cocuyo_dnssec`, as it passes
+      colibri (decision 48, as amended on 2026-12-10).
+    - The verifier names chapulin's types, and chapulin's errors give the same verdicts as
+      colibri's did. chapulin builds its DNSSEC calls for arm64 and x86-64 alone. On another
+      target a build that names the verifier fails to compile, as it did over colibri.
+    - Rejected: the verifier over colibri until colibri's next release that breaks names, which
+      keeps a module in colibri for one consumer; and DNSSEC names of stdx's own, which are
+      stdx's ruling to make.
 36. **A server's wait comes from its measured latency.** Ruled by the owner on 2026-10-09, with
     c-ares's numbers: five times the average of the shortest window that holds 3 samples,
     `timeout_ns` until a server has 3, at least 250 ms and at most `timeout_ns_max`, doubled per
@@ -3742,6 +3760,12 @@ step until `zig build test` passes.
 
     §17 questions 56, 58 and 59, §21 (the session interface), §24 (the context a session starts
     from).
+
+    **Amended on 2026-12-10, for decision 35 as amended that day.** The rule of stdx for `io/`
+    passes `cocuyo_dnssec`, rooted at `io/io_dnssec.zig`, which reads chapulin's DNSSEC calls from
+    `stdx.crypto.dnssec`. The rule of stdx for `src/` still flags a canary that reaches stdx
+    through it. A consumer binds the stdx that colibri pins into the verifier, as it does for the
+    examples.
 49. **A connection that closes is shut once it has closed for `tcp_idle_ns`.** Ruled by the owner
     on 2026-10-20, on §17 question 55: the idle close's wait bounds a connection that closes, with
     no new limit. Until then a TLS connection that closed freed its slot only at the end of its
@@ -5304,7 +5328,8 @@ recommends, and none is taken until the owner answers. The owner answered the la
     uses the closest one (RFC 6840 Appendix C.1).
 21. **Whose cryptography.** Answered on 2026-10-03: chapulin's, for all of it (§16 decision 35).
     `dnssec` names a verifier, and a module outside `src/` fills it in from chapulin through
-    colibri's `dnssec` module, since 2026-10-31 (§16 decision 35, as amended). Still to settle is what chapulin gains and who adds it, which §25 lists:
+    colibri's `dnssec` module from 2026-10-31, and through stdx's `crypto.dnssec` since 2026-12-10
+    (§16 decision 35, as amended). Still to settle is what chapulin gains and who adds it, which §25 lists:
     public calls, SHA-1, RSA over SHA-512, RSA keys it refuses today, and Ed25519, asked of
     chapulin in c4milo/chapulin#189. §25's count of 2026-10-03 gives the order and the bounds:
     RSA from 1024 bits, with the key's own exponent. Ed448 is in neither library, and no
@@ -11078,7 +11103,7 @@ denial came incomplete be sent again, and both paths do.
 | DO, CD and AD; DS, RRSIG, NSEC, DNSKEY, NSEC3, NSEC3PARAM and DNAME named in `Kind`; their rdata read; the type bit maps | `wire` | the codec, which verifies nothing |
 | canonical name order (RFC 4034 §6.1) | `core`, on `Name` | beside `equal`. Built on 2026-10-31 as `Name.canonical_order`, in `src/core/canonical.zig`, which since 2026-11-01 also counts the labels two names share (`shared_labels`) and takes an ancestor (`ancestor`) |
 | canonical form, the signed data, the key tag, what a DS digest and a signature are computed over, the denial proofs, the key store, the validator, the walk's rules, and the `Verifier` it asks for digests and signatures | `dnssec`, new, reading `core` and `wire` | the DNS half, with no cryptography in it |
-| the verifier over chapulin | a module outside `src/`, whose `dnssec` import a consumer binds to colibri's `dnssec` module (decision 35, as amended) | as `cocuyo_quic` and `cocuyo_doh` are bound, so that `src/` depends on nothing |
+| the verifier over chapulin | a module outside `src/`, whose `stdx` import a consumer binds to the stdx that colibri pins, for its `crypto.dnssec` (decision 35, as amended on 2026-12-10) | as `cocuyo_quic` and `cocuyo_doh` are bound, so that `src/` depends on nothing |
 | the `Validator` the table is handed, `awaiting_keys`, the walk's lookups, the slot kept for them | `resolver` | under the table, as `Memory` is (decision 22) |
 | `cocuyo.validated_by(&store)` | `src/cocuyo.zig` | the one file that reaches both modules, as `remembered_by` does |
 | the status in a slot, and bogus entries | `cache` | |
@@ -11141,16 +11166,15 @@ The owner ruled on 2026-10-03 that every cryptographic operation is chapulin's, 
 DoT, DoQ and DoH already is (§16 decision 35). This section's first draft took it from Zig's
 `std.crypto`, and what follows replaces that draft.
 
-**Where it sits.** `src/` depends on nothing, and chapulin reaches cocuyo through colibri alone
-(decision 32), which nothing under `src/` imports. So `dnssec` holds no
+**Where it sits.** `src/` depends on nothing, and chapulin reaches cocuyo through colibri and stdx
+alone (decisions 32 and 35, as amended), which nothing under `src/` imports. So `dnssec` holds no
 cryptography. It names what it asks of a verifier, as the table names what it asks of a cache
 (decision 22): whether an algorithm or a digest type can be checked, the digest of octets it
 feeds in pieces, and whether a signature verifies under a key over data it feeds in pieces. A
 module outside `src/`, beside `cocuyo_quic` and `cocuyo_doh`, fills that in from chapulin
-through a `dnssec` import the consumer binds to colibri's `dnssec` module, and the engine takes it
-in `Options` (decision 35, as amended). A
-consumer of the library alone, with no colibri, hands in a verifier of its own or does not
-validate.
+through a `stdx` import the consumer binds to the stdx that colibri pins, and the engine takes it
+in `Options` (decision 35, as amended on 2026-12-10). A consumer of the library alone, with no
+stdx, hands in a verifier of its own or does not validate.
 
 **What chapulin has, and what it would gain.** Read on 2026-10-03 at `c798fb8`, the commit
 colibri v0.6.0 pins. Since 2026-10-20 cocuyo pins colibri v0.8.0, which pins chapulin `e6e3c1e7`,

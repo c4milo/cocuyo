@@ -60,8 +60,8 @@ pub const Graph = struct {
     /// (docs/design.md §24, DoH over colibri's client): its `colibri` import is left for the
     /// consumer to bind, as `cocuyo_quic`'s is.
     cocuyo_doh: *std.Build.Module,
-    /// The verifier of DNSSEC over chapulin (docs/design.md §25 step 10), whose `colibri` import
-    /// is the consumer's to bind, as `cocuyo_quic`'s is (§16 decision 35, as amended).
+    /// The verifier of DNSSEC over chapulin (docs/design.md §25 step 10), whose `stdx` import is
+    /// the consumer's to bind, to the stdx that colibri pins (§16 decision 35, as amended).
     cocuyo_dnssec: *std.Build.Module,
     /// The same, for this build's tests, whose imports `build/doh.zig` binds to colibri's.
     io_doh_channel: *std.Build.Module,

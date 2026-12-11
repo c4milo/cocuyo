@@ -4,9 +4,11 @@
 //!
 //! - No module rooted in `src/` reaches a module of stdx, at any depth.
 //! - No module rooted in `io/` reaches a module of stdx, at any depth, except below a module of
-//!   colibri. colibri's one module, `colibri`, reaches stdx through its `tls`, which takes chapulin
-//!   from `stdx.crypto` (colibri's decision 174), and through its `client`, which imports stdx's
-//!   decoders. The engine imports both by right.
+//!   colibri or `cocuyo_dnssec`. colibri's one module, `colibri`, reaches stdx through its `tls`,
+//!   which takes chapulin from `stdx.crypto` (colibri's decision 174), and through its `client`,
+//!   which imports stdx's decoders. The engine imports both by right. `cocuyo_dnssec`, rooted at
+//!   `io/io_dnssec.zig`, reads chapulin's DNSSEC calls from `stdx.crypto` by right (§16 decision
+//!   35, as amended on 2026-12-10).
 //! - No module rooted in `src/` reaches a module of colibri, at any depth.
 //!
 //! The tests of `io/` make their `stdx.crypto.Context` through `crypto_context`, the module rooted
@@ -70,7 +72,7 @@ const Rule = struct {
 
 const rules = [_]Rule{
     .{ .package = .stdx, .under = "src/", .stop_at = &.{} },
-    .{ .package = .stdx, .under = "io/", .stop_at = &.{.colibri}, .stop_at_roots = &.{crypto_context.root} },
+    .{ .package = .stdx, .under = "io/", .stop_at = &.{.colibri}, .stop_at_roots = &.{ crypto_context.root, modules.roots.cocuyo_dnssec } },
     .{ .package = .colibri, .under = "src/", .stop_at = &.{} },
 };
 
@@ -108,6 +110,10 @@ const canaries = [_]Canary{
     // reads on.
     .{ .rule = .stdx, .root = modules.roots.io, .package = .stdx, .module = "stdx", .through = crypto_context.root, .expect = .passed },
     .{ .rule = .stdx, .root = modules.roots.cocuyo, .package = .stdx, .module = "stdx", .through = crypto_context.root },
+    // The verifier of DNSSEC, `cocuyo_dnssec`, which reaches stdx: the walk from `src/` reads on
+    // below it. A canary in `io/` cannot pass through a module of `io/`, so the build's own
+    // `cocuyo_dnssec` shows that the walk from `io/` stops there.
+    .{ .rule = .stdx, .root = modules.roots.cocuyo, .package = .stdx, .module = "stdx", .through = modules.roots.cocuyo_dnssec },
 };
 
 /// The root of each canary's root module: a file the canary itself never imports.
@@ -201,7 +207,7 @@ fn make(step: *Step, options: Step.MakeOptions) !void {
             found.root, @tagName(rule.package), root_path(found.reached), importer[0], importer[1], rule.under, @tagName(rule.package),
         });
     }
-    std.debug.print("graph-check: of {d} modules, none rooted in src/ reaches stdx or colibri, none rooted in io/ reaches stdx but below colibri or the tests' crypto_context, and no registered module reaches crypto_context\n", .{reached.len});
+    std.debug.print("graph-check: of {d} modules, none rooted in src/ reaches stdx or colibri, none rooted in io/ reaches stdx but below colibri, cocuyo_dnssec or the tests' crypto_context, and no registered module reaches crypto_context\n", .{reached.len});
 }
 
 /// Fails the step when a rule does not say of a canary what it must, or when the graph holds a

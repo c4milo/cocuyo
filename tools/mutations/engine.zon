@@ -3135,7 +3135,7 @@
         .id = "CX20",
         .what = "the check holds no rule of stdx for io/",
         .edits = .{
-            .{ .file = "build/graph_check_packages.zig", .old = "    .{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{crypto_context.root} },\n", .new = "" },
+            .{ .file = "build/graph_check_packages.zig", .old = "    .{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{ crypto_context.root, modules.roots.cocuyo_dnssec } },\n", .new = "" },
         },
         .caught_by = .{ .step = "graph-check" },
     },
@@ -3198,7 +3198,7 @@
         .id = "CX33",
         .what = "the walk from io/ reads below a module of colibri",
         .edits = .{
-            .{ .file = "build/graph_check_packages.zig", .old = "    .{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{crypto_context.root} },\n", .new = "    .{ .package = .stdx, .under = \"io/\", .stop_at = &.{}, .stop_at_roots = &.{crypto_context.root} },\n" },
+            .{ .file = "build/graph_check_packages.zig", .old = "    .{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{ crypto_context.root, modules.roots.cocuyo_dnssec } },\n", .new = "    .{ .package = .stdx, .under = \"io/\", .stop_at = &.{}, .stop_at_roots = &.{ crypto_context.root, modules.roots.cocuyo_dnssec } },\n" },
         },
         .caught_by = .{ .step = "graph-check" },
     },
@@ -3896,7 +3896,7 @@
         .id = "CG1",
         .what = "the walk from io/ reads on below the tests' crypto_context",
         .edits = .{
-            .{ .file = "build/graph_check_packages.zig", .old = ".{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{crypto_context.root} },", .new = ".{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri} }," },
+            .{ .file = "build/graph_check_packages.zig", .old = ".{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{ crypto_context.root, modules.roots.cocuyo_dnssec } },", .new = ".{ .package = .stdx, .under = \"io/\", .stop_at = &.{.colibri}, .stop_at_roots = &.{modules.roots.cocuyo_dnssec} }," },
         },
         .caught_by = .{ .step = "graph-check" },
     },
@@ -6674,7 +6674,7 @@
         .id = "DV1",
         .what = "every algorithm is one chapulin checks",
         .edits = .{
-            .{ .file = "io/io_dnssec.zig", .old = "        return colibri.algorithm(algorithm) != null;", .new = "        return colibri.algorithm(algorithm) != null or algorithm > 0;" },
+            .{ .file = "io/io_dnssec.zig", .old = "        return std.enums.fromInt(chapulin.Algorithm, algorithm) != null;", .new = "        return std.enums.fromInt(chapulin.Algorithm, algorithm) != null or algorithm > 0;" },
         },
         .caught_by = .{ .step = "test-cocuyo_dnssec" },
     },
@@ -6683,7 +6683,7 @@
         .id = "DV2",
         .what = "every digest type is one chapulin computes",
         .edits = .{
-            .{ .file = "io/io_dnssec.zig", .old = "        return colibri.digest_type(digest_type) != null;", .new = "        return colibri.digest_type(digest_type) != null or digest_type > 0;" },
+            .{ .file = "io/io_dnssec.zig", .old = "        return std.enums.fromInt(chapulin.DigestType, digest_type) != null;", .new = "        return std.enums.fromInt(chapulin.DigestType, digest_type) != null or digest_type > 0;" },
         },
         .caught_by = .{ .step = "test-cocuyo_dnssec" },
     },
@@ -6692,7 +6692,7 @@
         .id = "DV3",
         .what = "a check verifies whatever chapulin says",
         .edits = .{
-            .{ .file = "io/io_dnssec.zig", .old = "        colibri.verify(chosen, public_key, written, signature) catch return false;\n        return true;", .new = "        colibri.verify(chosen, public_key, written, signature) catch return true;\n        return true;" },
+            .{ .file = "io/io_dnssec.zig", .old = "        chapulin.verify(chosen, public_key, written, signature) catch return false;\n        return true;", .new = "        chapulin.verify(chosen, public_key, written, signature) catch return true;\n        return true;" },
         },
         .caught_by = .{ .step = "test-cocuyo_dnssec" },
     },
@@ -6722,6 +6722,24 @@
             .{ .file = "io/io_dnssec.zig", .old = "        self.hash.update(input);\n        self.hash.update(salt);", .new = "        self.hash.update(input);\n        self.hash.update(salt[0..0]);" },
         },
         .caught_by = .{ .step = "test-cocuyo_dnssec" },
+    },
+    .{
+        .section = "The verifier over stdx",
+        .id = "VS1",
+        .what = "the rule of stdx for io/ does not pass cocuyo_dnssec",
+        .edits = .{
+            .{ .file = "build/graph_check_packages.zig", .old = ".stop_at_roots = &.{ crypto_context.root, modules.roots.cocuyo_dnssec } },", .new = ".stop_at_roots = &.{crypto_context.root} }," },
+        },
+        .caught_by = .{ .step = "graph-check" },
+    },
+    .{
+        .section = "The verifier over stdx",
+        .id = "VS2",
+        .what = "the rule of stdx for src/ passes cocuyo_dnssec too",
+        .edits = .{
+            .{ .file = "build/graph_check_packages.zig", .old = "    .{ .package = .stdx, .under = \"src/\", .stop_at = &.{} },", .new = "    .{ .package = .stdx, .under = \"src/\", .stop_at = &.{}, .stop_at_roots = &.{modules.roots.cocuyo_dnssec} }," },
+        },
+        .caught_by = .{ .step = "graph-check" },
     },
     .{
         .section = "The verifier over chapulin",
