@@ -1688,38 +1688,41 @@ the skip of each owner follows its pointers. So each record walked costs more th
 show.
 
 **The cache since §16 decision 69.** Measured on 2026-12-11 on the same M1 Pro, macOS 26.6.2, on
-mains power, with `zig build bench` and Zig 0.16.0. There were two paired jobs, each the commit
-before the decision and then the decision, back to back. Each cell gives the median of each job,
-in nanoseconds. One run makes each median, not the five that `docs/performance.md` asks for.
+mains power, with `zig build bench` and Zig 0.16.0. There were five paired runs, each the commit
+before the decision and then the decision, back to back. Each cell gives the median of the five
+medians, in nanoseconds. The five medians of each cell lie within 0.6 ns of each other. The load
+average over 5 minutes stayed between 3.0 and 3.4.
 
 | Case | Before | After | Change |
 | --- | --- | --- | --- |
-| cache hit, one entry, hot | 18.9, 18.9 | 43.3, 43.3 | +24.4 |
-| cache hit, rotating over 1024 entries | 31.6, 31.6 | 53.4, 53.0 | +21.6 |
-| cache miss, 1024 entries, a young index | 13.0, 13.0 | 13.7, 13.7 | +0.7 |
-| cache miss, 1024 entries, after churn | 37.5, 37.5 | 37.1, 37.0 | −0.4 |
-| cache put, replacing an entry in place | 21.1, 21.1 | 53.3, 53.3 | +32.2 |
-| cache put, evicting, 1024 entries and the table full | 91.7, 91.7 | 95.8, 95.9 | +4.2 |
+| cache hit, one entry, hot | 17.8 | 40.8 | +23.0 |
+| cache hit, rotating over 1024 entries | 29.7 | 50.2 | +20.5 |
+| cache miss, 1024 entries, a young index | 12.2 | 12.9 | +0.7 |
+| cache miss, 1024 entries, after churn | 35.3 | 34.9 | −0.4 |
+| cache put, replacing an entry in place | 19.9 | 50.2 | +30.3 |
+| cache put, evicting, 1024 entries and the table full | 86.5 | 90.4 | +3.9 |
 
 What the rows say:
 
-- A hit costs about 24 ns more. Before the decision a hit gave pointers into its slot, and now
+- A hit costs about 23 ns more. Before the decision a hit gave pointers into its slot, and now
   it reads its entry into the scratch (§17 question 130). The owner ruled the memory worth this
   cost. The instruction counts on x86-64 move the same way, by cachegrind 3.26.0 in an amd64
   container: `cache-hit` from 406 to 851, `cache-put` from 484 to 1,271, `cache-put-evict` from
   1,200 to 1,685 and `cache-miss` from 294 to 305. The commit before the change gave its own counts
   in the same container, within 2%.
-- A put in place costs about 32 ns more. It writes its entry through the format, and it gives its
+- A put in place costs about 30 ns more. It writes its entry through the format, and it gives its
   old chunks back first. A put that evicts costs 4 ns more, since the eviction it makes was the
   larger part of its cost.
 - A miss reads no entry, so its rows do not move past the noise.
 - The trace replay of §18 gives the same hit rate at each count, 64 to 16,384, before and after.
   An answer of the trace takes one chunk, and the pool holds four for each answer.
-- The first build was slower still: a hot hit took 64.6 ns. The reader's and the writer's
-  functions for one field were calls with a stack guard each, and the copy of each field called
-  `memcpy` for a length known only at run time. A field now copies a length the compiler knows,
-  and those six functions and `next_part` are `inline`. That took the hit to 43.3 ns. A copy of
-  the name by hand was not tried, since this section applies no specialised memcpy (below).
+- The first build was slower still. In single runs, a hot hit took 18.9 ns before the decision
+  and 64.6 ns in the first build. The reader's and the writer's functions for one field were
+  calls with a stack guard each, and the copy of each field called `memcpy` for a length known
+  only at run time. A field now copies a length the compiler knows, and those six functions and
+  `next_part` are `inline`. That took the hit to 43.3 ns in a single run. A single run read about
+  6% above the table, with another process on one core. A copy of the name by hand was not tried,
+  since this section applies no specialised memcpy (below).
 
 What the table says, against the estimates:
 
