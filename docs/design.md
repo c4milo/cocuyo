@@ -1726,7 +1726,8 @@ What the rows say:
 
 **The hit and the put since decision 69.** On 2026-12-11 the owner asked to win back the time of
 decision 69, and to keep its memory and its hit rate. A profile under cachegrind named the costs,
-and the owner admitted three changes. Each change is a commit of its own, with its table here.
+and the owner admitted three changes. Two of them stay, each a commit of its own with its table
+here. The third does not stay, and the note after the tables says why.
 
 Each table gives five paired runs on the same M1 Pro, macOS 26.6.2, on mains power, with
 `zig build bench` and Zig 0.16.0. Each pair ran the commit before the change, and then the commit
@@ -1796,6 +1797,21 @@ cell's spread passed 1.5%.
 - On x86-64, `cache-hit` fell from 851 instructions to 730, `cache-put` from 1,040 to 952, and
   `cache-put-evict` from 1,687 to 1,543. `bench/instructions.zon` holds the three counts, and no
   other count moved. The proposal estimated 180 fewer in a hit and 200 fewer in a put.
+
+The owner admitted a third change: the key compare reads the first chunk as one slice when the
+key ends inside it. It does not stay. In five pairs on the main cores, against change 2, only the
+put in place won: 34.5 ns against 36.0 ns. The hot hit did not move, though x86-64 counted 35
+fewer instructions in a hit and in a put. In five pairs on the efficiency cores, the put in place
+won in three pairs only, and the young miss was slower in each pair, by 13%.
+
+After changes 1 and 2, against the commit before them (a39557a), in five more pairs: a hot hit
+takes 37.1 ns against 40.8 ns, a rotating hit 46.3 ns against 50.0 ns, a put in place 36.1 ns
+against 50.3 ns, and an evicting put 85.3 ns against 90.3 ns. The fifth pair ran about 5% slow on
+both sides, so the spread of a cell reached 6.4%. Before decision 69, the same rows took 17.8,
+29.7, 19.9 and 86.5 ns. So the evicting put is back, about half of the loss of the put in place
+is won back, and about a sixth of the loss of the hot hit. The memory and the hit rates do not
+change: the slot, the chunk and `Cache.bytes_for` are as they were, and the trace replay of §18
+gives the same counts at each size.
 
 What the table says, against the estimates:
 
