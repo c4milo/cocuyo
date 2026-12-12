@@ -210,7 +210,7 @@ pub fn read(chunks: []const cache_chunks.Chunk, first: u32, entry_bytes: usize, 
         read_name(&reader, &scratch.canonical);
         read_aliases(&reader, &scratch.aliases);
     }
-    assert(reader.left == 0);
+    assert(reader.left() == 0);
 }
 
 fn read_name(reader: *Reader, name: *Name) void {

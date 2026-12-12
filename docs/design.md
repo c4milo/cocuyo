@@ -1766,6 +1766,37 @@ no cell's spread passed 1.7%.
 - In that first build, an `inline` on the two helpers that both writes of the format call did not
   move the evicting put, so the change applies none.
 
+Change 2, a window over the current chunk. The load average stayed between 2.73 and 2.96, and no
+cell's spread passed 1.5%.
+
+| Case | Before | After | Change |
+| --- | --- | --- | --- |
+| cache hit, one entry, hot | 40.7 | 37.1 | −3.6 |
+| cache hit, rotating over 1024 entries | 50.0 | 46.4 | −3.6 |
+| cache miss, 1024 entries, a young index | 12.9 | 12.9 | 0.0 |
+| cache miss, 1024 entries, after churn | 34.9 | 34.9 | 0.0 |
+| cache put, replacing an entry in place | 43.4 | 36.0 | −7.4 |
+| cache put, evicting, 1024 entries and the table full | 89.6 | 85.1 | −4.5 |
+
+- The reader and the writer keep a window: the octets of the current chunk still to read or to
+  write. The window ends at the chunk's end, or at the entry's end in its last chunk. A field
+  inside the window costs one compare, one copy and a move of the window. Before the change, each
+  field compared its offset with the chunk's end twice, and moved an offset and a count apart.
+- A part whose length is known at run time, such as a name, is one `@memcpy` when it is inside
+  the window.
+- The proposal gave an entry of one chunk a reader and a writer of its own, over one slice. The
+  window gives each chunk of each entry that slice, with one reader and one writer. So the format
+  has one copy of its code, and an entry of more chunks gains too.
+- The four rows that read or write an entry won in each of the five pairs. The misses read no
+  entry.
+- The efficiency cores, the second CPU model of change 1, gave the same four rows faster in each
+  of the five pairs: the hot hit by 9.3%, the rotating hit by 7.1%, the put in place by 9.3% and
+  the evicting put by 6.6%, in the medians. The spread of those cells reached 25.8%, so on that
+  model the wins are in each pair, but not past the noise.
+- On x86-64, `cache-hit` fell from 851 instructions to 730, `cache-put` from 1,040 to 952, and
+  `cache-put-evict` from 1,687 to 1,543. `bench/instructions.zon` holds the three counts, and no
+  other count moved. The proposal estimated 180 fewer in a hit and 200 fewer in a put.
+
 What the table says, against the estimates:
 
 - The estimates hold, and were pessimistic. A query builds in 9 ns. A response with one record

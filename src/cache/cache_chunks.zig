@@ -95,15 +95,17 @@ pub const Pool = struct {
 };
 
 /// Writes one entry of a length known before, into chunks it takes from the pool as it fills them,
-/// or over the chunks of an entry that the pool holds already.
+/// or over the chunks of an entry that the pool holds already. It writes through a window: the
+/// octets of the current chunk still to write, to the chunk's end, or to the entry's end in its
+/// last chunk. A field inside the window costs one compare (docs/design.md §11).
 pub const Writer = struct {
     pool: *Pool,
     first: u32,
     current: u32,
-    /// Octets of the current chunk's data in use.
-    offset: usize = 0,
-    /// Octets of the entry still to write.
-    left: usize,
+    /// The octets of the current chunk still to write.
+    window: []u8,
+    /// Octets of the entry past the window.
+    beyond: usize,
     /// Whether the writer follows the links of chunks that the entry holds, and takes none.
     follow: bool = false,
 
@@ -112,7 +114,7 @@ pub const Writer = struct {
         assert(pool.free_count >= chunks_of(entry_bytes));
         const first = pool.take();
         pool.chunks[first].next = none;
-        return .{ .pool = pool, .first = first, .current = first, .left = entry_bytes };
+        return start(pool, first, entry_bytes, false);
     }
 
     /// A writer over the chunks of the entry that starts at `first`. The entry holds exactly
@@ -120,39 +122,53 @@ pub const Writer = struct {
     /// writes over its own chunks when the new entry takes as many (docs/design.md §11).
     pub fn over(pool: *Pool, first: u32, entry_bytes: usize) Writer {
         assert(first < pool.chunks.len);
+        return start(pool, first, entry_bytes, true);
+    }
+
+    fn start(pool: *Pool, first: u32, entry_bytes: usize, follow: bool) Writer {
         assert(entry_bytes >= 1 and entry_bytes <= limits.entry_bytes_max);
-        return .{ .pool = pool, .first = first, .current = first, .left = entry_bytes, .follow = true };
+        const length = @min(entry_bytes, constants.chunk_data_bytes);
+        return .{
+            .pool = pool,
+            .first = first,
+            .current = first,
+            .window = pool.chunks[first].data[0..length],
+            .beyond = entry_bytes - length,
+            .follow = follow,
+        };
+    }
+
+    /// Octets of the entry still to write.
+    pub fn left(self: *const Writer) usize {
+        return self.window.len + self.beyond;
     }
 
     /// Passes over the next `length` octets of an entry that a writer `over` writes. They hold
     /// what the new entry holds there already, so nothing is written.
     pub fn skip(self: *Writer, length: usize) void {
         assert(self.follow);
-        assert(length <= self.left);
+        assert(length <= self.left());
         var rest = length;
         var steps: usize = 0;
         while (rest > 0) : (steps += 1) {
             assert(steps <= limits.chunks_per_entry_max);
-            if (self.offset == constants.chunk_data_bytes) self.advance();
-            const part = @min(constants.chunk_data_bytes - self.offset, rest);
-            self.offset += part;
-            self.left -= part;
+            if (self.window.len == 0) self.advance();
+            const part = @min(self.window.len, rest);
+            self.window = self.window[part..];
             rest -= part;
         }
     }
 
     pub fn write(self: *Writer, bytes: []const u8) void {
-        assert(bytes.len <= self.left);
+        assert(bytes.len <= self.left());
         var rest = bytes;
         var steps: usize = 0;
         while (rest.len > 0) : (steps += 1) {
             assert(steps <= limits.chunks_per_entry_max);
-            if (self.offset == constants.chunk_data_bytes) self.advance();
-            const room = constants.chunk_data_bytes - self.offset;
-            const length = @min(room, rest.len);
-            @memcpy(self.pool.chunks[self.current].data[self.offset..][0..length], rest[0..length]);
-            self.offset += length;
-            self.left -= length;
+            if (self.window.len == 0) self.advance();
+            const length = @min(self.window.len, rest.len);
+            @memcpy(self.window[0..length], rest[0..length]);
+            self.window = self.window[length..];
             rest = rest[length..];
         }
     }
@@ -167,60 +183,81 @@ pub const Writer = struct {
         self.array(bytes.len, &bytes);
     }
 
-    /// Writes `bytes`, whose length the compiler knows. Inside the current chunk, the common case,
-    /// the copy is a few loads and stores: `write` calls `memcpy` for a length known at run time,
+    /// Writes `bytes`, whose length the compiler knows. Inside the window, the common case, the
+    /// copy is a few loads and stores: `write` calls `memcpy` for a length known at run time,
     /// and that call cost more than the octets of a field. This function, `byte` and `int`, and
     /// the reader's three, are `inline`: as calls, each with a stack guard, they cost a hot hit
     /// 8 ns more on an M1 Pro (docs/design.md §11, the cache since §16 decision 69).
     pub inline fn array(self: *Writer, comptime length: usize, bytes: *const [length]u8) void {
-        assert(length >= 1 and length <= self.left);
-        if (self.offset == constants.chunk_data_bytes) self.advance();
-        if (self.offset + length > constants.chunk_data_bytes) return self.write(bytes);
-        self.pool.chunks[self.current].data[self.offset..][0..length].* = bytes.*;
-        self.offset += length;
-        self.left -= length;
+        assert(length >= 1);
+        if (length > self.window.len) return self.write(bytes);
+        self.window[0..length].* = bytes.*;
+        self.window = self.window[length..];
     }
 
     /// The entry's first chunk, once every octet of it is written.
     pub fn finish(self: *const Writer) u32 {
-        assert(self.left == 0);
+        assert(self.left() == 0);
         assert(self.pool.chunks[self.current].next == none);
         return self.first;
     }
 
+    /// Moves the window to the entry's next chunk, once the current one is written whole.
     fn advance(self: *Writer) void {
+        assert(self.window.len == 0);
+        assert(self.beyond > 0);
         if (self.follow) {
             // The entry's next chunk: it holds one more, since its chunks fit the new length.
             self.current = self.pool.chunks[self.current].next;
             assert(self.current < self.pool.chunks.len);
-            self.offset = 0;
-            return;
+        } else {
+            const next = self.pool.take();
+            self.pool.chunks[next].next = none;
+            self.pool.chunks[self.current].next = next;
+            self.current = next;
         }
-        const next = self.pool.take();
-        self.pool.chunks[next].next = none;
-        self.pool.chunks[self.current].next = next;
-        self.current = next;
-        self.offset = 0;
+        const length = @min(self.beyond, constants.chunk_data_bytes);
+        self.window = self.pool.chunks[self.current].data[0..length];
+        self.beyond -= length;
     }
 };
 
-/// Reads one entry, in order, from its first chunk.
+/// Reads one entry, in order, from its first chunk, through a window as the writer writes it.
 pub const Reader = struct {
     chunks: []const Chunk,
     current: u32,
-    offset: usize = 0,
-    /// Octets of the entry still to read.
-    left: usize,
+    /// The octets of the current chunk still to read.
+    window: []const u8,
+    /// Octets of the entry past the window.
+    beyond: usize,
 
     pub fn init(chunks: []const Chunk, first: u32, entry_bytes: usize) Reader {
         assert(first < chunks.len);
         assert(entry_bytes >= 1 and entry_bytes <= limits.entry_bytes_max);
-        return .{ .chunks = chunks, .current = first, .left = entry_bytes };
+        const length = @min(entry_bytes, constants.chunk_data_bytes);
+        return .{
+            .chunks = chunks,
+            .current = first,
+            .window = chunks[first].data[0..length],
+            .beyond = entry_bytes - length,
+        };
+    }
+
+    /// Octets of the entry still to read.
+    pub fn left(self: *const Reader) usize {
+        return self.window.len + self.beyond;
     }
 
     /// The next `out.len` octets of the entry, which holds them: the format says how long each
-    /// part is, and an entry that disagrees is a programmer error.
+    /// part is, and an entry that disagrees is a programmer error. Inside the window, the common
+    /// case, they are one copy.
     pub fn read(self: *Reader, out: []u8) void {
+        assert(out.len <= self.left());
+        if (out.len <= self.window.len) {
+            @memcpy(out, self.window[0..out.len]);
+            self.window = self.window[out.len..];
+            return;
+        }
         var rest = out;
         var steps: usize = 0;
         while (rest.len > 0) : (steps += 1) {
@@ -240,19 +277,17 @@ pub const Reader = struct {
         return std.mem.readInt(T, &bytes, .little);
     }
 
-    /// The next `length` octets, a length the compiler knows: in place inside the current chunk,
-    /// and through `read` across a link (`Writer.array` says why).
+    /// The next `length` octets, a length the compiler knows: in place inside the window, and
+    /// through `read` across a link (`Writer.array` says why).
     pub inline fn array(self: *Reader, comptime length: usize) [length]u8 {
-        assert(length >= 1 and length <= self.left);
-        if (self.offset == constants.chunk_data_bytes) self.step();
-        if (self.offset + length > constants.chunk_data_bytes) {
+        assert(length >= 1);
+        if (length > self.window.len) {
             var bytes: [length]u8 = undefined;
             self.read(&bytes);
             return bytes;
         }
-        const bytes = self.chunks[self.current].data[self.offset..][0..length].*;
-        self.offset += length;
-        self.left -= length;
+        const bytes = self.window[0..length].*;
+        self.window = self.window[length..];
         return bytes;
     }
 
@@ -271,24 +306,25 @@ pub const Reader = struct {
         return true;
     }
 
-    /// The octets of the current chunk from where the reader is, `wanted` at most, which the
-    /// reader then stands past. It is `inline`: as a call it cost a hot hit 3 ns more.
+    /// The octets of the window, `wanted` at most, which the reader then stands past. It is
+    /// `inline`: as a call it cost a hot hit 3 ns more.
     inline fn next_part(self: *Reader, wanted: usize) []const u8 {
-        assert(wanted >= 1 and wanted <= self.left);
-        if (self.offset == constants.chunk_data_bytes) self.step();
-        const length = @min(constants.chunk_data_bytes - self.offset, wanted);
-        const part = self.chunks[self.current].data[self.offset..][0..length];
-        self.offset += length;
-        self.left -= length;
+        assert(wanted >= 1 and wanted <= self.left());
+        if (self.window.len == 0) self.step();
+        const part = self.window[0..@min(self.window.len, wanted)];
+        self.window = self.window[part.len..];
         return part;
     }
 
-    /// Moves to the next chunk of the entry, once the current one is read whole.
+    /// Moves the window to the entry's next chunk, once the current one is read whole.
     fn step(self: *Reader) void {
-        assert(self.offset == constants.chunk_data_bytes);
+        assert(self.window.len == 0);
+        assert(self.beyond > 0);
         self.current = self.chunks[self.current].next;
         assert(self.current < self.chunks.len);
-        self.offset = 0;
+        const length = @min(self.beyond, constants.chunk_data_bytes);
+        self.window = self.chunks[self.current].data[0..length];
+        self.beyond -= length;
     }
 };
 
@@ -318,7 +354,7 @@ test "an entry longer than one chunk comes back whole, across its links" {
     reader.read(back[0..constants.chunk_data_bytes]);
     reader.read(back[constants.chunk_data_bytes..]);
     try testing.expectEqualSlices(u8, &entry, &back);
-    try testing.expectEqual(@as(usize, 0), reader.left);
+    try testing.expectEqual(@as(usize, 0), reader.left());
 }
 
 test "an entry of exactly one chunk's data takes one chunk" {
@@ -376,6 +412,54 @@ test "a name is equal to the octets an entry holds folded, across a link, whatev
     reader = Reader.init(&chunks, first, lead.len + folded.len);
     reader.read(&skipped);
     try testing.expect(!reader.equal_folded(upper.wire()));
+}
+
+test "a field that crosses a link is written and read whole, and the last window ends at the entry" {
+    var chunks: [pool_chunks]Chunk = undefined;
+    var pool = Pool.init(&chunks);
+    // 59 octets, then a `u16` one octet longer than the window, a `u32` and one octet: 66 octets.
+    const lead: [constants.chunk_data_bytes - 1]u8 = @splat(3);
+    const entry_bytes = lead.len + @sizeOf(u16) + @sizeOf(u32) + 1;
+    var writer = Writer.init(&pool, entry_bytes);
+    try testing.expectEqual(constants.chunk_data_bytes, writer.window.len);
+    writer.write(&lead);
+    writer.int(u16, 0x0506);
+    // The window of the last chunk holds what is left of the entry, and no more.
+    try testing.expectEqual(@as(usize, 5), writer.window.len);
+    writer.int(u32, 0x01020304);
+    writer.byte(7);
+    const first = writer.finish();
+    try testing.expectEqual(@as(u8, 6), chunks[first].data[lead.len]);
+    try testing.expectEqual(@as(u8, 5), chunks[chunks[first].next].data[0]);
+    var reader = Reader.init(&chunks, first, entry_bytes);
+    var skipped: [lead.len]u8 = undefined;
+    reader.read(&skipped);
+    try testing.expectEqualSlices(u8, &lead, &skipped);
+    try testing.expectEqual(@as(u16, 0x0506), reader.int(u16));
+    try testing.expectEqual(@as(usize, 5), reader.window.len);
+    try testing.expectEqual(@as(u32, 0x01020304), reader.int(u32));
+    try testing.expectEqual(@as(u8, 7), reader.byte());
+    try testing.expectEqual(@as(usize, 0), reader.left());
+}
+
+test "an entry shorter than a chunk is one window, read and written as one slice" {
+    var chunks: [pool_chunks]Chunk = undefined;
+    var pool = Pool.init(&chunks);
+    var writer = Writer.init(&pool, 29);
+    try testing.expectEqual(@as(usize, 29), writer.window.len);
+    try testing.expectEqual(@as(usize, 0), writer.beyond);
+    var entry: [29]u8 = undefined;
+    pattern(&entry);
+    writer.write(&entry);
+    const first = writer.finish();
+    var reader = Reader.init(&chunks, first, entry.len);
+    try testing.expectEqual(@as(usize, 29), reader.window.len);
+    var back: [entry.len]u8 = undefined;
+    reader.read(back[0..3]);
+    try testing.expectEqual(@as(usize, 26), reader.window.len);
+    reader.read(back[3..]);
+    try testing.expectEqualSlices(u8, &entry, &back);
+    try testing.expectEqual(@as(usize, 0), reader.left());
 }
 
 test "the integers of an entry are written and read little-endian" {

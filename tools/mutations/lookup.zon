@@ -4734,7 +4734,61 @@
         .id = "HP6",
         .what = "a writer over an entry's chunks does not pass a link while it passes over the key",
         .edits = .{
-            .{ .file = "src/cache/cache_chunks.zig", .old = "            if (self.offset == constants.chunk_data_bytes) self.advance();\n            const part = @min(constants.chunk_data_bytes - self.offset, rest);", .new = "            const part = @min(constants.chunk_data_bytes - self.offset, rest);" },
+            .{ .file = "src/cache/cache_chunks.zig", .old = "            if (self.window.len == 0) self.advance();\n            const part = @min(self.window.len, rest);", .new = "            const part = @min(self.window.len, rest);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP7",
+        .what = "the writer writes a field in place when it ends one octet past the window",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        if (length > self.window.len) return self.write(bytes);", .new = "        if (length > self.window.len + 1) return self.write(bytes);" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP8",
+        .what = "the reader reads a field in place when it ends one octet past the window",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        if (length > self.window.len) {\n            var bytes: [length]u8 = undefined;", .new = "        if (length > self.window.len + 1) {\n            var bytes: [length]u8 = undefined;" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP9",
+        .what = "the reader copies a part in one copy when it ends one octet past the window",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        if (out.len <= self.window.len) {", .new = "        if (out.len <= self.window.len + 1) {" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP10",
+        .what = "the reader's window over the entry's last chunk is the whole chunk",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        const length = @min(self.beyond, constants.chunk_data_bytes);\n        self.window = self.chunks[self.current].data[0..length];", .new = "        const length = constants.chunk_data_bytes;\n        self.window = self.chunks[self.current].data[0..length];" },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP11",
+        .what = "the writer's first window is the whole chunk, whatever the entry's length",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "        const length = @min(entry_bytes, constants.chunk_data_bytes);\n        return .{\n            .pool = pool,", .new = "        const length = constants.chunk_data_bytes;\n        return .{\n            .pool = pool," },
+        },
+        .caught_by = .{ .step = "test-cache" },
+    },
+    .{
+        .section = "A faster hit and put over the chunks (§11)",
+        .id = "HP12",
+        .what = "the reader's one copy does not move the window",
+        .edits = .{
+            .{ .file = "src/cache/cache_chunks.zig", .old = "            @memcpy(out, self.window[0..out.len]);\n            self.window = self.window[out.len..];\n", .new = "            @memcpy(out, self.window[0..out.len]);\n" },
         },
         .caught_by = .{ .step = "test-cache" },
     },

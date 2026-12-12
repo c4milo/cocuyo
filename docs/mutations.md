@@ -12563,3 +12563,23 @@ BF24. Each one was `CAUGHT`.
 | HP0 | a put in place never writes over its own chunks | the count of `cache-put`, by hand | `CAUGHT` |
 
 7 mutations, 7 `CAUGHT`.
+
+Change 2: the reader and the writer of the chunks read and write through a window, the octets of
+the current chunk still to read or to write. HP7 to HP12 break its checks. HP4 and HP6 now break
+the writer over an entry's chunks at the window's text. A compare moved by one octet shows only
+on a field exactly one octet longer than the window, and the test of a field across a link writes
+and reads such a field.
+
+`zig build mutations -- lookup` ran HP4 and HP6 to HP12 on the change. It ran again the older rows
+that aim at the files the change edits: BF8 to BF11, BF18 to BF22 and TA6. Each one was `CAUGHT`.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| HP7 | the writer writes a field in place when it ends one octet past the window | `zig build test-cache` | `CAUGHT` |
+| HP8 | the reader reads a field in place when it ends one octet past the window | `zig build test-cache` | `CAUGHT` |
+| HP9 | the reader copies a part in one copy when it ends one octet past the window | `zig build test-cache` | `CAUGHT` |
+| HP10 | the reader's window over the entry's last chunk is the whole chunk | `zig build test-cache` | `CAUGHT` |
+| HP11 | the writer's first window is the whole chunk, whatever the entry's length | `zig build test-cache` | `CAUGHT` |
+| HP12 | the reader's one copy does not move the window | `zig build test-cache` | `CAUGHT` |
+
+6 mutations, 6 `CAUGHT`.
