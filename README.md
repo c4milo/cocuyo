@@ -15,7 +15,7 @@ io_uring, or a completion loop you already run.
 cocuyo is written from the RFCs, as a replacement for c-ares. The name is the Colombian word for
 the firefly, and for a car's hazard lights.
 
-> **Status: 0.9.1.** The library is complete against its plan. It needs Zig 0.16.0. Until 1.0, a
+> **Status: 0.10.0.** The library is complete against its plan. It needs Zig 0.16.0. Until 1.0, a
 > minor version can change the API.
 
 ## Why cocuyo
@@ -122,7 +122,7 @@ on your own loop.
 Add cocuyo to your package, pinned to a release:
 
 ```bash
-zig fetch --save "git+https://github.com/c4milo/cocuyo?ref=v0.9.1"
+zig fetch --save "git+https://github.com/c4milo/cocuyo?ref=v0.10.0"
 ```
 
 Import its modules in `build.zig`. The library is the module `cocuyo`. The engine is a second
