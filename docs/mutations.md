@@ -12583,3 +12583,18 @@ that aim at the files the change edits: BF8 to BF11, BF18 to BF22 and TA6. Each 
 | HP12 | the reader's one copy does not move the window | `zig build test-cache` | `CAUGHT` |
 
 6 mutations, 6 `CAUGHT`.
+
+## The pins of colibri v0.28.0 and stdx 0.10.0
+
+2026-12-12. cocuyo pins colibri v0.28.0 and the stdx 0.10.0 that colibri pins, which pins
+chapulin v0.14.0. So the DoT, DoQ and DoH sessions run chapulin v0.14.0. Its client with trust
+anchors offers no raw public key, and each TLS and QUIC session takes more memory. colibri's
+public API does not change, and stdx 0.10.0 removes no name that cocuyo reads. No source file
+changes, and `zig build test` passes. SM4 names the new pin, and `zig build mutations -- engine
+SM4` ran it.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| SM4 | the consumer fixture pins colibri v0.27.0, where `build.zig.zon` pins v0.28.0 | `zig build consumer-check` | `CAUGHT` |
+
+1 mutation, 1 `CAUGHT`.

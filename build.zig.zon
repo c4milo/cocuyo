@@ -27,8 +27,8 @@
         // engine's DoH interface (decision 33). Never of the library in `src/`. Lazy, so a build
         // that asks for none of them does not resolve it.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#4583e0b1888e33a46ee1d633e3c2a30042e4f0a0",
-            .hash = "colibri-0.27.0-Wo-AvoMnzwQhLet1cLEzOODcRB78tJUIwFbPKUcK1_BY",
+            .url = "git+https://github.com/c4milo/colibri#bf0a253b5e84cf13a3b5badd1ee2b0d937930414",
+            .hash = "colibri-0.28.0-Wo-AvoQnzwS-YeqVjP6VBHEl6Ls1VF9Mvw0mIRq3lfXw",
             .lazy = true,
         },
         // stdx's `platform` and `crypto`: the DoT, DoQ and DoH examples detect the CPU's features,
@@ -39,8 +39,8 @@
         // the context is the type colibri's TLS holds. Lazy, and requested only when cocuyo is the
         // root build, so a project depending on cocuyo never fetches it.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#154cecbc00737bff40d0601ca3f0c538cf285615",
-            .hash = "stdx-0.6.1-BD60tlAmYABP2xYZb3dK99bmbnqCGPAsS2r1bcC1cnZG",
+            .url = "git+https://github.com/c4milo/stdx#793beb4237039b8601edee4aa67f41b7b36379b0",
+            .hash = "stdx-0.10.0-BD60tg9kaACLDG5mtk3_cT_UlJRHswC6YqNh3hQQWPWg",
             .lazy = true,
         },
     },
