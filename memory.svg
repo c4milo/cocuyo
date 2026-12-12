@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 538" width="840" height="538" role="img" aria-labelledby="t d">
+<title id="t">Peak memory, by the names asked</title>
+<desc id="d">2,000 names asked: cocuyo 3.9 MiB, c-ares 5.1 MiB, glibc getaddrinfo 2.8 MiB, Go net 8.8 MiB, hickory-resolver 5.5 MiB; 20,000 names asked: cocuyo 4.5 MiB, c-ares 25.8 MiB, glibc getaddrinfo 3.1 MiB, Go net 8.9 MiB, hickory-resolver 12.2 MiB</desc>
+<style>
+svg { --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#8a8984; --grid:#e4e3df; --other:#a3a29c;
+  --s1:#2a78d6; }
+@media (prefers-color-scheme: dark) {
+  svg { --surface:#1a1a19; --ink:#f0efec; --ink2:#c3c2b7; --muted:#8f8e86; --grid:#33332f; --other:#6b6a64;
+    --s1:#3987e5; }
+}
+text { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--ink); }
+.title { font-size: 16px; font-weight: 600; }
+.sub { font-size: 12.5px; fill: var(--ink2); }
+.panel { font-size: 14px; font-weight: 600; }
+.row { font-size: 12.5px; fill: var(--ink2); }
+.end { font-size: 12.5px; fill: var(--ink2); paint-order: stroke; stroke: var(--surface); stroke-width: 5px;
+  stroke-linejoin: round; }
+.val { font-size: 11px; font-weight: 600; }
+.tick { font-size: 11px; fill: var(--muted); }
+</style>
+<rect width="840" height="538" rx="8" fill="var(--surface)"/>
+<text class="title" x="24" y="34">Peak memory, by the names asked</text>
+<text class="sub" x="24" y="56">cocuyo 0.10.0 at 1da6f094, c-ares 1.34.8, glibc 2.39, Go 1.27.4, hickory-resolver 0.26.4.</text>
+<text class="sub" x="24" y="74">Each resolver asks for distinct names, one at a time. The value is the program's peak resident memory, VmHWM.</text>
+<text class="sub" x="24" y="92">The caches: cocuyo 8,192 answers, hickory-resolver 8,192 answers, c-ares no limit it states, Go and glibc none. Less is better.</text>
+<text class="sub" x="24" y="110">10 rounds, run 48976341091 of bench.yml, Neoverse-N2, 4 cores, Linux 7.0.0, 2026-12-12.</text>
+<text class="panel" x="24" y="150">2,000 names asked</text>
+<text class="tick" x="816" y="170" text-anchor="end">vs cocuyo, in each round</text>
+<line x1="164.0" y1="172" x2="164.0" y2="306" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="164.0" y="318" text-anchor="middle">0</text>
+<line x1="417.2" y1="172" x2="417.2" y2="306" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="417.2" y="318" text-anchor="middle">5 MiB</text>
+<text class="row" x="156" y="189.0" text-anchor="end">glibc getaddrinfo</text>
+<path d="M164,176 h136.6 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-136.6 z" fill="var(--other)"/>
+<text class="val" x="310.8" y="189.0">2.8 MiB</text>
+<text class="val" x="816" y="189.0" text-anchor="end">0.71× (0.71–0.72)</text>
+<text class="row" x="156" y="216.0" text-anchor="end">cocuyo</text>
+<path d="M164,203 h192.8 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-192.8 z" fill="var(--s1)"/>
+<text class="val" x="366.8" y="216.0">3.9 MiB</text>
+<text class="row" x="156" y="243.0" text-anchor="end">c-ares</text>
+<path d="M164,230 h256.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-256.3 z" fill="var(--other)"/>
+<text class="val" x="430.7" y="243.0">5.1 MiB</text>
+<text class="val" x="816" y="243.0" text-anchor="end">1.3× (1.3–1.3)</text>
+<text class="row" x="156" y="270.0" text-anchor="end">hickory-resolver</text>
+<path d="M164,257 h272.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-272.2 z" fill="var(--other)"/>
+<text class="val" x="446.2" y="270.0">5.5 MiB</text>
+<text class="val" x="816" y="270.0" text-anchor="end">1.4× (1.4–1.4)</text>
+<text class="row" x="156" y="297.0" text-anchor="end">Go net</text>
+<path d="M164,284 h439.2 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-439.2 z" fill="var(--other)"/>
+<line x1="598.4" y1="293.0" x2="612.3" y2="293.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="598.4" y1="289.0" x2="598.4" y2="297.0" stroke="var(--ink)" stroke-width="1.5"/>
+<line x1="612.3" y1="289.0" x2="612.3" y2="297.0" stroke="var(--ink)" stroke-width="1.5"/>
+<text class="val" x="618.3" y="297.0">8.8 MiB</text>
+<text class="val" x="816" y="297.0" text-anchor="end">2.3× (2.2–2.3)</text>
+<line x1="262.1" y1="162" x2="262.1" y2="306" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="tick" x="266.1" y="170">UDP, no resolver: 1.9 MiB</text>
+<text class="panel" x="24" y="349">20,000 names asked</text>
+<text class="tick" x="816" y="369" text-anchor="end">vs cocuyo, in each round</text>
+<line x1="164.0" y1="371" x2="164.0" y2="505" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="164.0" y="517" text-anchor="middle">0</text>
+<line x1="334.9" y1="371" x2="334.9" y2="505" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="334.9" y="517" text-anchor="middle">10</text>
+<line x1="505.7" y1="371" x2="505.7" y2="505" stroke="var(--grid)" stroke-width="1"/>
+<text class="tick" x="505.7" y="517" text-anchor="middle">20 MiB</text>
+<text class="row" x="156" y="388.0" text-anchor="end">glibc getaddrinfo</text>
+<path d="M164,375 h48.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-48.3 z" fill="var(--other)"/>
+<text class="val" x="222.3" y="388.0">3.1 MiB</text>
+<text class="val" x="816" y="388.0" text-anchor="end">0.67× (0.67–0.67)</text>
+<text class="row" x="156" y="415.0" text-anchor="end">cocuyo</text>
+<path d="M164,402 h73.6 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-73.6 z" fill="var(--s1)"/>
+<text class="val" x="247.6" y="415.0">4.5 MiB</text>
+<text class="row" x="156" y="442.0" text-anchor="end">Go net</text>
+<path d="M164,429 h147.5 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-147.5 z" fill="var(--other)"/>
+<text class="val" x="324.0" y="442.0">8.9 MiB</text>
+<text class="val" x="816" y="442.0" text-anchor="end">2.0× (1.9–2.0)</text>
+<text class="row" x="156" y="469.0" text-anchor="end">hickory-resolver</text>
+<path d="M164,456 h203.8 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-203.8 z" fill="var(--other)"/>
+<text class="val" x="377.8" y="469.0">12.2 MiB</text>
+<text class="val" x="816" y="469.0" text-anchor="end">2.7× (2.6–2.7)</text>
+<text class="row" x="156" y="496.0" text-anchor="end">c-ares</text>
+<path d="M164,483 h437.3 a4,4 0 0 1 4,4 v10 a4,4 0 0 1 -4,4 h-437.3 z" fill="var(--other)"/>
+<text class="val" x="611.4" y="496.0">25.8 MiB</text>
+<text class="val" x="816" y="496.0" text-anchor="end">5.7× (5.7–5.7)</text>
+<line x1="201.9" y1="361" x2="201.9" y2="505" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text class="tick" x="205.9" y="369">UDP, no resolver: 2.2 MiB</text>
+</svg>
