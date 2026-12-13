@@ -12598,3 +12598,15 @@ SM4` ran it.
 | SM4 | the consumer fixture pins colibri v0.27.0, where `build.zig.zon` pins v0.28.0 | `zig build consumer-check` | `CAUGHT` |
 
 1 mutation, 1 `CAUGHT`.
+
+## The pin of colibri v0.28.1
+
+2026-12-13. cocuyo pins colibri v0.28.1, which pins the same stdx 0.10.0. colibri's TLS sessions
+hold no certificate revocation list, so each takes 256 bytes less. No source file changes, and
+`zig build test` passes. SM4 names the new pin, and `zig build mutations -- engine SM4` ran it.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| SM4 | the consumer fixture pins colibri v0.28.0, where `build.zig.zon` pins v0.28.1 | `zig build consumer-check` | `CAUGHT` |
+
+1 mutation, 1 `CAUGHT`.

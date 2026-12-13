@@ -16,8 +16,8 @@
         // consumer that speaks DoQ or DoT needs it, so the package fetches colibri, and stdx and
         // chapulin under it.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#bf0a253b5e84cf13a3b5badd1ee2b0d937930414",
-            .hash = "colibri-0.28.0-Wo-AvoQnzwS-YeqVjP6VBHEl6Ls1VF9Mvw0mIRq3lfXw",
+            .url = "git+https://github.com/c4milo/colibri#3739fbc62590c7401cbc599059926b77cb42f2cb",
+            .hash = "colibri-0.28.1-Wo-AvkwtzwT98-79lPsAnlk-mr7jt9uYC_RT73eotGff",
         },
         // The consumer's own stdx, at the commit colibri pins, whose `crypto.init` makes the
         // context colibri's TLS takes (colibri decision 175). build.zig asks it as colibri does,
