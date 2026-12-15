@@ -12623,3 +12623,16 @@ packet. No source file changes, and `zig build test` passes. SM4 names the new p
 | SM4 | the consumer fixture pins colibri v0.28.1, where `build.zig.zon` pins v0.28.2 | `zig build consumer-check` | `CAUGHT` |
 
 1 mutation, 1 `CAUGHT`.
+
+## The pin of colibri v0.28.3
+
+2026-12-15. cocuyo pins colibri v0.28.3, which keeps the stdx of v0.28.2. colibri's QUIC stream
+table keeps a slot for each stream that it lets the peer open, and a count of zero admits no
+stream. No source file changes, and `zig build test` passes. SM4 names the new pin, and
+`zig build mutations -- engine SM4` ran it.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| SM4 | the consumer fixture pins colibri v0.28.2, where `build.zig.zon` pins v0.28.3 | `zig build consumer-check` | `CAUGHT` |
+
+1 mutation, 1 `CAUGHT`.

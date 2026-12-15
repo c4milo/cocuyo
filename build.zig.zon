@@ -27,8 +27,8 @@
         // engine's DoH interface (decision 33). Never of the library in `src/`. Lazy, so a build
         // that asks for none of them does not resolve it.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#d60d04f12c63faf9b1ae0b25dd610960b4f815c3",
-            .hash = "colibri-0.28.2-Wo-AvmN2zwTqz6h-Y83i05ohH6I3Y_t_MZwcsfAT0e-d",
+            .url = "git+https://github.com/c4milo/colibri#6d4976e07de70f3155897aa447e7d8fd25978ec5",
+            .hash = "colibri-0.28.3-Wo-AvhWYzwTndtv1kfBeQhyYt4v6spHgde7qn9ccJyd6",
             .lazy = true,
         },
         // stdx's `platform` and `crypto`: the DoT, DoQ and DoH examples detect the CPU's features,
