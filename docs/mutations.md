@@ -12610,3 +12610,16 @@ hold no certificate revocation list, so each takes 256 bytes less. No source fil
 | SM4 | the consumer fixture pins colibri v0.28.0, where `build.zig.zon` pins v0.28.1 | `zig build consumer-check` | `CAUGHT` |
 
 1 mutation, 1 `CAUGHT`.
+
+## The pin of colibri v0.28.2
+
+2026-12-15. cocuyo pins colibri v0.28.2, which pins stdx at commit 0d5e7102, and through it
+chapulin v0.15.0. colibri's QUIC packet builder sizes a long header's Length from its largest
+packet. No source file changes, and `zig build test` passes. SM4 names the new pin, and
+`zig build mutations -- engine SM4` ran it.
+
+| Id | Mutation | Caught by | Result |
+| --- | --- | --- | --- |
+| SM4 | the consumer fixture pins colibri v0.28.1, where `build.zig.zon` pins v0.28.2 | `zig build consumer-check` | `CAUGHT` |
+
+1 mutation, 1 `CAUGHT`.
