@@ -305,7 +305,7 @@ The architecture depends on every rule in this section.
   also runs `go test` in `bench/rivals/go` and `cargo test` in `bench/rivals/hickory`.
 - Threads: `zig build example-threads-rotor` runs two engines on two threads of one image, each
   on its own rotor loop, against a responder on the loopback (design §24 step 6); CI runs it on
-  macOS and Linux. With `-Dsanitize-thread` (Linux) it is built with every module under
+  Linux, and a developer runs it on a Mac. With `-Dsanitize-thread` (Linux) it is built with every module under
   ThreadSanitizer, and runs after a planted race is reported, as `test-cares` does.
 - Model: `zig build spec` — the Lean proofs of `Lookup` and the pins on the axioms they rest on,
   then every transition the lookup model reaches, the engine's walks TLC takes, and every
@@ -330,17 +330,17 @@ The architecture depends on every rule in this section.
   chapulin's record-mode object (`build/dot.zig`). `zig build test-chapulin` runs the
   session's tests and `zig build example-dot-rotor` resolves over DoT; the gate runs the tests
   and builds the example. `tools/dot_live/run.sh` runs the live check of design §21 step 6,
-  which needs the network, and the `dot-live` workflow runs it once a day on macOS.
+  which needs the network, and the `dot-live` workflow runs it once a day on Linux.
 - DNS over QUIC: the session runs over colibri's `tls.quic.Client`, whose module carries
   chapulin's QUIC object (`build/doq.zig`). `zig build test-chapulin-quic` runs the session's
   tests and `zig build example-doq-rotor` resolves over DoQ through colibri; the gate runs the
   tests and builds the example. `tools/doq_live/run.sh` runs the live check of design §24 step
-  4, against AdGuard and NextDNS, and the `doq-live` workflow runs it once a day on macOS.
+  4, against AdGuard and NextDNS, and the `doq-live` workflow runs it once a day on Linux.
 - Interop: `tools/interop/run.sh <dnsproxy>` runs plain DNS over UDP and TCP, DoT, DoQ, and DoH
   on HTTP/3 and on HTTP/2 against AdGuard's dnsproxy on the loopback, with certificates of its own
   and no network: names at once, resumption, the version DoH came up on, the certificate checks
   and pins, and records beyond A, which `tools/interop/zone.zig` serves as dnsproxy's upstream.
-  The `interop` workflow runs it once a day on macOS.
+  The `interop` workflow runs it once a day on Linux.
 - The CPU: the DoT, DoQ and DoH examples detect the CPU's features through stdx, set PSTATE.DIT on
   arm64, and make the `stdx.crypto.Context` of their TLS sessions (design §16 decision 48, as
   amended on 2026-11-26). The live checks and the interop check run each encrypted server once,
@@ -361,7 +361,7 @@ The architecture depends on every rule in this section.
 - DoH: `zig build example-doh-rotor` resolves over DoH through `cocuyo_doh`, colibri's channel,
   on HTTP/3, or on HTTP/2 or HTTP/1.1 over TCP, given a URI template; `tools/doh_live/run.sh` runs
   the live check of design §24 step 5, against Google and Cloudflare. The `doh-live` workflow runs
-  both once a day on macOS.
+  both once a day on Linux.
 - Coverage: `zig build coverage` runs every module's tests and the model replays' under kcov,
   which needs Linux, and writes `zig-out/coverage/`: a table, the README's badge and kcov's HTML,
   test code left out (`tools/coverage.zig`). It fails under the floor that file names. CI's
