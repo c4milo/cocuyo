@@ -9336,8 +9336,8 @@ the engine's send and held buffers, per slot.
    once, which the next run did not repeat. The example
    reads whether a handshake resumed from chapulin's `psk_selected`. TLS rule 8's reconnect stays,
    for a resumed handshake that fails some other way. Since the same day the check runs once a
-   day on macOS in CI's `dot-live` workflow, against chapulin at a pinned commit. It is not a
-   gate: a failure there can be a resolver changing what it does, as Google's refusal was. On
+   day on macOS in CI's `dot-live` workflow, against chapulin at a pinned commit, and on Linux since
+   2026-12-23, when no workflow kept a macOS job. It is not a gate: a failure there can be a resolver changing what it does, as Google's refusal was. On
    2026-09-27 it passed over colibri's `tls.record.Client` at colibri `a6a4791` (§16 decision
    32): all three resolvers resolved and resumed, read AAAA, MX, TXT and HTTPS records, and refused
    a name the certificate does not carry and a root the chain does not end at, and Cloudflare, known

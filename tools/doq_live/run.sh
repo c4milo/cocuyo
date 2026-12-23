@@ -2,7 +2,8 @@
 # DNS over QUIC, live (docs/design.md §24 step 4): the engine over rotor, carrying each query on a
 # stream of colibri's QUIC with chapulin's QUIC session in colibri's `tls` as its TLS, resolves
 # through the public resolvers that serve DoQ, and refuses what strict mode refuses. It needs the
-# network, and macOS: each resolver's root comes from the system root store. colibri is a
+# network. Each resolver's root comes from the system root store of macOS or of Linux
+# (tools/root_store/root_store.sh). colibri is a
 # dependency of the build, which fetches it the first time (build/doq.zig).
 #
 #     tools/doq_live/run.sh
@@ -29,14 +30,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-store=/System/Library/Keychains/SystemRootCertificates.keychain
+. "$root/tools/root_store/root_store.sh"
 . "$root/tools/cpu_suite/suite.sh"
 cpu_suite_says
 
-# A root from the system store, by its common name, as DER.
-root_der() {
-    security find-certificate -a -c "$1" -p "$store" | openssl x509 -outform DER -out "$out/$2.der"
-}
 root_der "USERTrust ECC Certification Authority" usertrust
 root_der "ISRG Root X1" unrelated
 

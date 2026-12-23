@@ -2,8 +2,8 @@
 # DoH, live (docs/design.md §24 steps 5 and 7b): the engine over rotor, carrying each query as a
 # GET through colibri's channel (`cocuyo_doh`), with chapulin's TLS in colibri's `tls`, resolves
 # through two public resolvers, on whichever version of HTTP the channel comes up on, and refuses
-# what HTTPS refuses. It needs the network, and macOS: each resolver's roots come from the system
-# root store. colibri is a dependency of the build, which fetches it the first time
+# what HTTPS refuses. It needs the network. Each resolver's roots come from the system root store of
+# macOS or of Linux (tools/root_store/root_store.sh). colibri is a dependency of the build, which fetches it the first time
 # (build/doh.zig).
 #
 #     tools/doh_live/run.sh
@@ -32,17 +32,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-store=/System/Library/Keychains/SystemRootCertificates.keychain
+. "$root/tools/root_store/root_store.sh"
 . "$root/tools/cpu_suite/suite.sh"
 cpu_suite_says
 
-# A root from the system store, by its common name, as DER. A name the store does not hold stops
-# the check here, by that name.
-root_der() {
-    security find-certificate -a -c "$1" -p "$store" |
-        openssl x509 -outform DER -out "$out/$2.der" ||
-        { echo "NO ROOT named $1 in $store" >&2; exit 1; }
-}
 # Google shows one of two chains for dns.google, by the frontend a connection reaches, each of three
 # certificates, the leaf's key P-256 in both:
 #   - dns.google, issued by WR2 (RSA 2048), which GTS Root R1 (RSA 4096) issued;
