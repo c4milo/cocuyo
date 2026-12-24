@@ -51,7 +51,9 @@ cpu_suite_says
 # 4 scheduled runs of 11 since 2026-10-01, and 1 of 11 of the DoT check.
 root_der "GTS Root R1" gts-root-r1
 root_der "GTS Root R4" gts-root-r4
-root_der "SSL.com Root Certification Authority ECC" cloudflare
+# Cloudflare's chain ends at this root since about 2026-12-17. It ended at SSL.com Root Certification
+# Authority ECC before, and HTTPS must refuse a chain that no root handed in has issued.
+root_der "SSL.com TLS ECC Root CA 2022" cloudflare
 root_der "ISRG Root X1" unrelated
 
 # The chain a server shows over TLS at this moment, issuer by issuer, which a failure reports beside

@@ -53,7 +53,9 @@ cpu_suite_says
 # 1 scheduled run of 11 since 2026-10-01, and 4 of 11 of the DoH check.
 root_der "GTS Root R1" gts-root-r1
 root_der "GTS Root R4" gts-root-r4
-root_der "SSL.com Root Certification Authority ECC" cloudflare
+# Cloudflare's chain ends at this root since about 2026-12-17. It ended at SSL.com Root Certification
+# Authority ECC before, and strict mode must refuse a chain that no root handed in has issued.
+root_der "SSL.com TLS ECC Root CA 2022" cloudflare
 root_der "DigiCert Global Root G3" quad9
 root_der "ISRG Root X1" unrelated
 
