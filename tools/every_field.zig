@@ -35,6 +35,8 @@ const sites = [_]Site{
     .{ .file = "examples/doq_rotor.zig", .opens = config_opens, .kind = .config },
     .{ .file = "examples/dot_rotor.zig", .opens = options_opens_io, .kind = .options },
     .{ .file = "examples/dot_rotor.zig", .opens = config_opens, .kind = .config },
+    .{ .file = "examples/shared_rotor.zig", .opens = options_opens_io, .kind = .options },
+    .{ .file = "examples/shared_rotor.zig", .opens = config_opens, .kind = .config },
     .{ .file = "examples/threads_rotor.zig", .opens = options_opens_io, .kind = .options },
     .{ .file = "examples/threads_rotor.zig", .opens = config_opens, .kind = .config },
     .{ .file = "test/consumer/doq.zig", .opens = options_opens_dns, .kind = .options },

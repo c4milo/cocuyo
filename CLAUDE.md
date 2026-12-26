@@ -303,6 +303,10 @@ The architecture depends on every rule in this section.
   writes the charts to the branch `charts`; no number from another machine is published. `run.py
   --test` and `chart.py --test` check the two scripts, and CI's `engine` job runs them. `bench.yml`
   also runs `go test` in `bench/rivals/go` and `cargo test` in `bench/rivals/hickory`.
+- A shared loop: `zig build test-io-rotor` runs the tests of a `.shared` engine on a rotor reactor,
+  over the loopback, because the twin has no reactor (design §16 decision 70). The gate runs it.
+  `zig build example-shared-rotor -- <server>[:<port>] <name>...` resolves on a reactor beside a
+  timer of the program's.
 - Threads: `zig build example-threads-rotor` runs two engines on two threads of one image, each
   on its own rotor loop, against a responder on the loopback (design §24 step 6); CI runs it on
   Linux, and a developer runs it on a Mac. With `-Dsanitize-thread` (Linux) it is built with every module under

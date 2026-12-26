@@ -21,6 +21,7 @@ const tcp_connections = 1;
 const Resolver = dns.Resolver(.{
     .lookups = lookups,
     .tag = dns.constants.tag_default,
+    .loop = .plain,
     .group_buffers = dns.constants.group_buffers_default,
     .tcp_connections = tcp_connections,
     .tcp_group_buffers = dns.constants.tcp_group_buffers_default,
