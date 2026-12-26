@@ -7,7 +7,7 @@ const std = @import("std");
 const limits = @import("io_doh_limits.zig");
 const assert = std.debug.assert;
 
-/// Where an expansion is written, and whether it has run out of room. The expansion has the whole
+/// Where an expansion is written, and whether it has run out of space. The expansion has the whole
 /// of `bytes`, a path that starts with "/" as well (docs/design.md §24, §17 question 42).
 const Out = struct {
     bytes: []u8,

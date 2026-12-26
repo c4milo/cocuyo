@@ -371,8 +371,8 @@ test "a new opening in the slot of a connection that failed mid-send writes none
     const connection = &rig.engine.connections[0];
     try testing.expect(connection.sending and connection.queue.first().?.slot == first.index);
     const length = rig.engine.send_lengths[first.index];
-    var lent: [cocuyo.limits.query_bytes_max]u8 = undefined;
-    @memcpy(lent[0..length], rig.engine.send_buffers[first.index][0..length]);
+    var borrowed: [cocuyo.limits.query_bytes_max]u8 = undefined;
+    @memcpy(borrowed[0..length], rig.engine.send_buffers[first.index][0..length]);
     try reset_receive(&rig, 0);
     try testing.expect(connection.state == .connecting and connection.server == 1);
     // The loop holds the send's event back, as a slow send's end comes late.
@@ -384,7 +384,7 @@ test "a new opening in the slot of a connection that failed mid-send writes none
     }
     try testing.expect(held != null and rig.engine.held[first.index] != null);
     try testing.expect(connection.state == .up and rig.engine.send_in_flight[first.index]);
-    try testing.expectEqualSlices(u8, lent[0..length], rig.engine.send_buffers[first.index][0..length]);
+    try testing.expectEqualSlices(u8, borrowed[0..length], rig.engine.send_buffers[first.index][0..length]);
     // The send's event gives the buffer back, and the held query goes out on the new connection.
     _ = rig.engine.apply(held.?, rig.loop.now());
     try testing.expect(rig.engine.held[first.index] == null and connection.queue.contains(first.index));

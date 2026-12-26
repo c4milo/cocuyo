@@ -272,7 +272,7 @@ test "FORMERR to a validating query fails the server and leaves EDNS0 on" {
     try testing.expectEqual(@as(usize, 0), scripted.asked);
 }
 
-/// Sends, hears keys wanted over `reply`, and hands the lookup its keys.
+/// Sends, receives keys wanted over `reply`, and hands the lookup its keys.
 fn wait_and_ready_with(harness: *fixtures.Harness, reply: fixtures.Reply) !void {
     _ = harness.send();
     _ = harness.respond(reply, servers[0].endpoint);

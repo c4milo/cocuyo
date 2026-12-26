@@ -34,7 +34,7 @@ pub const chunk_bytes: usize = 64;
 pub const chunk_data_bytes: usize = chunk_bytes - @sizeOf(u32);
 
 /// The chunks `Cache.bytes_for` gives each answer: 240 octets of data. Two hold an answer of a
-/// few addresses through one CNAME, and the other two leave room for an HTTPS or a TXT answer of
+/// few addresses through one CNAME, and the other two leave space for an HTTPS or a TXT answer of
 /// a few hundred octets. Estimated from the format, not measured on traffic (§16 decision 69).
 pub const chunks_per_entry_default: usize = 4;
 

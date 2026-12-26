@@ -36,7 +36,7 @@ const names = [_]Asked{
 const slot_count: usize = names.len + dnssec.limits.walks_max + resolver.limits.trust_slots_min;
 /// The match keys the table asks for its slots, as the power of two it requires.
 const key_count: usize = resolver.Resolver.keys_for(slot_count);
-/// The store's entries: the four zones of the tree, with room to spare.
+/// The store's entries: the four zones of the tree, with space to spare.
 const entries_count: usize = 8;
 /// Replies held at once: one for each slot, since each slot has one query out at most.
 const held_max: usize = slot_count;

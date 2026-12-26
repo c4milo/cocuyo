@@ -81,7 +81,7 @@ fn answer_of(self: anytype, slot: usize, reply: fixtures.Reply, out: []u8) []con
 }
 
 /// Server `server`'s connection's QUIC timer comes at this instant, with the outcome the walk
-/// names: the connection resends what is unacknowledged, or gives up. The engine hears it through
+/// names: the connection resends what is unacknowledged, or gives up. The engine receives it through
 /// its one timer, as it does whenever a connection's deadline comes (request rule 11). The model
 /// has no timer, so the replay fires the engine's own (`engine_world.fire_timer`).
 pub fn expire(self: anytype, server: usize, name: []const u8) Error!void {

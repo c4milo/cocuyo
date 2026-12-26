@@ -48,9 +48,9 @@ fn close_now(self: anytype, at: u8, now_ns: u64) void {
     assert(connection.marked and connection.users == 0);
     // The shut of decision 53 ended a connection whose query's send was in flight.
     assert(!queue_module.query_in_flight(self, at));
-    // A lookup that stays on it for an open try hears that it ends (the stream's rule 5).
-    kept_module.tell_failed(self, at, .local, now_ns);
-    if (tls_module.speaks(self)) return tls_module.say_close_notify(self, at, now_ns);
+    // A lookup that stays on it for an open try learns that it ends (the stream's rule 5).
+    kept_module.notify_failed(self, at, .local, now_ns);
+    if (tls_module.uses_tls(self)) return tls_module.say_close_notify(self, at, now_ns);
     tcp.shut(self, at);
 }
 

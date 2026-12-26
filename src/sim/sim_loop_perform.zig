@@ -159,7 +159,7 @@ fn send_stream(loop: *Loop, slot: u32, send: *const Operation.Send) void {
     const bytes = if (entry.send_buffer_bytes == 0) whole else whole[0..@min(whole.len, entry.send_buffer_bytes)];
     if (connection.request) {
         if (network().stream_responders[connection.server]) |responder| {
-            responder.hear(responder.context, send.socket, bytes, loop.now_ns);
+            responder.on_receive(responder.context, send.socket, bytes, loop.now_ns);
             loop.queue(slot, Event.success(user_data, @intCast(bytes.len)), loop.now_ns, true);
             return;
         }
@@ -188,8 +188,8 @@ fn answer_frame(loop: *Loop, connection: *network_module.Connection) bool {
     if (connection.partial_len < prefix + frame_len) return false;
     const query = connection.partial[prefix..][0..frame_len];
     const script = &network().scripts[connection.server];
-    const room = connection.inbound.len - connection.inbound_len;
-    if (room >= prefix + limits.datagram_bytes_max) {
+    const space = connection.inbound.len - connection.inbound_len;
+    if (space >= prefix + limits.datagram_bytes_max) {
         const out = connection.inbound[connection.inbound_len + prefix ..][0..limits.datagram_bytes_max];
         if (server.respond(script, &connection.peer, query, true, draw(loop), out)) |answer| {
             wire.header.write_message_len(connection.inbound[connection.inbound_len..][0..prefix], @intCast(answer.len));
@@ -208,13 +208,13 @@ fn answer_frame(loop: *Loop, connection: *network_module.Connection) bool {
 fn answer_record(loop: *Loop, connection: *network_module.Connection) bool {
     const whole = tls_module.record_len(connection.partial[0..connection.partial_len]) orelse return false;
     const script = &network().scripts[connection.server];
-    switch (connection.tls.?.hear(&script.tls, connection.partial[0..whole])) {
+    switch (connection.tls.?.receive(&script.tls, connection.partial[0..whole])) {
         .steps => |steps| {
             write_inbound_step(loop, connection, script, steps.first);
             if (steps.second) |second| write_inbound_step(loop, connection, script, second);
         },
         .data => |data| answer_sealed(loop, connection, script, data),
-        .alert => network().alerts_heard[connection.server] +|= 1,
+        .alert => network().alerts_received[connection.server] +|= 1,
         .nothing, .close => {},
     }
     consume(connection, whole);
@@ -222,8 +222,8 @@ fn answer_record(loop: *Loop, connection: *network_module.Connection) bool {
 }
 
 fn write_inbound_step(loop: *Loop, connection: *network_module.Connection, script: *const server.Script, step: tls_module.Step) void {
-    const room = connection.inbound.len - connection.inbound_len;
-    if (room < constants.tls_record_header_bytes + 1) return;
+    const space = connection.inbound.len - connection.inbound_len;
+    if (space < constants.tls_record_header_bytes + 1) return;
     connection.inbound_len += tls_module.write_step(step, connection.inbound[connection.inbound_len..]);
     connection.available_at_ns = loop.now_ns + script.delay_ns_min;
 }
@@ -238,8 +238,8 @@ fn answer_sealed(loop: *Loop, connection: *network_module.Connection, script: *c
     var frame: [limits.tls_payload_bytes_max]u8 = undefined;
     const answer = server.respond(script, &connection.peer, data[prefix..], true, draw(loop), frame[prefix..]) orelse return;
     wire.header.write_message_len(frame[0..prefix], @intCast(answer.len));
-    const room = connection.inbound.len - connection.inbound_len;
-    if (room < constants.tls_record_header_bytes + prefix + answer.len) return;
+    const space = connection.inbound.len - connection.inbound_len;
+    if (space < constants.tls_record_header_bytes + prefix + answer.len) return;
     connection.inbound_len += tls_module.write_record(constants.tls_content_application, frame[0 .. prefix + answer.len], connection.inbound[connection.inbound_len..]);
     connection.available_at_ns = loop.now_ns + answer.delay_ns;
 }

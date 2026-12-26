@@ -48,7 +48,7 @@ fn ask(harness: *Harness, reply: fixtures.Reply) !void {
 }
 
 /// The cause `what` from the server at `server_index`.
-fn from(server_index: u8, what: Cause.What) ?Cause {
+fn from(server_index: u8, what: Cause.Kind) ?Cause {
     return .{ .server_index = server_index, .what = what };
 }
 

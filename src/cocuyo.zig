@@ -142,7 +142,7 @@ pub const limits = struct {
     /// the TCP length prefix. 12 + 255 + 4 + 55 + 4 is 330, padded to 384, and 2 more
     /// (docs/design.md §21).
     pub const query_bytes_max = core.limits.query_bytes_max;
-    /// The rdata buffer of one lookup: one UDP payload of `udp_payload_bytes_default` with room for
+    /// The rdata buffer of one lookup: one UDP payload of `udp_payload_bytes_default` with space for
     /// the names written out in full on the way in, each of which can grow from a two-octet
     /// pointer to `name_bytes_max`. A TCP answer that does not fit sets `truncated`
     /// (docs/design.md §19).
@@ -150,11 +150,11 @@ pub const limits = struct {
     /// The most addresses one `Answer` hands out, which sizes a consumer's copy of them. A larger
     /// round-robin name sets `Answer.truncated` (docs/design.md §17.4: not measured).
     pub const addresses_max = core.limits.addresses_max;
-    /// The most servers a configuration may name. glibc's MAXNS is 3; 8 leaves room and still
+    /// The most servers a configuration may name. glibc's MAXNS is 3; 8 leaves space and still
     /// bounds every loop over the list.
     pub const servers_max = core.limits.servers_max;
     /// The pins one TLS server may carry: a primary pin and the backup RFC 7858 §4.2 asks to deploy
-    /// with it, each with room to rotate. It is also chapulin's own bound (docs/design.md §21).
+    /// with it, each with space to rotate. It is also chapulin's own bound (docs/design.md §21).
     pub const spki_pins_max = core.limits.spki_pins_max;
 };
 

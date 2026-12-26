@@ -72,7 +72,7 @@ fn release_current(self: anytype, index: usize, now_ns: u64) void {
 }
 
 /// One lookup fewer on the connection in slot `at` for its current try. When none stays during a
-/// query's send, the shut cancels that send (§16 decision 53), and a keeper hears it ends.
+/// query's send, the shut cancels that send (§16 decision 53), and a keeper learns that it ends.
 fn leave(self: anytype, at: u8, now_ns: u64) void {
     const connection = &self.connections[at];
     assert(connection.users >= 1);
@@ -89,11 +89,11 @@ fn leave_kept(self: anytype, at: u8, now_ns: u64) void {
     if (connection.users == 0 and connection.keepers == 0) connection.idle_since_ns = now_ns;
 }
 
-/// Ends the connection in slot `at`, which the engine closes itself: to make room, or at the last
-/// leave during a query's send. Each lookup that stays on it for an open try hears `local` first:
+/// Ends the connection in slot `at`, which the engine closes itself: to make space, or at the last
+/// leave during a query's send. Each lookup that stays on it for an open try receives `local` first:
 /// no server took part, so its tries there close and no server failed (the stream's rule 5).
 pub fn shut_telling(self: anytype, at: u8, now_ns: u64) void {
-    tell_failed(self, at, .local, now_ns);
+    notify_failed(self, at, .local, now_ns);
     tcp.shut(self, at);
 }
 
@@ -127,7 +127,7 @@ pub fn promote(self: anytype, index: usize, server: u8) bool {
 }
 
 /// The lookup leaves each connection it stays on whose try has closed: answered, failed, or ended
-/// with the lookup. A datagram try that closed owes its socket nothing more.
+/// with the lookup. A datagram try that closed has to send its socket nothing more.
 fn tidy(self: anytype, index: usize, now_ns: u64) void {
     const lookup = self.resolver.lookup_of(self.handles[index]);
     for (&self.kept.conns[index], 0..) |*held, server| {
@@ -148,7 +148,7 @@ pub fn tidy_at(self: anytype, at: u8, now_ns: u64) void {
     const server = connection.server;
     for (&self.kept.conns, 0..) |*held, index| {
         if (held[server] != at) continue;
-        // A freed slot's handle names no lookup, so the slot is read first, as in `tell_failed`.
+        // A freed slot's handle names no lookup, so the slot is read first, as in `notify_failed`.
         if (self.slots[index].occupied and
             self.resolver.lookup_of(self.handles[index]).earlier_try_at(server, .stream) != null) continue;
         held[server] = null;
@@ -157,9 +157,9 @@ pub fn tidy_at(self: anytype, at: u8, now_ns: u64) void {
 }
 
 /// The connection in slot `at` failed, for `reason`: each lookup that stays on it for an open try
-/// hears so, and is off it (the stream's rule 5). That closes each such try, and the failure is the
+/// learns it, and is off it (the stream's rule 5). That closes each such try, and the failure is the
 /// connection's server's.
-pub fn tell_failed(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) void {
+pub fn notify_failed(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) void {
     const connection = &self.connections[at];
     const server = connection.server;
     for (&self.kept.conns, 0..) |*held, index| {
@@ -173,8 +173,8 @@ pub fn tell_failed(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) vo
     assert(connection.keepers == 0);
 }
 
-/// What a keeper of the connection to `server` hears when that connection ends for `reason`. Its
-/// try went out while the connection was up, so it hears `closed`, whatever reason fits the
+/// What a keeper of the connection to `server` receives when that connection ends for `reason`. Its
+/// try went out while the connection was up, so it receives `closed`, whatever reason fits the
 /// connection's state now: `handshake` for one that closes is no reason of its try's. A close the
 /// engine made itself is `local`, which names no server (docs/design.md §19 step 13, the stream's
 /// rule 5; the owner's ruling of 2026-11-08, "Keepers hear .closed"). A later pass that waits on
@@ -183,9 +183,9 @@ pub fn tell_failed(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) vo
 fn keeper_reason(self: anytype, index: usize, server: u8, reason: cocuyo.Reason) cocuyo.Reason {
     const lookup = self.resolver.lookup_of(self.handles[index]);
     const waits_here = lookup.is_on_stream() and lookup.server_slot() == server;
-    const heard: cocuyo.Reason = if (reason == .local and !waits_here) .local else .closed;
-    assert(heard == .closed or heard == .local);
-    return heard;
+    const reported: cocuyo.Reason = if (reason == .local and !waits_here) .local else .closed;
+    assert(reported == .closed or reported == .local);
+    return reported;
 }
 
 // Datagrams.
@@ -201,7 +201,7 @@ pub fn note_sent(self: anytype, index: usize, server: u8, epoch: u32) void {
 
 /// Whether an open earlier datagram try of a lookup went out from `server`'s socket of `epoch`,
 /// which then stays open for its answer (the datagram's rule 4).
-pub fn owes(self: anytype, server: u8, epoch: u32) bool {
+pub fn has_open_try(self: anytype, server: u8, epoch: u32) bool {
     for (self.slots[0..], 0..) |*slot, index| {
         if (!slot.occupied) continue;
         const held = self.kept.epochs[index][server] orelse continue;

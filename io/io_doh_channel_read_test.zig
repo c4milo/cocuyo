@@ -3,7 +3,7 @@
 //! whole records back to back. Some lengths put many whole records in one chunk. Others leave a
 //! long partial record before a chunk, or put a short record after two full ones. The test plays
 //! the engine, as `io_doh_channel_test.zig` does. Each chunk goes to the type, then the type is
-//! read as the engine's `hear` reads it. After each read no whole record stays in the buffer. So
+//! read as the engine's `next_event` reads it. After each read no whole record stays in the buffer. So
 //! the next chunk finds a partial record at most, and fits beside it.
 const std = @import("std");
 const assert = std.debug.assert;
@@ -19,31 +19,31 @@ const limits = rig.limits;
 
 /// The requests a test has in flight: one for each of the pair's answer buffers.
 const requests: usize = 2;
-/// The most that one read takes, as the engine's `hear` takes it. That is an end for each request,
+/// The most that one read takes, as the engine's `next_event` takes it. That is an end for each request,
 /// and `channel_events_max` of the channel's own (`io/limits.zig`).
 const events_per_read_max: usize = requests + io.limits.channel_events_max;
 
-/// The room for a record of 2^14 octets of plaintext and nothing after it (RFC 9846 §5.2).
+/// The space for a record of 2^14 octets of plaintext and nothing after it (RFC 9846 §5.2).
 const full_record_bytes: usize = limits.record_plaintext_bytes_max + io.constants.tls_record_overhead_bytes;
-/// The plaintext of a short record after two full ones, in each of two lists, and the room for it.
+/// The plaintext of a short record after two full ones, in each of two lists, and the space for it.
 const short_plaintext_bytes: usize = 1_000;
 const longer_short_plaintext_bytes: usize = 1_500;
 const short_after_full_bytes = [_]usize{
     short_plaintext_bytes + io.constants.tls_record_overhead_bytes,
     longer_short_plaintext_bytes + io.constants.tls_record_overhead_bytes,
 };
-/// The room for a record of 78 octets of plaintext. About twenty such records fill one chunk.
+/// The space for a record of 78 octets of plaintext. About twenty such records fill one chunk.
 const short_record_bytes: usize = 100;
 
-/// The room that the server writes into, call after call, in each run. Each record is at most as
-/// long as its room. A run takes one list, and starts it again at its end:
+/// The space that the server writes into, call after call, in each run. Each record is at most as
+/// long as its space. A run takes one list, and starts it again at its end:
 ///
-/// - One room alone: a record at its longest, one past the engine's chunk, one short of it, or
+/// - One space alone: a record at its longest, one past the engine's chunk, one short of it, or
 ///   one of 100 octets.
 /// - Two full records, then a short one. Over HTTP/2, the first full record holds the HEADERS
 ///   frame of the first answer, and most of its first DATA frame. The second full record ends
 ///   that frame and holds most of the next. The short record comes whole in the chunk that ends
-///   the second. It does not fit beside the second in colibri's room, so it opens in a second
+///   the second. It does not fit beside the second in colibri's space, so it opens in a second
 ///   pass of the read.
 const patterns = [_][]const usize{
     &.{limits.output_bytes_max},
@@ -107,7 +107,7 @@ fn whole_records(octets: []const u8) usize {
     return count;
 }
 
-/// Reads the type as the engine's `hear` reads it. A sound stream says less than the bound, so the
+/// Reads the type as the engine's `next_event` reads it. A sound stream says less than the bound, so the
 /// read ends with nothing more to say and leaves nothing for the next read.
 fn read(pair: *rig.Pair) !void {
     for (0..events_per_read_max) |_| {
@@ -117,7 +117,7 @@ fn read(pair: *rig.Pair) !void {
     return error.ReadBoundReached;
 }
 
-/// How the server's octets reach the type: in records whose rooms follow `pattern`, in the engine's
+/// How the server's octets reach the type: in records whose spaces follow `pattern`, in the engine's
 /// chunks. With `stray`, a datagram that colibri takes and says nothing of comes before each chunk.
 const Delivery = struct { pattern: []const usize, stray: bool = false };
 
@@ -140,7 +140,7 @@ fn deliver(pair: *rig.Pair, chunk: []const u8, stray: bool, tally: *Tally) !void
     try testing.expectEqual(@as(usize, 0), pair.doh.inbound_len);
 }
 
-/// What the TCP link owes goes to the server. What the server owes comes back as `delivery` says,
+/// What the TCP link has to send goes to the server. What the server has to send comes back as `delivery` says,
 /// with a read after each chunk.
 fn carry(pair: *rig.Pair, answer_length: *usize, delivery: Delivery, burst: []u8, tally: *Tally) !void {
     const pattern = delivery.pattern;
@@ -151,8 +151,8 @@ fn carry(pair: *rig.Pair, answer_length: *usize, delivery: Delivery, burst: []u8
     var down: usize = 0;
     // Bounded: each pass writes an octet at least, or stops.
     for (0..burst.len) |call| {
-        const room = @min(pattern[call % pattern.len], burst.len - down);
-        const sent = if (room == 0) 0 else pair.server.send(burst[down..][0..room], answerer, pair.now_ns);
+        const space = @min(pattern[call % pattern.len], burst.len - down);
+        const sent = if (space == 0) 0 else pair.server.send(burst[down..][0..space], answerer, pair.now_ns);
         if (sent == 0) break;
         down += sent;
     }
@@ -183,7 +183,7 @@ fn exchange(pair: *rig.Pair, answer_length: *usize, delivery: Delivery, burst: [
 fn expect_answers(pair: *const rig.Pair, answer_length: usize) !void {
     var expected: [rig.query.len]u8 = rig.query;
     expected[rig.flags_at] |= rig.qr_bit;
-    for (pair.said[0..pair.said_len]) |event| {
+    for (pair.events[0..pair.event_count]) |event| {
         if (event != .finished) continue;
         const message = (if (event.finished.result == .answer) event.finished.result.answer else return error.NoAnswer).message;
         try testing.expectEqual(answer_length, message.len);
@@ -204,8 +204,8 @@ fn run(protocols_given: rig.Protocols, delivery: Delivery, answer_length: usize,
 
 test "whole records back to back leave the buffer with the read after each chunk, so the next chunk fits beside a partial record" {
     // Decision 41's rule at the DoH channel (c4milo/cocuyo#44). Over HTTP/2 colibri holds a
-    // partial frame and room for a record. Over HTTP/1.1 it holds a partial head of a usual length
-    // and room for a record. A read goes on until the channel says nothing more. So no whole record
+    // partial frame and space for a record. Over HTTP/1.1 it holds a partial head of a usual length
+    // and space for a record. A read goes on until the channel says nothing more. So no whole record
     // waits for the next chunk.
     const burst = try testing.allocator.alloc(u8, burst_bytes);
     defer testing.allocator.free(burst);
@@ -217,7 +217,7 @@ test "whole records back to back leave the buffer with the read after each chunk
     }
     // The runs put whole records back to back in a chunk, and a long partial record before a chunk.
     // With the chunk, that partial record passed a record at its longest. So the chunk used the
-    // room that decision 41 gives it.
+    // space that decision 41 gives it.
     try testing.expect(tally.back_to_back > 0);
     try testing.expect(tally.most > limits.record_bytes_max);
     try testing.expect(tally.most <= limits.stream_bytes_max);
@@ -245,7 +245,7 @@ comptime {
     assert(head_bytes_longest > client.constants.limits.frame_len_max);
     assert(head_bytes_longest > client.constants.limits.stream_output_len_min);
 }
-/// A head longer than colibri v0.6.0's room held beside a full record, 16,632 octets
+/// A head longer than colibri v0.6.0's space held beside a full record, 16,632 octets
 /// (docs/design.md §17 question 52).
 const head_bytes_long: usize = 20_000;
 /// The plaintext of the first record in the probe of 2026-10-17 (docs/mutations.md, The DoH
@@ -291,8 +291,8 @@ fn raw_answer(out: []u8, length: usize) []const u8 {
 /// The response the raw server sends: the case's head, then the answer.
 const RawResponse = struct { head: []const u8, content: []const u8, lengths: []const usize };
 
-/// What the TCP link owes goes to the raw server, which answers once the heads it waits for are
-/// whole. What it owes comes back in the engine's chunks, with a read after each.
+/// What the TCP link has to send goes to the raw server, which answers once the heads it waits for are
+/// whole. What it has to send comes back in the engine's chunks, with a read after each.
 fn carry_raw(pair: *rig.Pair, raw: *raw_module.RawServer, response: RawResponse, burst: []u8, tally: *Tally) !void {
     _ = pair.doh.datagram(&pair.wire, pair.now_ns);
     const up = pair.doh.output(&pair.wire, pair.now_ns);
@@ -324,7 +324,7 @@ fn exchange_raw(pair: *rig.Pair, raw: *raw_module.RawServer, response: RawRespon
 
 test "a head longer than colibri v0.6.0 held beside a record arrives whole over HTTP/1.1, and is answered" {
     // c4milo/cocuyo#44 and docs/design.md §17 question 52: colibri v0.6.0 kept 33,033 octets of
-    // room. After 16,632 octets of a head, a full record did not fit, and the next chunks ended the
+    // space. After 16,632 octets of a head, a full record did not fit, and the next chunks ended the
     // link. colibri v0.8.0 keeps its longest partial head and one record more.
     const burst = try testing.allocator.alloc(u8, burst_bytes);
     defer testing.allocator.free(burst);

@@ -839,7 +839,7 @@
         .id = "FR8",
         .what = "a response ignored for an rcode cocuyo does not know resets the count, and without a COOKIE option starts the silence",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    const rcode = wire.Rcode.from_bits(bits) orelse return .ignored;", .new = "    const rcode = wire.Rcode.from_bits(bits) orelse {\n        heard(self, accepted.cookie, null, now_ns);\n        return .ignored;\n    };" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    const rcode = wire.Rcode.from_bits(bits) orelse return .ignored;", .new = "    const rcode = wire.Rcode.from_bits(bits) orelse {\n        record_response(self, accepted.cookie, null, now_ns);\n        return .ignored;\n    };" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -848,16 +848,16 @@
         .id = "FR9",
         .what = "a response ignored for a malformed answer section resets the count, and without a COOKIE option starts the silence",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "            return .accepted;\n        }\n        return .ignored;\n    };", .new = "            return .accepted;\n        }\n        heard(self, accepted.cookie, null, now_ns);\n        return .ignored;\n    };" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "            return .accepted;\n        }\n        return .ignored;\n    };", .new = "            return .accepted;\n        }\n        record_response(self, accepted.cookie, null, now_ns);\n        return .ignored;\n    };" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
     .{
         .section = "SERVFAIL, REFUSED and NOTIMP counted against the server",
         .id = "FR10",
-        .what = "the server's state hears the answer after the lookup moves on, so another server is charged",
+        .what = "the server's state receives the answer after the lookup moves on, so another server is charged",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    heard(self, accepted.cookie, cause_of(self, action, rcode), now_ns);\n    switch (action) {", .new = "    const cause = cause_of(self, action, rcode);\n    defer heard(self, accepted.cookie, cause, now_ns);\n    switch (action) {" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    record_response(self, accepted.cookie, cause_of(self, action, rcode), now_ns);\n    switch (action) {", .new = "    const cause = cause_of(self, action, rcode);\n    defer record_response(self, accepted.cookie, cause, now_ns);\n    switch (action) {" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -866,7 +866,7 @@
         .id = "FR11",
         .what = "a CNAME chain too long, the server's answer, leaves the count as it stood",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "            heard(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);", .new = "            self.fail(core.Error.ChainTooLong);" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "            record_response(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);", .new = "            self.fail(core.Error.ChainTooLong);" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -875,7 +875,7 @@
         .id = "FR12",
         .what = "a truncated answer over UDP leaves the count as it stood",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "        heard(self, accepted.cookie, null, now_ns);\n        // An earlier try's TC=1", .new = "        // An earlier try's TC=1" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "        record_response(self, accepted.cookie, null, now_ns);\n        // An earlier try's TC=1", .new = "        // An earlier try's TC=1" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -1120,11 +1120,11 @@
         .what = "a response ignored for a malformed answer section teaches no server cookie: the cookie of an answer to collect waits for its answer section",
         .edits = .{
             .{ .file = "src/resolver/lookup_response.zig", .old = "    cookies.learn(self, accepted.cookie);\n    // Truncation over UDP", .new = "    // Truncation over UDP" },
-            .{ .file = "src/resolver/lookup_response.zig", .old = "        heard(self, accepted.cookie, null, now_ns);\n        // An earlier try's TC=1", .new = "        cookies.learn(self, accepted.cookie);\n        heard(self, accepted.cookie, null, now_ns);\n        // An earlier try's TC=1" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "        record_response(self, accepted.cookie, null, now_ns);\n        // An earlier try's TC=1", .new = "        cookies.learn(self, accepted.cookie);\n        record_response(self, accepted.cookie, null, now_ns);\n        // An earlier try's TC=1" },
             .{ .file = "src/resolver/lookup_response.zig", .old = "    const rcode = wire.Rcode.from_bits(bits) orelse return .ignored;", .new = "    const rcode = wire.Rcode.from_bits(bits) orelse {\n        cookies.learn(self, accepted.cookie);\n        return .ignored;\n    };" },
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    heard(self, accepted.cookie, cause_of(self, action, rcode), now_ns);", .new = "    cookies.learn(self, accepted.cookie);\n    heard(self, accepted.cookie, cause_of(self, action, rcode), now_ns);" },
-            .{ .file = "src/resolver/lookup_response.zig", .old = "            heard(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);", .new = "            cookies.learn(self, accepted.cookie);\n            heard(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);" },
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    heard(self, accepted.cookie, null, now_ns);\n    // A name the chain moved to", .new = "    cookies.learn(self, accepted.cookie);\n    heard(self, accepted.cookie, null, now_ns);\n    // A name the chain moved to" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    record_response(self, accepted.cookie, cause_of(self, action, rcode), now_ns);", .new = "    cookies.learn(self, accepted.cookie);\n    record_response(self, accepted.cookie, cause_of(self, action, rcode), now_ns);" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "            record_response(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);", .new = "            cookies.learn(self, accepted.cookie);\n            record_response(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    record_response(self, accepted.cookie, null, now_ns);\n    // A name the chain moved to", .new = "    cookies.learn(self, accepted.cookie);\n    record_response(self, accepted.cookie, null, now_ns);\n    // A name the chain moved to" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -3863,7 +3863,7 @@
         .id = "YX10",
         .what = "a failure that is not negative decides before NameNotFound in AddressLookup",
         .edits = .{
-            .{ .file = "src/resolver/address_lookup_walk.zig", .old = "    if (said_not_found(&self.a) or said_not_found(&self.aaaa)) return next_candidate(self);\n    if (hard_failure(self)) |failure| return end_failed_with(self, failure);\n", .new = "    if (hard_failure(self)) |failure| return end_failed_with(self, failure);\n    if (said_not_found(&self.a) or said_not_found(&self.aaaa)) return next_candidate(self);\n" },
+            .{ .file = "src/resolver/address_lookup_walk.zig", .old = "    if (is_not_found(&self.a) or is_not_found(&self.aaaa)) return next_candidate(self);\n    if (hard_failure(self)) |failure| return end_failed_with(self, failure);\n", .new = "    if (hard_failure(self)) |failure| return end_failed_with(self, failure);\n    if (is_not_found(&self.a) or is_not_found(&self.aaaa)) return next_candidate(self);\n" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4007,7 +4007,7 @@
         .id = "VL3",
         .what = "a bogus message is acted on",
         .edits = .{
-            .{ .file = "src/resolver/lookup_validate.zig", .old = "        .bogus => {\n            rejected(self, heard, now_ns);\n            return .moved;\n        },", .new = "        .bogus => return .{ .act = .{} }," },
+            .{ .file = "src/resolver/lookup_validate.zig", .old = "        .bogus => {\n            rejected(self, recorder, now_ns);\n            return .moved;\n        },", .new = "        .bogus => return .{ .act = .{} }," },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4016,7 +4016,7 @@
         .id = "VL4",
         .what = "a message whose keys are wanted is acted on",
         .edits = .{
-            .{ .file = "src/resolver/lookup_validate.zig", .old = "        .keys_wanted => {\n            wait_for_keys(self, heard, now_ns);\n            return .moved;\n        },", .new = "        .keys_wanted => return .{ .act = .{} }," },
+            .{ .file = "src/resolver/lookup_validate.zig", .old = "        .keys_wanted => {\n            wait_for_keys(self, recorder, now_ns);\n            return .moved;\n        },", .new = "        .keys_wanted => return .{ .act = .{} }," },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4052,7 +4052,7 @@
         .id = "VL8",
         .what = "a bogus message over a stream keeps no cause",
         .edits = .{
-            .{ .file = "src/resolver/lookup_validate.zig", .old = "        heard.of(self, .bogus, now_ns);\n        self.next_server(now_ns);", .new = "        heard.of(self, null, now_ns);\n        self.next_server(now_ns);" },
+            .{ .file = "src/resolver/lookup_validate.zig", .old = "        recorder.of(self, .bogus, now_ns);\n        self.next_server(now_ns);", .new = "        recorder.of(self, null, now_ns);\n        self.next_server(now_ns);" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4070,7 +4070,7 @@
         .id = "VL10",
         .what = "a lookup waits for keys past key_asks_max",
         .edits = .{
-            .{ .file = "src/resolver/lookup_validate.zig", .old = "    if (self.conjunctions.key_asks >= limits.key_asks_max) return rejected(self, heard, now_ns);", .new = "    if (self.conjunctions.key_asks > limits.key_asks_max) return rejected(self, heard, now_ns);" },
+            .{ .file = "src/resolver/lookup_validate.zig", .old = "    if (self.conjunctions.key_asks >= limits.key_asks_max) return rejected(self, recorder, now_ns);", .new = "    if (self.conjunctions.key_asks > limits.key_asks_max) return rejected(self, recorder, now_ns);" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4322,7 +4322,7 @@
         .id = "TK5",
         .what = "an earlier try's bogus message moves the server",
         .edits = .{
-            .{ .file = "src/resolver/lookup_validate.zig", .old = "    if (self.hearing_earlier) return heard.of(self, .bogus, now_ns);\n", .new = "" },
+            .{ .file = "src/resolver/lookup_validate.zig", .old = "    if (self.hearing_earlier) return recorder.of(self, .bogus, now_ns);\n", .new = "" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4467,7 +4467,7 @@
     .{
         .section = "The cache's one buffer and its chunks (§16 decision 69)",
         .id = "BF3",
-        .what = "bytes_for leaves no room to align the buffer",
+        .what = "bytes_for leaves no space to align the buffer",
         .edits = .{
             .{ .file = "src/cache/cache_storage.zig", .old = "    return constants.memory_alignment - 1 + scratch_bytes + entries * @sizeOf(Slot) +", .new = "    return scratch_bytes + entries * @sizeOf(Slot) +" },
         },
@@ -4589,7 +4589,7 @@
         .id = "BF15",
         .what = "the hand evicts the entry a put in place keeps",
         .edits = .{
-            .{ .file = "src/cache/cache_sweep.zig", .old = "        if (index == room.keep) {", .new = "        if (false and index == room.keep) {" },
+            .{ .file = "src/cache/cache_sweep.zig", .old = "        if (index == space.keep) {", .new = "        if (false and index == space.keep) {" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
@@ -4597,9 +4597,9 @@
     .{
         .section = "The cache's one buffer and its chunks (§16 decision 69)",
         .id = "BF16",
-        .what = "a put takes a free slot as room enough, whatever chunks it needs",
+        .what = "a put takes a free slot as space enough, whatever chunks it needs",
         .edits = .{
-            .{ .file = "src/cache/cache_sweep.zig", .old = "    if (room.slot and self.free == none) return false;", .new = "    if (room.slot) return self.free != none;" },
+            .{ .file = "src/cache/cache_sweep.zig", .old = "    if (space.slot and self.free == none) return false;", .new = "    if (space.slot) return self.free != none;" },
         },
         .caught_by = .{ .step = "test-cache" },
     },
@@ -4609,7 +4609,7 @@
         .id = "BF17",
         .what = "the hand stops when one chunk is free, whatever chunks the put needs",
         .edits = .{
-            .{ .file = "src/cache/cache_sweep.zig", .old = "    return self.pool.free_count >= room.chunks;", .new = "    return self.pool.free_count >= 1;" },
+            .{ .file = "src/cache/cache_sweep.zig", .old = "    return self.pool.free_count >= space.chunks;", .new = "    return self.pool.free_count >= 1;" },
         },
         .caught_by = .{ .step = "test-cache" },
     },

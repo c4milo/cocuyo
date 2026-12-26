@@ -1,4 +1,4 @@
-//! The tests of the room a put makes in the pool (docs/design.md §16 decision 69): the hand runs
+//! The tests of the space a put makes in the pool (docs/design.md §16 decision 69): the hand runs
 //! until a put has its chunks, a put in place keeps its place, and a freed chunk serves before a
 //! fresh one. `cache_sweep.zig` drives the hand over entries of one chunk each.
 const std = @import("std");

@@ -345,7 +345,7 @@ test "a numeric host is answered at once, mapped or refused by family, and numer
     try testing.expectEqual(core.Error.NameNotFound, rig.lookup.outcome().?.failed.err);
 }
 
-test "a table that fills the room is an answer marked truncated, since more may exist" {
+test "a table that fills the space is an answer marked truncated, since more may exist" {
     var fixture: HostsFixture = .{};
     var octet: u8 = 0;
     while (octet < core.limits.address_lookup_addresses_max + 1) : (octet += 1) {

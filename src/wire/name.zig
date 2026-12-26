@@ -101,7 +101,7 @@ const Measure = struct {
         assert(self.len < core.limits.name_bytes_max);
     }
 
-    /// The root. Each label left room for it, so this is an assertion and not a check.
+    /// The root. Each label left space for it, so this is an assertion and not a check.
     fn terminate(self: *Measure) Error!void {
         assert(self.len < core.limits.name_bytes_max);
         self.len += 1;
@@ -338,7 +338,7 @@ test "skip refuses a name longer than 255 octets, as decode does" {
     try testing.expectError(Error.NameTooLong, skip(&most, header.len));
 }
 
-test "skip refuses labels that leave a pointer no room for the root its name ends in" {
+test "skip refuses labels that leave a pointer no space for the root its name ends in" {
     // A root at offset 12 for the pointer to reach: the shortest name a pointer can end in.
     const before = [_]u8{0} ** (core.constants.header_bytes + 1);
     const pointer = [_]u8{ constants.label_kind_pointer, @intCast(core.constants.header_bytes) };

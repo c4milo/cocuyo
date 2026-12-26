@@ -281,9 +281,9 @@ pub const Cache = struct {
             if (cache_chunks.chunks_of(slot.entry_bytes) == chunks) {
                 self.rewrite(slot, &entry, entry_bytes);
             } else {
-                // Its own chunks go back first, and the hand passes over it while it makes room.
+                // Its own chunks go back first, and the hand passes over it while it makes space.
                 self.pool.release(slot.first, cache_chunks.chunks_of(slot.entry_bytes));
-                cache_sweep.make_room(self, .{ .slot = false, .chunks = chunks, .keep = index }, now_ns);
+                cache_sweep.make_space(self, .{ .slot = false, .chunks = chunks, .keep = index }, now_ns);
                 self.keep(slot, &entry, entry_bytes);
             }
             slot.outcome = outcome;
@@ -291,7 +291,7 @@ pub const Cache = struct {
             slot.visited = true;
             return slot;
         }
-        cache_sweep.make_room(self, .{ .slot = true, .chunks = chunks, .keep = none }, now_ns);
+        cache_sweep.make_space(self, .{ .slot = true, .chunks = chunks, .keep = none }, now_ns);
         const index = self.acquire();
         cache_keys.insert(self.keys, hash, index) catch {
             // A chain past the probe bound: refused, and the slot goes back.
@@ -313,7 +313,7 @@ pub const Cache = struct {
         return slot;
     }
 
-    /// Writes `entry` into chunks of the pool, which holds room for it, and points `slot` at them.
+    /// Writes `entry` into chunks of the pool, which holds space for it, and points `slot` at them.
     fn keep(self: *Cache, slot: *Slot, entry: *const cache_encode.Entry, entry_bytes: usize) void {
         var writer = cache_chunks.Writer.init(&self.pool, entry_bytes);
         cache_encode.write(&writer, entry, .write);
@@ -374,7 +374,7 @@ test {
     _ = cache_storage;
     _ = cache_chunks;
     _ = @import("cache_encode_test.zig");
-    _ = @import("cache_room_test.zig");
+    _ = @import("cache_space_test.zig");
     _ = @import("cache_canonical_test.zig");
     _ = @import("cache_failure.zig");
     _ = @import("cache_hit_test.zig");

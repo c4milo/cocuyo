@@ -31,19 +31,19 @@ pub const Peer = struct {
     up: bool = false,
     offered: [limits.quic_alpn_bytes_max]u8 = undefined,
     offered_len: u8 = 0,
-    /// What it heard, which a test reads: the hellos that resumed, the cancels, and the close.
+    /// What it received, which a test reads: the hellos that resumed, the cancels, and the close.
     resumed: u16 = 0,
     cancels: u16 = 0,
     closed: bool = false,
 
     /// What the server does with one item: steps to write back, or a request to answer.
-    pub const Heard = union(enum) {
+    pub const Reaction = union(enum) {
         steps: struct { first: Kind, second: ?Kind = null },
         request: struct { stream: u32, bytes: []const u8 },
         nothing,
     };
 
-    pub fn hear(self: *Peer, behaviour: *const Behaviour, item: Item) Heard {
+    pub fn receive(self: *Peer, behaviour: *const Behaviour, item: Item) Reaction {
         switch (item.kind) {
             .hello, .hello_resumed => {
                 if (item.kind == .hello_resumed) self.resumed += 1;
@@ -65,7 +65,7 @@ pub const Peer = struct {
         return self.offered[0..self.offered_len];
     }
 
-    fn begin(self: *Peer, behaviour: *const Behaviour, alpn: []const u8) Heard {
+    fn begin(self: *Peer, behaviour: *const Behaviour, alpn: []const u8) Reaction {
         if (behaviour.refuse) return .{ .steps = .{ .first = .refused } };
         const kept = @min(alpn.len, self.offered.len);
         @memcpy(self.offered[0..kept], alpn[0..kept]);
@@ -74,7 +74,7 @@ pub const Peer = struct {
         return self.next_flight(behaviour);
     }
 
-    fn next_flight(self: *Peer, behaviour: *const Behaviour) Heard {
+    fn next_flight(self: *Peer, behaviour: *const Behaviour) Reaction {
         if (self.flights_left > 0) {
             self.flights_left -= 1;
             return .{ .steps = .{ .first = .flight } };

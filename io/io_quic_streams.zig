@@ -15,7 +15,7 @@ const StreamId = quic.StreamId;
 
 /// What a stream said: its answer, `len` octets long, which the call copied as far as `out` held,
 /// or its reset.
-pub const Said = union(enum) { answered: struct { stream: u64, len: usize }, reset: u64 };
+pub const StreamResult = union(enum) { answered: struct { stream: u64, len: usize }, reset: u64 };
 
 /// One request's stream: its bytes, kept while colibri may read them, and what it has told. A DoQ
 /// request is a query and its prefix.
@@ -25,9 +25,9 @@ pub fn Slot(comptime bytes_max: usize) type {
         id: u64 = 0,
         len: u16 = 0,
         bytes: [bytes_max]u8 = undefined,
-        /// The stream's end was read, which the engine heard unless it cancelled the stream: it is
+        /// The stream's end was read, which the engine received unless it cancelled the stream: it is
         /// nobody's to tell.
-        told: bool = false,
+        reported: bool = false,
         cancelled: bool = false,
         /// colibri reads its bytes no more: the server has them all, or the stream was reset.
         sent: bool = false,
@@ -60,8 +60,8 @@ pub fn Streams(comptime capacity: u16, comptime bytes_max: usize) type {
             cancel_stream(&self.slots, connection, stream_id);
         }
 
-        pub fn next(self: *Self, connection: *quic.Connection, out: []u8) ?Said {
-            return next_said(&self.slots, connection, out);
+        pub fn next(self: *Self, connection: *quic.Connection, out: []u8) ?StreamResult {
+            return next_result(&self.slots, connection, out);
         }
     };
 }
@@ -84,7 +84,7 @@ fn slot_of(slots: anytype, stream_id: u64) ?*std.meta.Elem(@TypeOf(slots)) {
 }
 
 /// A new stream carrying `bytes`, then FIN (RFC 9250 §4.2). Null when every slot is taken, or the
-/// server's stream credit or colibri's table has no room for one yet.
+/// server's stream credit or colibri's table has no space for one yet.
 fn open_stream(slots: anytype, connection: *quic.Connection, bytes: []const u8) error{Failed}!?u64 {
     assert(bytes.len <= cocuyo.limits.query_bytes_max);
     const slot = for (slots) |*slot| {
@@ -113,12 +113,12 @@ fn cancel_stream(slots: anytype, connection: *quic.Connection, stream_id: u64) v
 
 /// The first stream that has something to tell: an answer whole, or a reset. Cancelled streams are
 /// drained on the way.
-fn next_said(slots: anytype, connection: *quic.Connection, out: []u8) ?Said {
+fn next_result(slots: anytype, connection: *quic.Connection, out: []u8) ?StreamResult {
     for (slots) |*slot| {
         if (!slot.live) continue;
-        const said = hear(connection, slot, out);
+        const result = read_result(connection, slot, out);
         release_if_read(slot);
-        if (said) |told| return told;
+        if (result) |reported| return reported;
     }
     return null;
 }
@@ -127,30 +127,30 @@ fn next_said(slots: anytype, connection: *quic.Connection, out: []u8) ?Said {
 /// the server's reset, and colibri reads its bytes no more. A cancelled stream keeps its slot until
 /// then, or nothing reads what the server sent on it, and colibri keeps its place in the table.
 fn release_if_read(slot: anytype) void {
-    if (slot.told and slot.sent) slot.live = false;
+    if (slot.reported and slot.sent) slot.live = false;
 }
 
 fn release_if_done(slot: anytype) void {
-    if ((slot.told or slot.cancelled) and slot.sent) slot.live = false;
+    if ((slot.reported or slot.cancelled) and slot.sent) slot.live = false;
 }
 
-fn hear(connection: *quic.Connection, slot: anytype, out: []u8) ?Said {
+fn read_result(connection: *quic.Connection, slot: anytype, out: []u8) ?StreamResult {
     const id: StreamId = .{ .value = slot.id };
     const stream = switch (connection.streams.lookup(id)) {
         .live => |stream| stream,
         // Both halves ended, which a stream the engine was not told of cannot do.
         .closed, .unopened => {
             slot.sent = true;
-            const heard = slot.told or slot.cancelled;
-            slot.told = true;
-            return if (heard) null else .{ .reset = slot.id };
+            const was_reported = slot.reported or slot.cancelled;
+            slot.reported = true;
+            return if (was_reported) null else .{ .reset = slot.id };
         },
     };
     switch (stream.sending.state) {
         .data_recvd, .reset_sent, .reset_recvd => slot.sent = true,
         else => {},
     }
-    if (slot.told) return null;
+    if (slot.reported) return null;
     return switch (stream.receiving.state) {
         .data_recvd => answer(connection, slot, stream.receiving.final_size.?, out),
         .reset_recvd => ended(connection, slot),
@@ -161,22 +161,22 @@ fn hear(connection: *quic.Connection, slot: anytype, out: []u8) ?Said {
 /// The whole answer, copied as far as `out` holds, which ends the stream's receiving half (RFC 9000
 /// §3.2, "Data Read"). An answer longer than `out` fails the engine's connection, so what is past
 /// it is never read.
-fn answer(connection: *quic.Connection, slot: anytype, final_size: u64, out: []u8) ?Said {
+fn answer(connection: *quic.Connection, slot: anytype, final_size: u64, out: []u8) ?StreamResult {
     assert(out.len >= 1);
     const id: StreamId = .{ .value = slot.id };
     const window = out[0..@intCast(@min(out.len, @max(final_size, 1)))];
     _ = connection.read(id, window) catch return ended(connection, slot);
-    slot.told = true;
+    slot.reported = true;
     if (slot.cancelled) return null;
     return .{ .answered = .{ .stream = slot.id, .len = @intCast(final_size) } };
 }
 
 /// The server reset the stream: one read reports it, which ends the receiving half (RFC 9000
 /// §3.2, "Reset Read").
-fn ended(connection: *quic.Connection, slot: anytype) ?Said {
+fn ended(connection: *quic.Connection, slot: anytype) ?StreamResult {
     var nothing: [1]u8 = undefined;
     _ = connection.read(.{ .value = slot.id }, &nothing) catch {};
-    slot.told = true;
+    slot.reported = true;
     if (slot.cancelled) return null;
     return .{ .reset = slot.id };
 }

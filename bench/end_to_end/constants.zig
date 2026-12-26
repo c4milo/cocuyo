@@ -31,7 +31,7 @@ pub const datagram_bytes_max = cocuyo.constants.udp_payload_bytes_default;
 pub const record_head = [_]u8{ 0xc0, 0x0c, 0x00, 0x01, 0x00, 0x01 };
 pub const record_rdlength = [_]u8{ 0x00, 0x04 };
 
-/// The room a name takes as text: `h20000.example.` and its terminator.
+/// The space a name takes as text: `h20000.example.` and its terminator.
 pub const name_bytes = 32;
 
 /// The units the clock is converted with.
@@ -110,7 +110,7 @@ pub const socket_buffer_bytes = 4 * 1024 * 1024;
 /// JSON a client prints.
 pub const bytes_per_kib = 1024;
 pub const report_bytes_max = 512;
-/// The floor of the rivals' comparison (`floor_loop.zig`): the room of one query, `h<number>`
+/// The floor of the rivals' comparison (`floor_loop.zig`): the space of one query, `h<number>`
 /// with ten digits at most; what follows that label, `example`, the root, type A and class IN;
 /// and how long the floor waits for a reply before it counts every lookup out as failed.
 pub const floor_query_bytes_max = 48;
@@ -119,7 +119,7 @@ pub const floor_wait_ns_max = ns_per_s;
 /// The datagrams the rivals' responder reads, or answers, in one call on Linux. 128 queries then
 /// cost it four calls, where one call for each datagram cost 256.
 pub const responder_batch = 64;
-/// The room for `/proc/self/status`, where a client reads its peak resident set, `VmHWM`. The file
+/// The space for `/proc/self/status`, where a client reads its peak resident set, `VmHWM`. The file
 /// is about 1.5 KiB on Linux 6.
 pub const proc_status_bytes = 4096;
 /// The answers of cocuyo's cache in the rivals' comparison: hickory-resolver's default

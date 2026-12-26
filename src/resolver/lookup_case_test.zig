@@ -288,7 +288,7 @@ test "a reply in another case that check 6 refuses marks nothing" {
     try testing.expect(harness.servers.changes_case(0));
 }
 
-test "a reply in another case without the cookie its server owes marks nothing" {
+test "a reply in another case without the cookie its server has to send marks nothing" {
     // The server gave a server cookie, so the query carries the pair, and a response without a
     // COOKIE option "MUST be discarded" (RFC 7873 §5.3).
     var harness: fixtures.Harness = .{ .config = .{ .servers = &servers } };

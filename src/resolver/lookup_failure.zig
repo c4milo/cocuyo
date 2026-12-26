@@ -70,9 +70,9 @@ pub const Cause = struct {
     /// counts. That field names the server the lookup was on at its end, which after the last pass
     /// is the first of the order, so it does not name this one.
     server_index: u8,
-    what: What,
+    what: Kind,
 
-    pub const What = union(enum) {
+    pub const Kind = union(enum) {
         /// The rcode of a response that failed the server, never NOERROR or NXDOMAIN. It is one
         /// of:
         ///
@@ -155,7 +155,7 @@ pub const Held = struct {
     pub const none: Held = .{ .server_index = 0, .what = .none };
 
     /// `what` from the server at `server_index`.
-    pub fn of(server_index: u8, what: Cause.What) Held {
+    pub fn of(server_index: u8, what: Cause.Kind) Held {
         return switch (what) {
             .rcode => |rcode| .{ .server_index = server_index, .what = .{ .rcode = rcode } },
             .reason => |reason| .{ .server_index = server_index, .what = .{ .reason = reason } },
@@ -179,13 +179,13 @@ pub const Held = struct {
 
 /// Keeps `what` as the cause, from the server the lookup is on (docs/design.md §5, The cause of a
 /// failure).
-pub fn keep(self: *Lookup, what: Cause.What) void {
+pub fn keep(self: *Lookup, what: Cause.Kind) void {
     keep_at(self, self.server_slot(), what);
 }
 
 /// As `keep`, for the configured server `slot`, which an earlier try went to and which the lookup
 /// need not be on now (docs/design.md §5, Tries kept open).
-pub fn keep_at(self: *Lookup, slot: u8, what: Cause.What) void {
+pub fn keep_at(self: *Lookup, slot: u8, what: Cause.Kind) void {
     assert(!self.is_settled());
     assert(slot < self.config.servers.len);
     self.cause = Held.of(slot, what);

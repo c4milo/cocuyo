@@ -16,28 +16,28 @@ const none = cache.none;
 
 /// What a put needs before it writes: a free slot when it is new, and the chunks of its entry. A
 /// put in place keeps its slot, and the hand passes over it.
-pub const Room = struct {
+pub const Needed = struct {
     slot: bool,
     chunks: u32,
     keep: u16,
 };
 
-/// Whether the cache holds `room` free.
-fn has_room(self: *const cache.Cache, room: Room) bool {
-    if (room.slot and self.free == none) return false;
-    return self.pool.free_count >= room.chunks;
+/// Whether the cache holds `space` free.
+fn has_space(self: *const cache.Cache, space: Needed) bool {
+    if (space.slot and self.free == none) return false;
+    return self.pool.free_count >= space.chunks;
 }
 
 /// Frees what a put needs. From where the hand stopped, or the oldest entry, toward the newest:
 /// an expired entry is evicted on sight; a visited one has its bit cleared and stays; an unvisited
-/// one is evicted. The hand goes on until the put has its room, so a large entry may evict several
+/// one is evicted. The hand goes on until the put has its space, so a large entry may evict several
 /// small ones. One pass clears every bit, and the next evicts each entry it meets but the one kept,
 /// after which the pool is free but for nothing: so twice the slot count bounds the walk, and the
 /// bound is asserted rather than trusted (`limits.sweep_steps_max`).
-pub fn make_room(self: *cache.Cache, room: Room, now_ns: u64) void {
-    assert(room.chunks >= 1 and room.chunks <= limits.chunks_per_entry_max);
-    assert(room.slot == (room.keep == none));
-    if (has_room(self, room)) return;
+pub fn make_space(self: *cache.Cache, space: Needed, now_ns: u64) void {
+    assert(space.chunks >= 1 and space.chunks <= limits.chunks_per_entry_max);
+    assert(space.slot == (space.keep == none));
+    if (has_space(self, space)) return;
     assert(self.order.len >= 1);
     var index = if (self.hand == none) self.order.oldest else self.hand;
     const bound = limits.sweep_steps_max(self.slots.len);
@@ -45,14 +45,14 @@ pub fn make_room(self: *cache.Cache, room: Room, now_ns: u64) void {
     while (steps < bound) : (steps += 1) {
         const slot = &self.slots[index];
         assert(slot.occupied);
-        if (index == room.keep) {
+        if (index == space.keep) {
             index = self.order.after(self.slots, index);
             continue;
         }
         if (now_ns >= slot.expires_ns or !slot.visited) {
             self.hand = index;
             cache_entry.evict(self, index);
-            if (has_room(self, room)) return;
+            if (has_space(self, space)) return;
             // The entry kept is in the order, so the hand rests on an entry.
             assert(self.hand != none);
             index = self.hand;

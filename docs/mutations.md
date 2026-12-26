@@ -85,7 +85,7 @@ eleven `CAUGHT` — three only after the tests and fixtures they needed were wri
 | R5 | an rdata name need not fill its rdata | RFC 1035 §3.3 | the padded and short rdata fixtures | CAUGHT |
 | R6 | a record is taken whatever its owner | RFC 5452 §6 | the injected-record fixture | CAUGHT |
 | R7 | the CNAME chain bound is doubled | RFC 1034 §3.6.2, §12 | the hop-bound test | CAUGHT |
-| R8 | records are taken with no room left | §9 | **the seventeen-record fixture** | CAUGHT |
+| R8 | records are taken with no space left | §9 | **the seventeen-record fixture** | CAUGHT |
 | R9 | the TTL reported is the largest | §4 `Answer.ttl_seconds` | **the fixture's TTLs, made to differ** | CAUGHT |
 | R10 | a response with two questions is accepted | RFC 1035 §4.1.2 | the qdcount test | CAUGHT |
 | R11 | a moved chain reports no_data | §5 CNAME policy | the chain-incomplete test | CAUGHT |
@@ -416,7 +416,7 @@ thirty-two `CAUGHT` — one after its fixture was rewritten.
 | D21 | the MX layout has no name | RFC 3597 §4 | the copy test, by the pointer left in | CAUGHT |
 | D22 | the copy ignores octets after the last field | RFC 1035 §3.3 | the trailing-octet test | CAUGHT |
 | D23 | a name may run past its record | the record's bounds | **the SVCB-into-next-record test** | CAUGHT |
-| D24 | the copy never checks its room | the buffer | the does-not-fit test, by the crash | CAUGHT |
+| D24 | the copy never checks its space | the buffer | the does-not-fit test, by the crash | CAUGHT |
 | D25 | an ANY question follows a CNAME | RFC 1034 §3.6.2 | the ANY-at-an-alias test | CAUGHT |
 | D26 | a CNAME question follows the CNAME | RFC 1034 §3.6.2 | the CNAME-question test | CAUGHT |
 | D27 | no bound on the records kept | `records_kept_max` | the thirty-three test, by the crash | CAUGHT |
@@ -575,7 +575,7 @@ again at the next drive instead of a deadline nobody is waiting for.
 
 I1 and V4 are caught by an assertion rather than a test's own check. A second report of the
 same lookup overfills the results ring, whose capacity is the table's, and the push asserts it
-has room; a chunk delivered twice overfills the reader's frame, which the delivery asserts fits.
+has space; a chunk delivered twice overfills the reader's frame, which the delivery asserts fits.
 
 One defect of this slice had no check to mutate and no test to catch it, and the end-to-end
 comparison of step 15 found it: `drive` polled the table up to 4096 times per call, and a lookup
@@ -738,7 +738,7 @@ something that is gone. Broken against `zig build test-io`. Ten mutations, nine 
 | Z10 | `reinit` is taken with lookups still in flight | the idle assertion | nothing, by design | NOT CAUGHT |
 
 Z10 stays uncaught on purpose, as T11 does. `reinit` asserts that nothing is in flight, because a
-handle from the old table names a slot the new one has never heard of, and that is programmer
+handle from the old table names a slot the new one has never learned of, and that is programmer
 error rather than an operational failure (CLAUDE.md non-negotiable 3). A test that tripped it
 would halt rather than fail.
 
@@ -904,7 +904,7 @@ short trace to show. A test was written that states the rule, as the cache's own
 `cache_sweep.zig` test does, and it stays.
 
 F1 went the other way. The control test caught it while it ran the old rule. Once §17 question 14
-moved the control to the new rule, nothing ran the old rule's get on a table with room to spare,
+moved the control to the new rule, nothing ran the old rule's get on a table with space to spare,
 and a full table hides the mutant: the hand evicts the expired entry the get should have removed.
 It was `NOT CAUGHT` until a test with a free slot was written for it. Moving a test's subject
 can lose a catch as quietly as deleting the test would.
@@ -913,7 +913,7 @@ F2, F11, B1 and H4 also failed to compile on their first try, because each left 
 mutant the compiler refuses has tested nothing, so each is run with the name discarded. H3's
 tie had no test when the model was written; one was added before the mutation ran. B2's
 first form did not put the newcomer in at all, which is a different bug; it is run as the
-optimal that makes room before it admits, which is the one it names.
+optimal that makes space before it admits, which is the one it names.
 
 ## The real log
 
@@ -1077,7 +1077,7 @@ mutations, seven `CAUGHT`.
 | W4 | a replacement that cannot open leaves the server no socket | rule 4, the order | the stays-in-use twin test, by an assertion | CAUGHT |
 | W5 | a draining socket's refused receive is never asked for again | rule 5 | the committed walks | CAUGHT |
 | W6 | a draining socket's ended receive is armed on the current one | rule 5 | the committed walks | CAUGHT |
-| W7 | a query does not record the socket it left from | rule 4, what is owed | the rotation twin test; the committed walks | CAUGHT |
+| W7 | a query does not record the socket it left from | rule 4, what is pending | the rotation twin test; the committed walks | CAUGHT |
 
 ## chapulin's session
 
@@ -1220,14 +1220,14 @@ mutations, fourteen `CAUGHT`.
 
 | # | Mutation | Check it breaks | Caught by | Status |
 | --- | --- | --- | --- | --- |
-| ET1 | lookups hear the connection is up at the connect, before the handshake | TLS rule 1 | the refused-handshake twin test; the committed walks | CAUGHT |
+| ET1 | lookups receive the connection is up at the connect, before the handshake | TLS rule 1 | the refused-handshake twin test; the committed walks | CAUGHT |
 | ET2 | the session's records go to the back of the queue | TLS rule 2 | the committed walks | CAUGHT |
 | ET3 | records made behind a waiting records entry take an entry of their own | TLS rule 2, two entries | the committed walks | CAUGHT |
 | ET4 | a declined ticket fails the connection | TLS rule 8 | the ticket twin test | CAUGHT |
 | ET5 | a spent ticket stays kept | TLS rule 8, used once | the ticket twin test; the seven-day test | CAUGHT |
 | ET6 | an idle TLS connection closes without `close_notify` | TLS rule 5, RFC 9846 §6.1 | the `close_notify` twin test; the committed walks | CAUGHT |
 | ET7 | a TLS configuration opens UDP sockets | TLS rule 9 | the first TLS twin test; the committed walks | CAUGHT |
-| ET8 | a TLS connection is closed to make room | TLS rule 6 | the picked walk 392 | CAUGHT |
+| ET8 | a TLS connection is closed to make space | TLS rule 6 | the picked walk 392 | CAUGHT |
 | ET9 | a records send's end leaves its slot borrowed | TLS rule 3 | the twin tests; the committed walks, by an assertion | CAUGHT |
 | ET10 | a reopening connection takes its old opening's events for its own | TLS rule 8 | the picked walk 120, by an assertion | CAUGHT |
 | ET11 | a reopening connection connects while its old records are in flight | TLS rules 3 and 8 | the picked walk 120, by an assertion | CAUGHT |
@@ -1321,14 +1321,14 @@ SQ4 by `zig build test-io`.
 | E6 | the drive stops after one poll a slot | walk 1 | walk 1 | CAUGHT |
 | E7 | the table misses the deadline of a wait a poll starts | walk 8 | walk 1 | CAUGHT |
 | E8 | a stale event keeps its buffer | walk 1, the buffer check | walk 1 | CAUGHT |
-| ET1 | lookups hear the connection is up before the handshake | walk 42 | walk 8001 | CAUGHT |
+| ET1 | lookups receive the connection is up before the handshake | walk 42 | walk 8001 | CAUGHT |
 | ET2 | the session's records go to the back of the queue | walk 42 | walk 8001 | CAUGHT |
 | ET3 | records made behind a waiting records entry take one of their own | walk 48 | walk 8006 | CAUGHT |
 | ET4 | a declined ticket fails the connection | no | walk 8573, picked | CAUGHT |
 | ET5 | a spent ticket stays kept | no | walk 8095, picked | CAUGHT |
 | ET6 | an idle TLS connection closes without `close_notify` | walk 48 | walk 8001 | CAUGHT |
 | ET7 | a TLS configuration opens UDP sockets | walk 41 | walk 8001 | CAUGHT |
-| ET8 | a TLS connection is closed to make room | no | walk 8279, picked | CAUGHT |
+| ET8 | a TLS connection is closed to make space | no | walk 8279, picked | CAUGHT |
 | ET9 | a records send's end leaves its slot borrowed | walk 42 | walk 8001 | CAUGHT |
 | ET10 | a reopening connection takes its old opening's events | no | walk 8573, by an assertion, picked | CAUGHT |
 | ET11 | a reopening connection connects while its old records are in flight | no | walk 8573, by an assertion, picked | CAUGHT |
@@ -1660,13 +1660,13 @@ The comparison's own driver, not the library: `bench/end_to_end/rotor_loop.zig`.
 | K1 | start the next lookup before taking the result that frees its slot | §19 step 15, the driver keeps `in_flight` going | the one-at-a-time test | CAUGHT |
 | K2 | let a start that happens inside a start make its own query | the c-ares driver's trampoline | the start-inside-a-start test | CAUGHT |
 | K3 | start another lookup while the channel is being destroyed | the c-ares driver's stop flag | the row-is-over test | CAUGHT |
-| R1 | let go of a slot with a plain store, erasing a start owed meanwhile | the handoff loses no answer | the let-go test | CAUGHT |
-| R2 | let a start that finds the slot held leave no word | the holder learns a start is owed | the start-inside-a-start test | CAUGHT |
-| R3 | report the slot let go although a start is owed | the holder issues for an answer that came | the settle test | CAUGHT |
+| R1 | let go of a slot with a plain store, erasing a start pending meanwhile | the handoff loses no answer | the let-go test | CAUGHT |
+| R2 | let a start that finds the slot held leave no word | the holder learns a start is pending | the start-inside-a-start test | CAUGHT |
+| R3 | report the slot let go although a start is pending | the holder issues for an answer that came | the settle test | CAUGHT |
 | R4 | keep starting lookups after the row is over | no query on a channel being destroyed | the row-is-over test | CAUGHT |
 | X1 | let go of a slot with a plain store | exactly one actor issues after an answer | the let-go and settle tests | CAUGHT |
 | X2 | let `take` look only once | the answer's second look finds the slot idle | **the every-order test** | CAUGHT |
-| X3 | mark a start owed with a plain store | a mark lands only on a held slot | **the every-order test** | CAUGHT |
+| X3 | mark a start pending with a plain store | a mark lands only on a held slot | **the every-order test** | CAUGHT |
 | X4 | take an idle slot by a load and then a store | each step is one atomic operation | nothing | NOT CAUGHT |
 | X5 | put the claim counter back as a plain integer | no claim is lost or given twice | **the two-thread claim test** | CAUGHT |
 
@@ -1740,7 +1740,7 @@ kept.
 
 SC2 and SC7 are caught by a safety check rather than by the test's own bound: a lookup started
 before it is due makes its lateness negative, and the subtraction that records it overflows.
-SC11 is caught by a hang, which the run's timeout stopped: without its deadline, the wait for room
+SC11 is caught by a hang, which the run's timeout stopped: without its deadline, the wait for space
 never ends once c-ares has the most out.
 
 Three guards have no mutation: the receive timeout and the parent check that end a responder a
@@ -1752,14 +1752,14 @@ process that runs it, or start a responder that never serves.
 | SC1 | cocuyo's tick waits out `tick_wait_ns_max` whatever is due | the loop wakes when a lookup is due | the on-schedule test | CAUGHT |
 | SC2 | cocuyo starts a lookup before it is due | the schedule | the on-schedule test, by the lateness overflowing | CAUGHT |
 | SC3 | cocuyo's latency runs from when the lookup went out | latency from the due time | the queue test | CAUGHT |
-| SC4 | cocuyo starts a due lookup with no room for it | the most out at once | the queue test | CAUGHT |
+| SC4 | cocuyo starts a due lookup with no space for it | the most out at once | the queue test | CAUGHT |
 | SC5 | cocuyo records no lateness | the driver's part of the latency | the queue test | CAUGHT |
-| SC6 | cocuyo starts due lookups before taking the results that free their room | none: the wait is read after both | nothing | NOT CAUGHT, equivalent |
+| SC6 | cocuyo starts due lookups before taking the results that free their space | none: the wait is read after both | nothing | NOT CAUGHT, equivalent |
 | SC7 | c-ares's lookups go out before they are due | the schedule | the on-schedule test, by the lateness overflowing | CAUGHT |
 | SC8 | c-ares's latency runs from when the lookup went out | latency from the due time | the queue test | CAUGHT |
-| SC9 | c-ares sends a due lookup with no room for it | the most out at once | the room test | CAUGHT |
+| SC9 | c-ares sends a due lookup with no space for it | the most out at once | the space test | CAUGHT |
 | SC10 | c-ares records no lateness | the driver's part of the latency | the queue test | CAUGHT |
-| SC11 | the wait for room has no deadline | a c-ares that holds a query ends the row | the room test, by a hang | CAUGHT |
+| SC11 | the wait for space has no deadline | a c-ares that holds a query ends the row | the space test, by a hang | CAUGHT |
 | SC12 | a percentile is read a place low | the 99.9th is the twentieth slowest of 20,000 | the permille test | CAUGHT |
 | SC13 | lookups fall due at twice the rate | the period | the schedule's tests | CAUGHT |
 | SC14 | a rate's row allows one lookup out | the most out at once | the schedule's tests | CAUGHT |
@@ -2135,7 +2135,7 @@ walk 12005 of the full run. The picked walks are the full run's 6, 41, 4046, 801
 | RQ7 | a connection that resumes leaves its server's ticket kept | request rule 10 | request ticket spent | CAUGHT |
 | RQ8 | a receive the loop refused is not armed again | the datagram's rule 1 | listening | CAUGHT |
 | RQ9 | a connection closes for idleness with requests on it | request rule 9 | streams when up | CAUGHT |
-| RQ10 | a connection that closes still owes a datagram | request rule 7 | closed empty | CAUGHT |
+| RQ10 | a connection that closes still has to send a datagram | request rule 7 | closed empty | CAUGHT |
 | RQ11 | a receive is armed beside the one that is current | the datagram's rule 1 | receive current | CAUGHT |
 | RQ12 | a GOAWAY fails its connection | request rule 13 | goaway fails none | CAUGHT |
 | RQ13 | a draining connection stays open once its last stream has ended | request rule 13 | draining has streams | CAUGHT |
@@ -2224,7 +2224,7 @@ it at its deadline. Broken against `zig build test-sim`. Three mutations, three 
 
 | # | Mutation | Check it breaks | Caught by | Status |
 | --- | --- | --- | --- | --- |
-| RP1 | a datagram to a QUIC port goes to the twin's QUIC though a responder is there | the responder hears what is sent to its port | the echo-responder test | CAUGHT |
+| RP1 | a datagram to a QUIC port goes to the twin's QUIC though a responder is there | the responder receives what is sent to its port | the echo-responder test | CAUGHT |
 | RP2 | the twin never wakes a responder | a responder is woken at its deadline | the echo-responder test | CAUGHT |
 | RP3 | the clock does not stop at a responder's deadline | the deadline comes before later deliveries | the echo-responder test | CAUGHT |
 
@@ -2252,7 +2252,7 @@ mutations, eight `CAUGHT`.
 | QC5 | a cancel sends no STOP_SENDING | RFC 9250 §4.3.1 | the STOP_SENDING test, and the drain test | CAUGHT |
 | QC6 | colibri's deadline is never read | the engine's timer covers colibri's (request rule 11) | the loss test, and the held-close test | CAUGHT |
 | QC7 | the handshake's end is never told | the connection comes up | every test over colibri | CAUGHT |
-| QC8 | the test server takes a new connection on a reused socket for the old one | a reopening is heard | the held-close test | CAUGHT |
+| QC8 | the test server takes a new connection on a reused socket for the old one | a reopening is received | the held-close test | CAUGHT |
 
 ## chapulin under colibri
 
@@ -2369,7 +2369,7 @@ Design §24 step 5, 2026-09-25. `cocuyo_quic` speaks DoH over colibri's `h3` whe
 colibri's `h3` server in memory, and nine the engine over both on the twin. Four were `NOT CAUGHT`
 at first. QH2 and QH18, `h3` never started or its streams never sent, go unseen by colibri's
 server, which answers without the client's SETTINGS, so a test now requires them to arrive (RFC
-9114 §6.2.1). QH21, the idle close with DoQ's code, needed the server to keep the code it heard.
+9114 §6.2.1). QH21, the idle close with DoQ's code, needed the server to keep the code it received.
 QH16 needed more answered requests on one connection than it has slots. And one check guarded
 nothing: an interim response's fields are written over by the final one's, which always comes, so
 skipping it was removed. QC1 to QC8 were broken again after the streams and the test server
@@ -2555,7 +2555,7 @@ Twenty-three mutations, twenty-three `CAUGHT`.
 | HT3 | octets past the records buffer are taken | request rule 7 | the octets-past test | CAUGHT |
 | HT4 | a closing connection reads on | request rule 9 | the closing test | CAUGHT |
 | HT5 | the server's `close_notify` does not end the connection | RFC 9846 §6.1, request rule 7 | the `close_notify` test | CAUGHT |
-| HT6 | a frame colibri refuses while its replies are full is not read again once they are written aside | colibri reads no frame while its replies have no room | the test of PINGs read whole | CAUGHT |
+| HT6 | a frame colibri refuses while its replies are full is not read again once they are written aside | colibri reads no frame while its replies have no space | the test of PINGs read whole | CAUGHT |
 | HT7 | a frame is dropped from the plaintext before its event is read | the event's octets are the plaintext's | the in-memory GOAWAY test | CAUGHT |
 | HT8 | a coding is not read | a coded answer is no DNS message (request rule 12) | the in-memory response test | CAUGHT |
 | HT9 | the `Age` is not read | TTLs are lowered by it (RFC 8484 §5.1) | the in-memory response test | CAUGHT |
@@ -2571,15 +2571,15 @@ Twenty-three mutations, twenty-three `CAUGHT`.
 | HT19 | the plain provider writes a `close_notify` each time it is asked | a second call returns 0 | the plain provider's record test, the in-memory idle test | CAUGHT |
 | HT20 | an idle close sends no GOAWAY | RFC 9113 §9.1, request rule 9 | the in-memory idle test | CAUGHT |
 | HT21 | frames are sealed before the handshake ends | the handshake's last flight goes first (RFC 9846 §4.4.4) | every engine test | CAUGHT |
-| HT22 | a record is opened into less room than its plaintext needs | the record waits | the waiting-record test | CAUGHT |
+| HT22 | a record is opened into less space than its plaintext needs | the record waits | the waiting-record test | CAUGHT |
 | HT23 | the twin keeps the server of a socket a new connection reuses | a new connection is a new server | the engine's GOAWAY test | CAUGHT |
 
 ## The transport read after it moves
 
 Design §24, request rule 17, 2026-09-26 (c4milo/cocuyo#18). Besides after each receive and each
 expiry, the engine reads a request transport after the connection's send ends, and where the drive
-takes a request the transport holds back. colibri's HTTP/2 reads no frame while the replies it owes
-have no room. And a connection whose stream identifiers ran out says it drains only when read. The
+takes a request the transport holds back. colibri's HTTP/2 reads no frame while the replies it has to send
+have no space. And a connection whose stream identifiers ran out says it drains only when read. The
 model gained two moves and one check (RQ21 and RQ22 above). The replay's twin keeps a held item
 until its next read, and refuses a request once its identifiers are spent. One engine test, over
 the twin's TCP, spends a connection's identifiers under a request.
@@ -3017,7 +3017,7 @@ mutations of the refusal, six `CAUGHT`.
 | ET16 | a refused handshake's connection reads on, and never closes once its alert has gone | TLS rule 5 | the short walks, walk 82 | CAUGHT |
 | AL1 | the twin's session stages no alert for a handshake it refuses | RFC 9846 §6.2 | the twin's refusal test, and the engine's | CAUGHT |
 | AL2 | chapulin's session drops the alert chapulin staged | RFC 9846 §6.2 | the chapulin alert test | CAUGHT |
-| AL3 | the twin's server hears a fatal alert as a close | the alert is counted | the twin's refusal test | CAUGHT |
+| AL3 | the twin's server receives a fatal alert as a close | the alert is counted | the twin's refusal test | CAUGHT |
 
 ## A record refused once up
 
@@ -3111,7 +3111,7 @@ anchors each configuration takes, `anchors_max`. The DoT session's staged octets
 bound now, and the 2,421 read from chapulin's session.h left `io/constants.zig`. An output that
 long takes a whole flight in one call, which colibri tests with a ClientHello that offers a ticket.
 So CL8's check, which failed a step whose flight filled the staged octets, would have refused a
-good flight of exactly that length, and an assertion that each step has that much room took its
+good flight of exactly that length, and an assertion that each step has that much space took its
 place. Broken against `zig build test-chapulin`. Two mutations, two `CAUGHT`.
 
 | # | Mutation | Check it breaks | Caught by | Status |
@@ -3158,7 +3158,7 @@ test-chapulin` and `zig build test-chapulin-quic`. Three mutations, three `CAUGH
 2026-09-27. colibri v0.3.0 (`587963f`, over chapulin `0adcf33`) ends a connection on its own
 errors, writes a trailer section, and says which event ended a stream (colibri#68 and #69). Its
 `receive` and `send` owe the CONNECTION_CLOSE for the error they return, so cocuyo's QUIC client
-and its test server dropped the close they owed themselves. The HTTP/2 test server writes its
+and its test server dropped the close they pending themselves. The HTTP/2 test server writes its
 trailer section with colibri's `write_trailers`, in place of a frame it built by hand, and the
 HTTP/2 adapter asks colibri's `Event.ended_stream()` whether an event ended a response, in place
 of three checks of its own. HM1 breaks the adapter against `zig build test-cocuyo_h2`, and HM2
@@ -3193,7 +3193,7 @@ events of the full run. The engine mutations were not run again. Ten mutations, 
 | --- | --- | --- | --- | --- |
 | CH1 | a link's socket that ends is not told to the channel, which still counts the link open | rule 19 | links asked | CAUGHT |
 | CH2 | a QUIC link's open connects the TCP link beside it too, which the channel did not ask for | rule 19 | links asked | CAUGHT |
-| CH3 | a link the channel closed still reads, and still sends what the channel owed on it | rule 19 | links asked | CAUGHT |
+| CH3 | a link the channel closed still reads, and still sends what the channel pending on it | rule 19 | links asked | CAUGHT |
 | CH4 | a request taken while its channel shuts down goes on that channel as an exchange | rule 24 | shutting takes none | CAUGHT |
 | CH5 | a channel's close drops the requests that waited for the next, which opens none | rule 24 | exchanges placed | CAUGHT |
 | CH6 | a link's send end reads nothing of the channel, which keeps what it held | rule 17 | channel held while sending | CAUGHT |
@@ -3218,7 +3218,7 @@ on the first opening, and CE14 is caught. Eighteen mutations, eighteen `CAUGHT`.
 | CE1 | a link opens when its channel opens, before the channel says | rule 19 | a DoH lookup opens its server's channel with its request, and no link until the channel says | CAUGHT |
 | CE2 | an exchange that ends in failure tells its lookup nothing | rule 22 | an exchange that fails fails its request once, as the server's failure | CAUGHT |
 | CE3 | a request its lookup left is not cancelled on its channel | request rule 6 | a request its lookup left is cancelled on its channel | CAUGHT |
-| CE4 | an exchange's end gives its room to no request that waits | rule 21 | a request waits for room on its channel, and becomes an exchange once one ends | CAUGHT |
+| CE4 | an exchange's end gives its space to no request that waits | rule 21 | a request waits for space on its channel, and becomes an exchange once one ends | CAUGHT |
 | CE5 | a channel with no request on it never shuts down | rule 24 | an idle channel shuts down, and the next channel takes a request taken meanwhile | CAUGHT |
 | CE6 | a request taken while its channel shuts down goes on it as an exchange | rule 24 | the same | CAUGHT |
 | CE7 | a channel's close drops the requests that waited, and opens none | rule 24 | the same | CAUGHT |
@@ -3232,7 +3232,7 @@ on the first opening, and CE14 is caught. Eighteen mutations, eighteen `CAUGHT`.
 | CE15 | a link's send end reads nothing of the channel | request rule 17 | the channel is read at a link's send end, and tells then what it held | CAUGHT |
 | CE16 | a link's socket that ends is told to the channel, which is not read | rules 17 and 19 | the channel is read when a link's socket ends, and tells then what it held | CAUGHT |
 | CE17 | the engine's timer tells no channel its instant came | rule 25 | every test of the engine over the twin's channel | CAUGHT |
-| CE18 | a request goes on its channel whether the channel had room or not | rule 21 | a request waits for room on its channel, and becomes an exchange once one ends | CAUGHT |
+| CE18 | a request goes on its channel whether the channel had space or not | rule 21 | a request waits for space on its channel, and becomes an exchange once one ends | CAUGHT |
 
 ## The channel on the model's walks
 
@@ -3257,7 +3257,7 @@ since none took a request while the channel held an end. The test that a request
 channel has the channel read catches it now.
 
 The short walks catch thirteen. The full run catches CE12, CE14, CE15 and CE19, at walks 4, 13, 8
-and 2002, which the picks keep, nineteen in all. The model gives a channel room for every request,
+and 2002, which the picks keep, nineteen in all. The model gives a channel space for every request,
 so no walk reaches CE4 or CE18, and the tests catch both. Nineteen mutations, nineteen `CAUGHT`.
 
 | # | Mutation | The channel tests | The walks | Status |
@@ -3265,7 +3265,7 @@ so no walk reaches CE4 or CE18, and the tests catch both. Nineteen mutations, ni
 | CE1 | a link opens when its channel opens, before the channel says | CAUGHT | short walk 1 | CAUGHT |
 | CE2 | an exchange that ends in failure tells its lookup nothing | CAUGHT | short walk 1 | CAUGHT |
 | CE3 | a request its lookup left is not cancelled on its channel | CAUGHT | short walk 3 | CAUGHT |
-| CE4 | an exchange's end gives its room to no request that waits | CAUGHT | no walk | CAUGHT |
+| CE4 | an exchange's end gives its space to no request that waits | CAUGHT | no walk | CAUGHT |
 | CE5 | a channel with no request on it never shuts down | CAUGHT | short walk 1 | CAUGHT |
 | CE6 | a request taken while its channel shuts down goes on it as an exchange | CAUGHT | short walk 1 | CAUGHT |
 | CE7 | a channel's close drops the requests that waited, and opens none | CAUGHT | short walk 1 | CAUGHT |
@@ -3279,7 +3279,7 @@ so no walk reaches CE4 or CE18, and the tests catch both. Nineteen mutations, ni
 | CE15 | a link's send end reads nothing of the channel | CAUGHT | walk 8, picked | CAUGHT |
 | CE16 | a link's socket that ends is told to the channel, which is not read | CAUGHT | short walk 18 | CAUGHT |
 | CE17 | the engine's timer tells no channel its instant came | CAUGHT | short walk 1 | CAUGHT |
-| CE18 | a request goes on its channel whether the channel had room or not | CAUGHT | no walk | CAUGHT |
+| CE18 | a request goes on its channel whether the channel had space or not | CAUGHT | no walk | CAUGHT |
 | CE19 | a request put on its channel leaves the channel unread | NOT CAUGHT, then CAUGHT by the new test | walk 2002, picked | CAUGHT |
 
 ## cocuyo_doh over colibri's channel
@@ -3302,10 +3302,10 @@ What writing it found:
   call read it. The twin reads only whether a ticket was offered, and the model reduces one to a
   flag, so nothing saw it. The engine now points into the ticket it spent, and offers the ticket's
   age, as RFC 9846 §4.3.11.1 asks, which the interface now carries (CE20).
-- colibri's server wrote a response ahead of the SETTINGS its HTTP/2 session owed, when the
+- colibri's server wrote a response ahead of the SETTINGS its HTTP/2 session pending, when the
   request came with the handshake's end. RFC 9113 §3.4 has the SETTINGS go first, and colibri's
   client failed the connection. It is reported to colibri, and until it is fixed the test server
-  writes what the session owes before it responds.
+  writes what the session has to send before it responds.
 - DC13 was NOT CAUGHT at first: every failed exchange in the tests had a status of 0, which fails
   it anyway. The test of a stream the server resets after a 2xx head catches it now.
 - DC16's first edit did not compile, and was written again.
@@ -3417,7 +3417,7 @@ over QUIC. `cocuyo_doh`'s tests gain a server over QUIC under the test identity
 (`io/io_doh_channel_server_quic.zig`), and two tests of HTTP/3 against it: the type in memory, a
 query answered and a second channel whose QUIC link resumes, and the engine over it on the twin.
 The TCP test server takes colibri's new calls, and no longer writes the SETTINGS its HTTP/2
-session owes ahead of a response: colibri writes the preface first since its `e3126a9`.
+session has to send ahead of a response: colibri writes the preface first since its `e3126a9`.
 
 DC28 hands the channel a QUIC link's datagrams with no source address, which only a real QUIC
 server shows, and both HTTP/3 tests catch it. DC1 to DC27 ran again at the tag, each against
@@ -3590,15 +3590,15 @@ Thirteen new mutations, thirteen `CAUGHT`.
 | # | Mutation | Check it breaks | Caught by | Status |
 | --- | --- | --- | --- | --- |
 | FR1 | SERVFAIL, REFUSED, NOTIMP and BADVERS count as no failure at all: the count resets, and the lookup's failure goes unmarked | §19 step 12 | the SERVFAIL-counts, asked-last and SERVFAIL-moves tests, and the `primary`, failure-TTL and reverse-walk tests, which end in `Timeout` once no failure is marked, `test-resolver`; the engine's short and picked walks and the lookup's slice, `test-tools` | CAUGHT |
-| FR2 | an answer that marks the server's failure records a success, and marks the lookup's failure still | §19 step 12 | the assertion in `heard`, under every test that hears a failing answer: the SERVFAIL, FORMERR, BADCOOKIE, count, `primary`, failure-TTL and reverse-walk tests, `test-resolver` | CAUGHT |
+| FR2 | an answer that marks the server's failure records a success, and marks the lookup's failure still | §19 step 12 | the assertion in `received`, under every test that receives a failing answer: the SERVFAIL, FORMERR, BADCOOKIE, count, `primary`, failure-TTL and reverse-walk tests, `test-resolver` | CAUGHT |
 | FR3 | an answer's failure is recorded at instant zero, not the instant it came | §19 step 12, the instant `failover_retry_delay_ns` runs from | the SERVFAIL-counts test and the failing-answers test, `test-resolver` | CAUGHT |
-| FR4 | an answer that marks no failure leaves the count as it stood | §19 step 12 | the assertion in `heard`, under the SERVFAIL-counts, any-other-answer, ignored-response and reverse-walk tests, `test-resolver` | CAUGHT |
+| FR4 | an answer that marks no failure leaves the count as it stood | §19 step 12 | the assertion in `received`, under the SERVFAIL-counts, any-other-answer, ignored-response and reverse-walk tests, `test-resolver` | CAUGHT |
 | FR5 | BADCOOKIE over a stream resets the count | §19 step 12, RFC 7873 §5.3 | the BADCOOKIE test over TCP and the DoH or DoQ BADCOOKIE test, `test-resolver` | CAUGHT |
 | FR6 | BADCOOKIE over UDP, which has TCP left to try, counts against the server | §19 step 12, RFC 7873 §5.3 | the BADCOOKIE test over UDP and the any-other-answer test, `test-resolver` | CAUGHT |
 | FR7 | FORMERR from a server asked with EDNS0, which has EDNS0 left to drop, counts against it | §19 step 12, RFC 6891 §6.2.2 | the any-other-answer test, `test-resolver` | CAUGHT |
 | FR8 | a response ignored for an rcode cocuyo does not know resets the count and teaches its cookie | §19 step 12, an ignored response changes nothing | the ignored-response test, `test-resolver` | CAUGHT |
 | FR9 | a response ignored for a malformed answer section resets the count and teaches its cookie | §19 step 12, §16 decision 10 | the ignored-response test, `test-resolver` | CAUGHT |
-| FR10 | the server's state hears the answer after the lookup moves on, so another server is charged | §19 step 12, the server that answered | the SERVFAIL-counts and asked-last tests, the BADCOOKIE tests over TCP and over DoH or DoQ, and the assertion that a settled lookup hears nothing, `test-resolver` | CAUGHT |
+| FR10 | the server's state receives the answer after the lookup moves on, so another server is charged | §19 step 12, the server that answered | the SERVFAIL-counts and asked-last tests, the BADCOOKIE tests over TCP and over DoH or DoQ, and the assertion that a settled lookup learns nothing, `test-resolver` | CAUGHT |
 | FR11 | a CNAME chain too long, the server's answer, leaves the count as it stood | §19 step 12 | the any-other-answer test, `test-resolver` | CAUGHT |
 | FR12 | a truncated answer over UDP leaves the count as it stood | §19 step 12 | the any-other-answer test, `test-resolver` | CAUGHT |
 | FR13 | the engine model resets the count on SERVFAIL, as before #37 | §19 step 12 in the model | `zig build spec-engine`, whose walks from TLC differ from the committed ones | CAUGHT |
@@ -3610,7 +3610,7 @@ Thirteen new mutations, thirteen `CAUGHT`.
 records a failure, and a SERVFAIL had been the one way that recorded none. So the five engine
 configurations bounded at no failure no longer reach the second server, and their headers and
 spec/README.md did not say so. TLC confirmed it with one more invariant in a copy of the model,
-and both now say it. The doc of `heard` and design §19 step 12 now say that an ignored response
+and both now say it. The doc of `received` and design §19 step 12 now say that an ignored response
 teaching no cookie departs from RFC 7873 §5.3. FR1's row above described its edit as the rule
 before #37. The edit also leaves the lookup's failure unmarked, and its row and
 `tools/mutations/lookup.zon` now say so. No check changed, so no mutation is new.
@@ -3666,8 +3666,8 @@ the model, against `zig build spec-lean`. All are kept as data in `tools/mutatio
 `tools/mutations/lean.zon`, and `zig build mutations` ran each again and caught it. Seven
 mutations of the lookup set no longer applied, since the code they edit moved: DH18 and QU9,
 which edit `poll`'s call to the query builders, and FR1 and FR4 to FR7, which edit
-`fails_server` and `heard`. FR2 and FR3 applied and no longer compiled: they discard `now_ns`,
-which `heard` now reads for the cookie as well. Each of the nine was written again, and broken
+`fails_server` and `received`. FR2 and FR3 applied and no longer compiled: they discard `now_ns`,
+which `received` now reads for the cookie as well. Each of the nine was written again, and broken
 by hand to name the tests that fail. Then `zig build mutations` ran the whole of the lookup set,
 121 mutations, the Lean set, 11, and the address set, 35, and every one is `CAUGHT`. The engine
 set was not run again: the engine and its model are unchanged, and the full run of TLC's walks
@@ -3706,9 +3706,9 @@ replays clean. Twenty-seven new mutations, twenty-seven `CAUGHT`; nine written a
 | DH18 | a lookup over DoH asks for a datagram, written again for `poll` handing the builders the instant | §22 | the DoH or DoQ request tests, `test-resolver` | CAUGHT |
 | QU9 | a lookup over DoQ asks for a datagram, written again the same way | §23 | the DoH or DoQ request tests, `test-resolver` | CAUGHT |
 | FR1 | SERVFAIL, REFUSED, NOTIMP and BADVERS count as no failure at all, written again for `bad_cookie_fails` | §19 step 12 | the SERVFAIL-counts, asked-last and SERVFAIL-moves tests, and the `primary`, failure-TTL and reverse-walk tests, `test-resolver` | CAUGHT |
-| FR2 | an answer that marks the server's failure records a success, written again without discarding `now_ns` | §19 step 12 | the assertion in `heard`, `test-resolver` | CAUGHT |
+| FR2 | an answer that marks the server's failure records a success, written again without discarding `now_ns` | §19 step 12 | the assertion in `received`, `test-resolver` | CAUGHT |
 | FR3 | an answer's failure is recorded at instant zero, written again without discarding `now_ns` | §19 step 12 | the SERVFAIL-counts test, `test-resolver` | CAUGHT |
-| FR4 | an answer that marks no failure leaves the count as it stood, written again for `cookies.learn` | §19 step 12 | the assertion in `heard`, `test-resolver` | CAUGHT |
+| FR4 | an answer that marks no failure leaves the count as it stood, written again for `cookies.learn` | §19 step 12 | the assertion in `received`, `test-resolver` | CAUGHT |
 | FR5 | BADCOOKIE over a stream that fails the lookup over resets the count, written again for `bad_cookie_fails` | §19 step 12, RFC 7873 §5.3 | the UDP and `use_tcp` BADCOOKIE tests and the DoH or DoQ BADCOOKIE test, `test-resolver` | CAUGHT |
 | FR6 | BADCOOKIE over UDP, which has TCP left to try, counts against the server, written again the same way | §19 step 12, RFC 7873 §5.3 | the UDP and `use_tcp` BADCOOKIE tests and the any-other-answer test, `test-resolver` | CAUGHT |
 | FR7 | FORMERR from a server asked with EDNS0 counts against it, written again the same way | §19 step 12, RFC 6891 §6.2.2 | the any-other-answer test, `test-resolver` | CAUGHT |
@@ -3722,7 +3722,7 @@ rcode cocuyo does not know or a malformed answer section, teach no cookie, and r
 departure from §5.3. The owner ruled on 2026-10-09 that cocuyo follows §5.3. So `apply` now caches
 the server cookie once the checks of §7 pass, before it reads the rcode or the answer section
 (`lookup_cookie.learn`). An ignored response still changes no failure count. One without a COOKIE
-option starts no silence: only `heard`, which an answer the lookup takes reaches, starts it
+option starts no silence: only `received`, which an answer the lookup takes reaches, starts it
 (`lookup_cookie.note_missing_cookie`). Design §19 steps 10 and 12 changed first. The models hold
 no server cookie and no silence, so neither changed, and the replays agree.
 
@@ -3751,7 +3751,7 @@ mutations, and caught each. Seven new mutations, seven `CAUGHT`; two written aga
 | CO33 | a response that carries a COOKIE option starts the silence too | RFC 9018 §3 | ten tests: the per-transaction test, and by the assertion in `Servers.silence` the pair, response-checked, wrong-cookie, no-cookie-after, learned-through-the-silence, any-other-answer and three BADCOOKIE tests, `test-resolver` | CAUGHT |
 | CO34 | a response to a query that carried no COOKIE option starts the silence, or moves its end | RFC 9018 §3, no client cookie went unanswered | the silence test, `test-resolver` | CAUGHT |
 | CO12 | a server that answers a fresh cookie without one is never silenced, written again for `note_missing_cookie` | RFC 9018 §3 | the silence, learned-through-the-silence and ignored-response silence tests, `test-resolver` | CAUGHT |
-| FR4 | an answer that marks no failure leaves the count as it stood, written again for `note_missing_cookie` | §19 step 12 | the assertion in `heard`, by a panic under the `use_tcp` BADCOOKIE, SERVFAIL-counts, any-other-answer, ignored-response and reverse-walk tests, `test-resolver` | CAUGHT |
+| FR4 | an answer that marks no failure leaves the count as it stood, written again for `note_missing_cookie` | §19 step 12 | the assertion in `received`, by a panic under the `use_tcp` BADCOOKIE, SERVFAIL-counts, any-other-answer, ignored-response and reverse-walk tests, `test-resolver` | CAUGHT |
 
 ## Each server's wait from its measured latency
 
@@ -3853,7 +3853,7 @@ run again, four `CAUGHT`.
 The tests the table names: in `lookup_case_test.zig`, the lowercasing test (a server that
 lowercases is marked, the wait stands, and the retry and a new lookup go in lowercase), the
 other-server, more-than-case, other-echo (another lookup's mixed echo, and one in capitals),
-late-echo, check-6, owed-cookie, unmixed-query, in-flight, capitals, chain-capitals, folded-case
+late-echo, check-6, pending-cookie, unmixed-query, in-flight, capitals, chain-capitals, folded-case
 and nobody-asked tests; the lowercase test of `src/wire/question.zig`; the redraw, one-letter and
 letterless tests of `src/wire/name.zig`; the marked-alone test of `servers.zig`; the
 name-on-the-wire test of `lookup_init_test.zig`; and the cross-talk test of `table.zig`.
@@ -3863,7 +3863,7 @@ name-on-the-wire test of `lookup_init_test.zig`; and the cross-talk test of `tab
 | CM1 | the mark is never made | §7, the mark | the lowercasing, other-server, more-than-case, other-echo, check-6 and in-flight tests, `test-resolver` | CAUGHT |
 | CM2 | a response in another case marks its server though the query did not mix the case | §7, only a query that mixed | the unmixed-query test, `test-resolver` | CAUGHT |
 | CM3 | the mark does not compare the question with the one asked in lowercase, so another question marks | RFC 1035 §2.3.3, RFC 4343 §3, §7 the mark | the more-than-case, other-echo and late-echo tests, `test-resolver` | CAUGHT |
-| CM4 | the mark skips check 6, so a wrong or a missing cookie marks | RFC 7873 §5.3, §7 check 6 | the check-6 and owed-cookie tests, `test-resolver` | CAUGHT |
+| CM4 | the mark skips check 6, so a wrong or a missing cookie marks | RFC 7873 §5.3, §7 check 6 | the check-6 and pending-cookie tests, `test-resolver` | CAUGHT |
 | CM5 | a malformed OPT record is read as none, and marks | RFC 7873 §5.2.2, §7 check 6 | the check-6 test, `test-resolver` | CAUGHT |
 | CM6 | a query mixes the case whatever its server's mark | §7, a marked server is asked in lowercase | the lowercasing, capitals and chain-capitals tests, `test-resolver` | CAUGHT |
 | CM7 | check 5 compares with the server's mark at the response, not with what the query sent | §7, the query's record | the in-flight test, `test-resolver` | CAUGHT |
@@ -4003,12 +4003,12 @@ prefix's two octets to it has the engine's fault. Its comment and design §5 now
 first.
 
 A review of the same day found one more panic on a peer's octets in the plain session, and it is
-no sum. A client owed a Finished for each Finished it heard, and a server a whole flight for each
+no sum. A client pending a Finished for each Finished it received, and a server a whole flight for each
 ClientHello, into the 512 octets a level holds, and an assertion alone bounded them. A client's
 provider given 129 Finished panicked. So did a server's given a second hello, when its flight
 was at its longest, 281 octets. Both were shown at the provider, as the tests of the session's
 two sums go, and not through colibri's connection. Each side now refuses the second message with
-`unexpected_message`, the alert for a message out of its order (RFC 9846 §4). So a side owes
+`unexpected_message`, the alert for a message out of its order (RFC 9846 §4). So a side has to send
 each of its messages once, and the assertion holds whatever a peer sends. The reach is that of
 the session's two sums, and the lines date from 8b9fa5b too.
 
@@ -4101,15 +4101,15 @@ test; and in the twin, the record-length test of `sim_tls.zig`, the item-length 
 | QO7 | the failover delay and the instant of the failure are summed without saturating | §19 step 12, a delay of any `u64` | the largest-delay test, by a panic, `test-resolver` | CAUGHT |
 | QO8 | both offsets of a question are summed in the octet a name's length is held in, under the engine | RFC 1035 §2.3.4, §7 check 5 | the 255-octet test of `io_sim_test.zig` and the DoQ 255-octet test, by a panic, `test-io` | CAUGHT |
 | QO9 | a stream's length prefix and its own two octets are summed in the sixteen bits the prefix reads as | RFC 1035 §4.2.2 | the prefix, whole-frame and record-prefix tests, by a panic, `test-io`; since 2026-10-13 also the test of a record after a partial message at its longest (What a survey of the named limits found) | CAUGHT |
-| QO10 | a connection's frame holds `tcp_message_bytes`, with no room for the prefix beside the longest message | §19 step 13, the buffer a stream assembles into | the whole-frame and tiny-frame tests, `test-io`; since 2026-10-13 the whole-frame test and the test of a frame over TLS of empty messages (What a survey of the named limits found) | CAUGHT |
-| QO11 | the DoQ answer buffer holds `tcp_message_bytes`, with no room for the prefix beside the longest message | RFC 9250 §4.2, §24 request rule 5 | the DoQ buffer test, `test-io` | CAUGHT |
+| QO10 | a connection's frame holds `tcp_message_bytes`, with no space for the prefix beside the longest message | §19 step 13, the buffer a stream assembles into | the whole-frame and tiny-frame tests, `test-io`; since 2026-10-13 the whole-frame test and the test of a frame over TLS of empty messages (What a survey of the named limits found) | CAUGHT |
+| QO11 | the DoQ answer buffer holds `tcp_message_bytes`, with no space for the prefix beside the longest message | RFC 9250 §4.2, §24 request rule 5 | the DoQ buffer test, `test-io` | CAUGHT |
 | QO12 | the plain session sums an ALPN length and its own octet in the octet the length reads as | the plain session's hello, an ALPN token after its length | the ALPN test, by a panic, `test-cocuyo_quic` | CAUGHT |
 | QO13 | the plain session sums a handshake message's length and its frame in the 24 bits the length reads as | RFC 9846 §4, a message's framing | the message-length test, by a panic, `test-cocuyo_quic` | CAUGHT |
 | QO14 | the twin sums a record's length and its header in the sixteen bits the length reads as | RFC 9846 §5.1, a record's header | the record-length test, by a panic, `test-sim` | CAUGHT |
 | QO15 | the twin sums a QUIC item's length and its header in the sixteen bits the length reads as | the twin's items | the item-length test, by a panic, `test-sim` | CAUGHT |
 | QO16 | the twin's TLS server sums a query's length prefix and its own two octets in sixteen bits | RFC 1035 §4.2.2 | the record-prefix scenario, by a panic, `test-sim` | CAUGHT |
-| QO17 | a client of the plain session takes a second Finished, and owes another of its own | RFC 9846 §4, a message out of its order | the second-Finished test, `test-cocuyo_quic` | CAUGHT |
-| QO18 | a server of the plain session takes a second ClientHello, and owes another flight | RFC 9846 §4, a message out of its order | the second-hello test, by a panic, `test-cocuyo_quic` | CAUGHT |
+| QO17 | a client of the plain session takes a second Finished, and has to send another of its own | RFC 9846 §4, a message out of its order | the second-Finished test, `test-cocuyo_quic` | CAUGHT |
+| QO18 | a server of the plain session takes a second ClientHello, and has to send another flight | RFC 9846 §4, a message out of its order | the second-hello test, by a panic, `test-cocuyo_quic` | CAUGHT |
 | QO19 | a server's failures are counted without saturating | §19 step 12, a count that stops at the most its octet holds | the saturation test, by a panic, `test-resolver` | CAUGHT |
 | QO20 | a COOKIE option as long as the longest server cookie makes it is refused | RFC 7873 §4, a server cookie of 8 to 32 octets | the largest-cookie test of `edns.zig`, `test-wire` | CAUGHT |
 | QO21 | a COOKIE option as long as the longest server cookie makes it is refused, under a lookup | RFC 7873 §4, a server cookie of 8 to 32 octets | the longest-cookie test of `lookup_cookie_test.zig`, `test-resolver` | CAUGHT |
@@ -4344,7 +4344,7 @@ other 179 run again, 179 `CAUGHT`.
 | CM1 | the mark is never made, moved to `lookup_response_case.zig` | §7, the mark | seven tests, the lowercasing, check-6, later-draw and 255-octet tests among them, `test-resolver` | CAUGHT |
 | CM2 | a response in another case marks its server though the query did not mix the case, moved to `lookup_response_case.zig` | §7, only a query that mixed | the unmixed-query test, `test-resolver` | CAUGHT |
 | CM3 | the mark does not compare the question with the one asked in lowercase, so another question marks, written again for the name held | RFC 1035 §2.3.3, RFC 4343 §3, §7 the mark | the more-than-case, other-way, later-draw and every-letter tests, `test-resolver` | CAUGHT |
-| CM4 | the mark skips check 6, so a wrong or a missing cookie marks, moved to `lookup_response_case.zig` | RFC 7873 §5.3, §7 check 6 | the check-6 and owed-cookie tests, `test-resolver` | CAUGHT |
+| CM4 | the mark skips check 6, so a wrong or a missing cookie marks, moved to `lookup_response_case.zig` | RFC 7873 §5.3, §7 check 6 | the check-6 and pending-cookie tests, `test-resolver` | CAUGHT |
 | CM5 | a malformed OPT record is read as none, and marks, written again for the name held | RFC 7873 §5.2.2, §7 check 6 | the check-6 test, `test-resolver` | CAUGHT |
 | CM7 | check 5 compares with the server's mark at the response, not with what the query sent, moved to check 5's branch | §7, the query's record | the later-draw test and the 255-octet test of `lookup_case_test.zig`, `test-resolver` | CAUGHT |
 | CM8 | the mark lands on the first server, not the one that answered, moved to `lookup_response_case.zig` | §7, that server alone | the other-server test, `test-resolver` | CAUGHT |
@@ -4618,9 +4618,9 @@ two tests written for the run and taken out after it:
   1,200 octets. Its first octet is 0xc0, a long header's with no header protection over it,
   and its CRYPTO frame carries the made-up hello and its `doq` as they are.
 - The other, in `io/io_doh_channel_quic_test.zig`, handed that datagram to colibri's server
-  over chapulin's QUIC, the one `cocuyo_doh`'s tests answer with. The server owed it nothing,
+  over chapulin's QUIC, the one `cocuyo_doh`'s tests answer with. The server pending it nothing,
   then or ten seconds on. Handed the first datagram of a client over chapulin's QUIC, from the
-  same address, the same server owed 48 octets at once.
+  same address, the same server pending 48 octets at once.
 
 That server selects `h3` and not `doq`, which it never came to read. No public resolver was
 sent the datagram. No peer was written to play the attacker: the test server sends the
@@ -4894,7 +4894,7 @@ What the change does:
   `opt_option_fixed_bytes`, `cookie_client_bytes` and `fuzz_question_name_bytes_min`. The
   survey of the change compared the LLVM IR of 23 test units before and after to find them.
 - The engine's comptime checks of its index shifts add in `comptime_int`, and subtract nothing.
-  With `u6` shifts, the check of the receive's room subtracted in a `u6`. A shift past
+  With `u6` shifts, the check of the receive's space subtracted in a `u6`. A shift past
   `kind_shift` then stopped the build with an overflow, and not with the check's message.
 - `Resolver.loop_operations` has its type written, `u32`, as it was. The `usize` of
   `servers_max` in its sum would have made it a `usize`.
@@ -4952,7 +4952,7 @@ held inside its type. The rule cannot see these: no constant is in them.
   sum is at most 2046, or 2050. `init` holds `lookups` to `lookup_slots_max` already.
 - The records a TLS connection seals, `io/io_tls.zig`. `take_out` subtracts the head of its
   buffer from the tail, and a new assertion says the head is not past the tail. It adds what
-  the session made to the tail. A new assertion says the session made no more than the room it
+  the session made to the tail. A new assertion says the session made no more than the space it
   was given. So the sum is inside the buffer of `tls_records_out_bytes`. `pending` adds what
   was sent of the head entry to the head of the buffer. The assertion after it holds the sum
   below the entry's end, inside the same buffer.
@@ -4999,10 +4999,10 @@ build. The tool reads a compile error of this tree's own as a mutation whose tex
 applies. Each was shown by hand, by a probe that compiled `io/constants.zig` with one shift
 changed:
 
-- `receive_generation_shift` of 9 stops the build with "a receive's user_data has no room for a
+- `receive_generation_shift` of 9 stops the build with "a receive's user_data has no space for a
   thirty-two-bit generation", and so does 41. With the subtraction in a `u6`, 41 stopped it with
   "overflow of integer type 'u6' with value '-1'".
-- `quic_incarnation_shift` of 9 stops the build with "a QUIC connection's user_data has no room
+- `quic_incarnation_shift` of 9 stops the build with "a QUIC connection's user_data has no space
   for a thirty-two-bit incarnation", and so does 40. With the sum in a `u6`, 40 stopped it with
   "overflow of integer type 'u6' with value '72'".
 
@@ -5099,8 +5099,8 @@ The faults:
 - A connection's frame had the same fault in `take_chunk` of `io/io_tcp.zig`. A chunk that ended
   a message of L octets and held h octets of the next failed the connection when L + h passed
   `tcp_message_bytes`. Since 886a4e8, of 2026-09-22, in v0.1.0 to v0.6.0.
-- The session opens a record into the frame after the partial message. The frame had no room for
-  a record after a partial message at its longest. So over DoT a full AES-GCM record found no room
+- The session opens a record into the frame after the partial message. The frame had no space for
+  a record after a partial message at its longest. So over DoT a full AES-GCM record found no space
   after a partial message of more than 49,136 octets, and colibri refused it. Since 21918bf.
 - `deliver` and `take` stopped after 32 messages or records, `tcp_messages_per_chunk_max` and
   `tls_records_per_chunk_max`. The rest waited for the next chunk. When none came, a lookup whose
@@ -5121,8 +5121,8 @@ parser's file, and not in a constants file (CLAUDE.md non-negotiable 5).
 What the change does:
 
 - Each buffer holds its longest item and what one take adds after a partial item.
-  `tls_record_in_bytes` gains a chunk, 2,048 octets. The frame gains `tcp_frame_room_bytes`,
-  2,048 octets, in the clear, and `tls_frame_room_bytes`, 16,640, over TLS. A comptime check in
+  `tls_record_in_bytes` gains a chunk, 2,048 octets. The frame gains `tcp_frame_space_bytes`,
+  2,048 octets, in the clear, and `tls_frame_space_bytes`, 16,640, over TLS. A comptime check in
   `io/constants.zig` ties each size to the limits it comes from.
 - `take_chunk` and `take` take each chunk whole. Then the loop hands every whole item to the
   table or to the session, and moves the rest once. Each loop's bound is the most whole items its
@@ -5139,7 +5139,7 @@ What the change does:
   rule. Their tests moved from `io/io_tcp_test.zig` to `io/io_tcp_frame_test.zig`.
 - `skip` refuses a name whose labels, with a root after them, pass `name_bytes_max`. The error is
   `decode`'s, `NameTooLong`. `record.Iterator.next` and `Record.soa_negative_ttl` change with it.
-  An assertion at the top of the loop holds that the labels leave room for a root.
+  An assertion at the top of the loop holds that the labels leave space for a root.
 - A test of `cocuyo_doh` holds each copied size to the size it copies. The build binds
   `cocuyo_quic` into the module's tests for it.
 - `ndots_limit` and `timeout_seconds_limit` are in `src/config/constants.zig`, each with a type.
@@ -5148,7 +5148,7 @@ What the change does:
 The tests came first. At e4db956 with the new tests, `zig build test-io` had 9 of 135 tests fail.
 `test-wire` had 2 of 181 fail, and `test-cocuyo_doh` 1 of 21, on the size of the stream. One test
 came with the fix, for a path the fix opened: a prefix in a record that says more than the
-connection assembles. At e4db956 the twin's session refused that record for want of room in the
+connection assembles. At e4db956 the twin's session refused that record for want of space in the
 frame. This was read from the code, and not run. The connection then closed through TLS rule 4,
 after the session's alert.
 
@@ -5196,7 +5196,7 @@ to ET18, and each is `CAUGHT`.
 | SB12 | the loop over the record buffer stops one record short of the most the buffer holds | `tls_records_per_buffer_max` | the test of a buffer of empty records, by a panic, `test-io` | CAUGHT |
 | SB13 | the partial record after the whole ones stays where it is, and does not move to the buffer's head | TLS rule 7 | the back-to-back records test and the test of flights before the handshake's end, `test-io` | CAUGHT |
 | SB14 | a record the session refuses ends the loop, and the rest of its chunk stays in the buffer | TLS rules 4, 5 and 7 | the refused-record test, by a panic at the next chunk, `test-io` | CAUGHT |
-| SB15 | a record whose message fails the connection is taken as heard, and the loop reads on | the stream's rule 11 over TLS | the test of a long prefix over TLS, in its pass where the loop refuses the alert's send, by a slice past its end, `test-io` | CAUGHT |
+| SB15 | a record whose message fails the connection is taken as received, and the loop reads on | the stream's rule 11 over TLS | the test of a long prefix over TLS, in its pass where the loop refuses the alert's send, by a slice past its end, `test-io` | CAUGHT |
 | SB16 | `cocuyo_doh`'s copy of the engine's chunk is not the engine's chunk | §24, New limits | the test of the copied sizes, `test-cocuyo_doh` | CAUGHT |
 | SB17 | `cocuyo_doh`'s copy of the engine's datagram buffer is not the engine's buffer | §24, New limits | the test of the copied sizes, `test-cocuyo_doh` | CAUGHT |
 | SB18 | `cocuyo_doh`'s copy of `cocuyo_quic`'s receive pool is not `cocuyo_quic`'s | §24, New limits | the test of the copied sizes, `test-cocuyo_doh` | CAUGHT |
@@ -5235,8 +5235,8 @@ section above:
   fills that size.
 - A test reaches `hosts_names_bytes_max` already, as the survey says.
 - One octet past `tls_records_out_bytes` fails each server, and not the first server alone, as the
-  survey says. The session asks for its room each time that a connection opens, and the buffer
-  has less room than that for each server.
+  survey says. The session asks for its space each time that a connection opens, and the buffer
+  has less space than that for each server.
 
 Left out:
 
@@ -5295,7 +5295,7 @@ That 49 is the most comes from a read of the drive, and not from a measurement o
 32 polls of the bound are slack. Whether to lower it to 49 is a question for the owner, because it
 changes a named limit (CLAUDE.md, Ask before; docs/design.md §17 question 39).
 
-### A datagram at the room of a buffer
+### A datagram at the space of a buffer
 
 The engine's datagram group has buffers of `buffer_bytes`, 2,048 octets. After rotor's prefix of
 192 octets, a datagram has 1,856. The twin carries 1,232 octets at most, so two new tests write
@@ -5416,7 +5416,7 @@ path `/`, 1,018 octets of `p`, then `{?dns}`. The test at the limit in the tree 
 starts with `?`.
 
 docs/design.md §17 asks the owner questions 39 to 45. Six come from this change: the slack of
-`drive_polls_per_lookup_max`, a datagram longer than the room of a buffer, the bound of a DoH
+`drive_polls_per_lookup_max`, a datagram longer than the space of a buffer, the bound of a DoH
 request, the slash above, `cocuyo.wire.fuzz` in the public API and the path in CLAUDE.md. The
 seventh comes from the survey: `Options.lookups` over `lookup_slots_max` compiles, then stops at
 an assertion in `init`. This change does not touch it.
@@ -5712,7 +5712,7 @@ the lookup replay handed no cut datagram to the code. Now both replays do:
   datagrams that way over the whole transcript, and the gate checks 605 over the slice.
   No line of either transcript changed.
 - The engine replay has a reply `cut`: the answer, grown by a Padding option to one octet past the
-  room, cut to the room, with the kernel's mark. `trace/Trace_udp_truncated_1_1` is the
+  space, cut to the space, with the kernel's mark. `trace/Trace_udp_truncated_1_1` is the
   replay's `Trace_udp_1_1` with `Truncates` set. Its name sorts last, so its walks come last, and
   no pick moves. TLC wrote the walks of the other twelve configurations as before, octet for octet.
   The short walks gained ten walks, and the full run 2,000, 5,226,000 events in all. The engine
@@ -5750,7 +5750,7 @@ What the review asked to consider, and what changed:
 - The cut path quoted RFC 1035 §4.2.1 mid-sentence. It now cites RFC 7766 §5 alone, as the
   permission to ask over TCP, and says that no RFC states the rule.
 - Decision 43 did not weigh RFC 6891 §6.2.3. It now does, and §17 question 47 asks the owner
-  whether the engine refuses a `Config.udp_payload_bytes` above its room.
+  whether the engine refuses a `Config.udp_payload_bytes` above its space.
 - §24's request rule 3 said that a DoH request slot holds a HEADERS frame. It holds the message,
   and the exchange holds the path. The rule and "The GET" now say so.
 - The test of a slash path only started the channel. It now sends the longest GET on that path,
@@ -5847,7 +5847,7 @@ Thirty-six mutations, thirty-six `CAUGHT`.
 
 | # | Mutation | Check it breaks | Caught by | Status |
 | --- | --- | --- | --- | --- |
-| OA1 | the engine reads no mark, and hands a cut datagram over as whole | the datagram's rule 6 | three tests of `io_sim_datagram_test.zig`: a datagram one octet longer than the room, a draining socket and an engine of no TCP connection, `test-io` | CAUGHT |
+| OA1 | the engine reads no mark, and hands a cut datagram over as whole | the datagram's rule 6 | three tests of `io_sim_datagram_test.zig`: a datagram one octet longer than the space, a draining socket and an engine of no TCP connection, `test-io` | CAUGHT |
 | OA2 | the engine hands each datagram over as cut | the datagram's rule 6 | fourteen tests of `test-io`, seven by a crash: among them a datagram that fills a buffer in `io_sim_datagram_test.zig`, a name of 255 octets in `io_sim_test.zig`, a refused connection in `io_tcp_test.zig`, and a port that cannot be replaced in `io_lifecycle_test.zig` | CAUGHT |
 | OA3 | a lookup reads a cut datagram as a whole message | `Lookup.on_datagram_cut` | the test of a cut answer that passes the checks of a cut datagram in `lookup_response_cut.zig`, and the cut test of `table.zig`, `test-resolver` | CAUGHT |
 | OA4 | the table hands a cut datagram to its lookups as a whole message | `Resolver.on_datagram_cut` | the cut test of `table.zig`, `test-resolver` | CAUGHT |
@@ -5903,7 +5903,7 @@ The owner kept each one as built, the same day.
 
 A buffer of the datagram group is `buffer_bytes`, 2,048 octets. rotor puts a prefix of 192 octets
 before each payload, under the options of the group. So a buffer holds 1,856 octets of a
-datagram. `udp_payload_bytes_max` in `io/constants.zig` names that room. It is what rotor's
+datagram. `udp_payload_bytes_max` in `io/constants.zig` names that space. It is what rotor's
 `payload_capacity` gives for `buffer_bytes` under `group_options`. `io_udp.zig` provides the
 group under the same `group_options`, so a change of the buffer or of the options changes the
 limit too.
@@ -5940,18 +5940,18 @@ returned, so §17 question 49 asked the owner about the change. The owner accept
 The tests came first, in `io/io_lifecycle_test.zig`. Run before the code, each failed at its
 first new check: "expected error.UdpPayloadTooLarge, found void".
 
-- The test of `init`. One octet past the room, `init` returns the error. The engine's memory,
+- The test of `init`. One octet past the space, `init` returns the error. The engine's memory,
   marked before the call, is as it was. The loop holds no group, and the twin holds no open
-  socket. At the room, `init` starts the engine. The room is what a buffer of the loop's group
-  holds under the options that the engine gave it. A query advertises the room, and its answer
+  socket. At the space, `init` starts the engine. The space is what a buffer of the loop's group
+  holds under the options that the engine gave it. A query advertises the space, and its answer
   comes.
 - The test of `reinit`. The first server cuts each answer over UDP, so the lookup asks it again
-  over a stream. The stream stays up and idle beside the socket. One octet past the room,
+  over a stream. The stream stays up and idle beside the socket. One octet past the space,
   `reinit` returns the error. The engine keeps its configuration and its cache over the memory
   that it held, with its seed and its answer. Each field of the socket is as it was, and its
   receive is one of them. The stream is still up, with the same socket, receive and opening. The
   twin holds as many open sockets as before. The memory of the call, marked before it, is as it
-  was. At the room, `reinit` takes the configuration, and a query advertises the room.
+  was. At the space, `reinit` takes the configuration, and a query advertises the space.
 
 Then the code:
 
@@ -5986,7 +5986,7 @@ is `CAUGHT`. The engine's map from a lookup to its stream holds nothing for an i
 
 The review also found that the comptime check of `io_udp.zig` said again what the check of
 `io/constants.zig` says. That check is gone. In its place, a run of the tool tried a check that
-requires the room of the group to equal the limit. The run had a fourteenth row. The check made PL7
+requires the space of the group to equal the limit. The run had a fourteenth row. The check made PL7
 and PL8 stop the build. The tool reads a compile error of this tree's own as an edit that no longer
 applies, so it found both rows `NOT CAUGHT`. The test of `init` already ties the group to the
 limit, and it catches both rows. So no comptime check took the place of the old one, and the
@@ -5994,7 +5994,7 @@ fourteenth row went with it.
 
 ### The users
 
-No example, test, replay or benchmark gives the engine a size above the room:
+No example, test, replay or benchmark gives the engine a size above the space:
 
 - The examples over the engine, `test/consumer/embed.zig`, `bench/end_to_end/rotor_loop.zig` and
   `tools/spec_replay/engine_world.zig` keep the default, 1,232 octets. So do the README's blocks.
@@ -6032,8 +6032,8 @@ Thirteen mutations, thirteen `CAUGHT`.
 | PL2 | `reinit` has no check of the payload | rule 7 | the test of `reinit` in `io_lifecycle_test.zig`, by the assertion of `reset_tables`, `test-io` | CAUGHT |
 | PL3 | `init` has no check of the payload, and `reset_tables` no assertion of it | rule 7, RFC 6891 §6.2.3 | the test of `init`: "expected error.UdpPayloadTooLarge, found void", `test-io` | CAUGHT |
 | PL4 | `reinit` has no check of the payload, and `reset_tables` no assertion of it | rule 7, RFC 6891 §6.2.3 | the test of `reinit`: "expected error.UdpPayloadTooLarge, found void", `test-io` | CAUGHT |
-| PL5 | the check takes one octet past the room | rule 7 | the tests of `init` and `reinit`, each by the assertion of `reset_tables`, `test-io` | CAUGHT |
-| PL6 | the check refuses the room | rule 7 | the tests of `init` and `reinit`, each at the room, `test-io` | CAUGHT |
+| PL5 | the check takes one octet past the space | rule 7 | the tests of `init` and `reinit`, each by the assertion of `reset_tables`, `test-io` | CAUGHT |
+| PL6 | the check refuses the space | rule 7 | the tests of `init` and `reinit`, each at the space, `test-io` | CAUGHT |
 | PL7 | the limit is the whole buffer, rotor's prefix with it | `udp_payload_bytes_max` | the test of `init`: "expected 2048, found 1856", `test-io` | CAUGHT |
 | PL8 | the datagram group is provided under options other than the limit's | `group_options` | the test of `init`, and the test of a datagram that fills a buffer in `io_sim_datagram_test.zig`, each "expected 1856, found 1792", `test-io` | CAUGHT |
 | PL9 | `init` checks the payload after it writes the engine | rule 7: the call changes nothing | the test of `init`, at the engine's memory, `test-io` | CAUGHT |
@@ -6056,31 +6056,31 @@ ways in which a sound stream still ends the link.
 ### What the code does
 
 - The engine hands each chunk to the type, then reads the channel until it says nothing more
-  (`take` in `io_channel_link.zig`, `hear` in `io_channel.zig`). A read takes at most an end for
+  (`take` in `io_channel_link.zig`, `receive` in `io_channel.zig`). A read takes at most an end for
   each request and `channel_events_max`, 16, of the channel's own.
 - `next` hands colibri every octet that the type keeps. It goes on while colibri takes octets or
   says something. It ends when colibri takes nothing and says nothing (`io_doh_channel_read.zig`).
 - In each pass, colibri v0.6.0 first reads the protocol from what it holds (`poll` in its
-  `channel_events.zig`). Then it opens each whole record that its room holds, and reads the
+  `channel_events.zig`). Then it opens each whole record that its space holds, and reads the
   protocol again until an exchange ends (`read` and `open_records` in its `connection_tls.zig`).
-- A record opens only into room for its body. The room is `plaintext_in_len`, 33,033 octets: a
+- A record opens only into space for its body. The space is `plaintext_in_len`, 33,033 octets: a
   frame of HTTP/2 at its longest, 16,393 octets, and the body of a record at its longest, 16,640.
 
 ### The two causes
 
-- The bound of the read: this cause cannot happen. Each request ends once, so a read hears one
+- The bound of the read: this cause cannot happen. Each request ends once, so a read receives one
   end for each at most. The rest is a ticket for each pass that opened one, the opens and closes
   of two links, and `closed`. colibri keeps the latest ticket alone (`collect_ticket`). The
   version that the channel speaks comes once, and `next` reads past it. A sound channel stays far
   under 16 of these.
-- The room, over HTTP/2: this cause cannot happen. A pass starts with a partial frame at most,
+- The space, over HTTP/2: this cause cannot happen. A pass starts with a partial frame at most,
   16,392 octets, so the first record of a pass fits. A later record of the same pass may not
   fit, because colibri opens records before it reads frames. That pass took octets, so `next`
   makes one more. It starts with a partial frame again, and the record fits.
-- The room, over HTTP/1.1: this cause can happen. colibri's h11 reads a head or a trailer
-  section only when it is whole, and keeps a partial one in its room. It accepts a head of up to
+- The space, over HTTP/1.1: this cause can happen. colibri's h11 reads a head or a trailer
+  section only when it is whole, and keeps a partial one in its space. It accepts a head of up to
   32,768 octets, and a trailer section of up to 24,576. A record of 2^14 octets of plaintext has
-  a body of 16,401 octets. When more than 16,632 octets of a head wait, the room is shorter.
+  a body of 16,401 octets. When more than 16,632 octets of a head wait, the space is shorter.
   colibri then opens no more records, and the head never becomes whole.
 
 ### The probe
@@ -6127,14 +6127,14 @@ In two more states colibri opens no record, and no exchange is left:
 
 `io/io_doh_channel_read_test.zig` plays the engine, over the pair of `io_doh_channel_test.zig`.
 Two requests are in flight. colibri's server answers each with a message of 2,000, 20,000 or
-40,000 octets, over HTTP/2 and over HTTP/1.1. Call after call, it writes into rooms that follow
+40,000 octets, over HTTP/2 and over HTTP/1.1. Call after call, it writes into spaces that follow
 one of six lists:
 
-- one room alone: 16,645, 2,049, 2,047 or 100 octets;
-- two rooms of 16,406 octets, then one of 1,022 or 1,522 octets. A record in a room of 16,406
+- one space alone: 16,645, 2,049, 2,047 or 100 octets;
+- two spaces of 16,406 octets, then one of 1,022 or 1,522 octets. A record in a space of 16,406
   octets holds 2^14 octets of plaintext and nothing after it.
 
-Each chunk goes to the type, then a read as the engine's `hear` makes it, with the engine's bound.
+Each chunk goes to the type, then a read as the engine's `receive` makes it, with the engine's bound.
 The test requires:
 
 - that no chunk ends the link;
@@ -6142,15 +6142,15 @@ The test requires:
 - that no read reaches the engine's bound;
 - that each answer comes whole.
 
-The lists of two full rooms and a short one came after the review. Over HTTP/2, the first full
+The lists of two full spaces and a short one came after the review. Over HTTP/2, the first full
 record holds the HEADERS frame of the first answer, and most of its first DATA frame. The second
 full record ends that frame, and holds most of the next. The short record comes whole in the chunk
-that ends the second. It finds no room beside the second, so it opens in a second pass of the
+that ends the second. It finds no space beside the second, so it opens in a second pass of the
 read.
 
 Only the answers of 40,000 octets show it. Their second DATA frame has no END_STREAM, so no
-exchange ends in the second full record. A first version alternated one full room with one short
-room. No run of it made such a second pass, because the frames fell at other places.
+exchange ends in the second full record. A first version alternated one full space with one short
+space. No run of it made such a second pass, because the frames fell at other places.
 
 The server of `io_doh_channel_server.zig` changed for the answers of 40,000 octets. colibri's
 server takes a response's content only as its output and the stream's window allow (RFC 9113
@@ -6159,7 +6159,7 @@ It holds two such answers at once.
 
 Over the 36 runs, 833 chunks came. After 224 of them the buffer held two whole records or more
 before the read. The most that the buffer held with a chunk was 18,432 octets: a partial record of
-16,384 and a chunk of 2,048. That passes a record at its longest, so the runs use the room that
+16,384 and a chunk of 2,048. That passes a record at its longest, so the runs use the space that
 decision 41 gives a chunk. The test passed on the code as it stood. The code did not change.
 
 The rig of `io_doh_channel_test.zig` changed for it. The test reads through `Pair.note`, which
@@ -6183,14 +6183,14 @@ nothing mutated. The run found each row `CAUGHT`, and left the tree as it was.
 
 The review found that DS4 is not equivalent. It stops `next` after a pass that took octets and
 said nothing. The first version of the test did not catch it, since none of its runs made such a
-second pass. The lists of two full rooms and a short one catch it: "expected 0, found 1".
+second pass. The lists of two full spaces and a short one catch it: "expected 0, found 1".
 
 Four mutations, four `CAUGHT`.
 
 | # | Mutation | Check it breaks | Caught by | Status |
 | --- | --- | --- | --- | --- |
-| DS1 | the stream buffer holds a record at its longest, and no chunk past it | decision 41's room for a chunk | the new test, at a long partial record and a chunk; the test of the copied sizes: "expected 18693, found 16645", `test-cocuyo_doh` | CAUGHT |
-| DS2 | the stream check counts against a record at its longest, and not the buffer | the room for a chunk | the new test; the test of stream octets of exactly what the type keeps: "expected 18693, found 0", `test-cocuyo_doh` | CAUGHT |
+| DS1 | the stream buffer holds a record at its longest, and no chunk past it | decision 41's space for a chunk | the new test, at a long partial record and a chunk; the test of the copied sizes: "expected 18693, found 16645", `test-cocuyo_doh` | CAUGHT |
+| DS2 | the stream check counts against a record at its longest, and not the buffer | the space for a chunk | the new test; the test of stream octets of exactly what the type keeps: "expected 18693, found 0", `test-cocuyo_doh` | CAUGHT |
 | DS3 | colibri is handed one chunk of the stream at most | no whole record stays after a read | the new test: "expected 0, found 1", `test-cocuyo_doh` | CAUGHT |
 | DS4 | the read stops after a pass that took octets and said nothing | the second pass of a read over HTTP/2 | the new test, at two full records and a short one, over HTTP/2 with answers of 40,000 octets: "expected 0, found 1", `test-cocuyo_doh` | CAUGHT |
 
@@ -6216,7 +6216,7 @@ Three places set the flag:
 - `on_tcp_failed`, for a connection or a handshake that failed (`lookup.zig`);
 - `on_request_failed`, for a DoH or DoQ request that ended without an answer
   (`lookup_request.zig`);
-- `heard`, for SERVFAIL, REFUSED, NOTIMP and BADVERS, FORMERR without EDNS0, and a BADCOOKIE that
+- `received`, for SERVFAIL, REFUSED, NOTIMP and BADVERS, FORMERR without EDNS0, and a BADCOOKIE that
   advances the server (`lookup_response.zig`).
 
 `next_server` read it when the passes ran out, and chose `AllServersFailed` over `Timeout`. The
@@ -6405,7 +6405,7 @@ code of the library's hot paths did change. `zig build fill-check` compiles them
 assembly. It ran for HEAD and for the change, each in a copy of the tree with a cache of its own.
 By the instructions that each function holds:
 
-- `heard` went from 138 to 145, and `next_server` from 51 to 49.
+- `received` went from 138 to 145, and `next_server` from 51 to 49.
 - `Resolver.poll` went from 1,040 to 1,056, and `Resolver.on_datagram` from 934 to 919.
 - `Resolver.on_tcp_failed` went from 67 to 81.
 - `init_in_place` and the query's build kept their counts, and their code changed: the fields
@@ -6433,7 +6433,7 @@ counts as they stand when they move.
 | LC1 | the cause of a failed stream is the connect's in every state | `stream_cause` reads the state | the test of a connection that fails before it is up and after: "expected .stream, found .connect", `test-resolver` | CAUGHT |
 | LC2 | the cause of a failed stream is the stream's in every state | `stream_cause` reads the state | the same test and two others: "expected .connect, found .stream", `test-resolver` | CAUGHT |
 | LC3 | a failed request keeps the stream's cause | `on_request_failed` keeps `request` | the test of every request failed: "expected .request, found .stream", `test-resolver` | CAUGHT |
-| LC4 | a response that fails its server keeps no cause | `heard` keeps the rcode | the BADCOOKIE tests over a stream: "expected .{ .rcode = .bad_cookie }, found null"; the test of each rcode: "expected error.AllServersFailed, found error.Timeout", `test-resolver` | CAUGHT |
+| LC4 | a response that fails its server keeps no cause | `received` keeps the rcode | the BADCOOKIE tests over a stream: "expected .{ .rcode = .bad_cookie }, found null"; the test of each rcode: "expected error.AllServersFailed, found error.Timeout", `test-resolver` | CAUGHT |
 | LC5 | each rcode that fails a server keeps SERVFAIL as its cause | `cause_of` keeps the rcode read | the test of each rcode: "expected .refused, found .server_failure"; the BADCOOKIE tests: "expected .bad_cookie, found .server_failure", `test-resolver` | CAUGHT |
 | LC6 | FORMERR to a query with EDNS0, a retry, keeps a cause | a retry is no failure | the FORMERR test and the test of a retry: "expected null, found .{ .rcode = .format_error }", `test-resolver` | CAUGHT |
 | LC7 | a first BADCOOKIE, a retry, keeps a cause | a retry is no failure | the test of a retry: "expected null, found .{ .rcode = .bad_cookie }"; the BADCOOKIE tests on the server's count: "expected 0, found 2", `test-resolver` | CAUGHT |
@@ -6487,14 +6487,14 @@ wait for. The lookup model does not change. The engine model in TLA+ does.
 Over TLS, with one server, one slot and two passes:
 
 1. The first pass opens a connection, and the handshake starts.
-2. The session refuses the server's handshake record. The lookup hears `on_tcp_failed` before it
-   hears that the connection is up, so it keeps `connect`. It goes on to its second pass.
+2. The session refuses the server's handshake record. The lookup receives `on_tcp_failed` before it
+   learns that the connection is up, so it keeps `connect`. It goes on to its second pass.
 3. The connection seals its fatal alert and stays `closing` until the alert's send ends (TLS rules
    4 and 5). The loop holds the records buffer until then (TLS rule 3).
 4. In the drive of the same event, the lookup asks for a stream. `find` passes over a connection
-   that closes, and `free_slot` closes no TLS connection to make room (TLS rule 6). So `open`
+   that closes, and `free_slot` closes no TLS connection to make space (TLS rule 6). So `open`
    returned `SocketFailed`, and the engine called `on_tcp_failed` at once.
-5. The lookup ended in `AllServersFailed` with `connect`. The server heard one alert, and its
+5. The lookup ended in `AllServersFailed` with `connect`. The server received one alert, and its
    count of failures rose by two.
 
 A record that the session refuses once the connection is up takes the same way, after `stream`. The
@@ -6824,7 +6824,7 @@ Over TLS, with one server and one slot:
    in flight. `records_in_flight` stays false.
 2. The peer resets the connection before the send ends. `fail` shuts the connection, and the slot
    is closed with `borrowed` false.
-3. The lookup hears `on_tcp_failed`, and its second pass asks for a stream in the drive of the same
+3. The lookup receives `on_tcp_failed`, and its second pass asks for a stream in the drive of the same
    event. `free_slot` takes the slot, and `connect` opens it again.
 4. At the connect's event, `begin` starts the new session. `make_records` calls `take_out`, which
    writes the hello into `tls.out` from offset 0.
@@ -6855,7 +6855,7 @@ contract lets the loop read them until the send's final event (rotor decision 5,
   no send reads the buffer when it starts one. `on_send_event` asserts that a send over TLS read
   its own connection's buffer. It also asserts that a slot whose connection closed during the send
   is still closed at the send's event.
-- The connection does not grow: an optional `u16` takes the room of the flag and its padding. A
+- The connection does not grow: an optional `u16` takes the space of the flag and its padding. A
   connection is 67,960 octets in the clear and 106,600 over the twin's TLS, before and after.
 - The model gives each operation `buffer`, the connection slot whose records buffer it reads.
   `Borrowed` reads it, and the check "records lent" holds the rule (spec/README.md). `mutants/TB5`
@@ -7090,14 +7090,14 @@ changed, one name in two files, and, after the review, the version a connection 
   alone too. Since the review a second test sends a trailer section of 24,000 octets, and a
   second response after it. Its records leave 17,000 octets of the trailer section in colibri
   before a full record. That is the shape of the heads' cases, past the 16,632 octets that v0.6.0
-  held beside a full record. This test did not run on v0.6.0: the disk had too little room for a
+  held beside a full record. This test did not run on v0.6.0: the disk had too little space for a
   second copy of the tree.
 - **A KeyUpdate that asks for a reply.** No test of cocuyo's sends one. chapulin's record mode
   starts no KeyUpdate: colibri's `src/tls/record/record_provider.zig` answers
   `initiate_key_update` with `error.Unsupported`. So neither colibri's server nor its `tls` can
   send one. colibri's own tests show the fix over a provider that protects nothing:
   `connection_records_test.zig` of its client and of its server, at its commit 5368f5b. colibri
-  still owes two replies at most, `tls.constants.key_update_replies_max`, and a third request
+  still has to send two replies at most, `tls.constants.key_update_replies_max`, and a third request
   fails the read (its `record_keylog_test.zig`). RFC 9846 §4.7.3 forbids a server that request.
 
 ### The rows of the files that the move changed
@@ -7171,7 +7171,7 @@ The review of the first form found four faults to fix, and eight to consider:
 - The test of the DoH channel over QUIC requires that its ticket names version 2.
 - The trailer test of the holds, above.
 - Assertions in `start` (`io_doh_channel_start.zig`) hold the type's sizes to colibri's
-  `stream_output_len_min` and to its room, `plaintext_in_len`, at each start of a channel.
+  `stream_output_len_min` and to its space, `plaintext_in_len`, at each start of a channel.
 
 ### What ran after the review
 
@@ -7220,8 +7220,8 @@ change.
 | CB11 | a DoQ connection starts in QUIC version 1, whatever version its session names | the connection starts in its session's version (§16 decision 29) | the test of the first Initial's version: "expected 1798521807, found 1", `test-cocuyo_quic`; the resumed DoQ session stops at chapulin's assertion, `test-chapulin-quic` | CAUGHT, by the tests that failed before the fix |
 | CB12 | the DoQ session names QUIC version 1, whatever version its ticket names | as CB11, at the session | the resumed DoQ session, `test-chapulin-quic` | CAUGHT |
 | CB13 | `Plain` names QUIC version 2, which its suite refuses | the gate's QUIC speaks version 1 alone | the test of the first Initial's version, `test-cocuyo_quic` | CAUGHT |
-| CB14 | the DoH channel's output is one octet shorter than colibri's least output | the output holds what `send_stream` owes (colibri's decision 124, ruling 5) | the assertion in `start`, `test-cocuyo_doh` | CAUGHT |
-| CB15 | a record's protection adds one octet more than RFC 9846 allows, past colibri's room | colibri's room holds the longest partial unit and one record | the assertion in `start`, `test-cocuyo_doh` | CAUGHT |
+| CB14 | the DoH channel's output is one octet shorter than colibri's least output | the output holds what `send_stream` has to send (colibri's decision 124, ruling 5) | the assertion in `start`, `test-cocuyo_doh` | CAUGHT |
+| CB15 | a record's protection adds one octet more than RFC 9846 allows, past colibri's space | colibri's space holds the longest partial unit and one record | the assertion in `start`, `test-cocuyo_doh` | CAUGHT |
 
 DS4 ran again with the new test, as the list above says. The 55 other rows of the files that the
 move changed ran again on the first form, and each is `CAUGHT`.
@@ -8009,9 +8009,9 @@ The rows below show what each catches.
   `src/sim/sim_quic.zig` make it refuse a datagram or a request, as a protocol error does.
 - The first test of RS52 ran on two servers, and the second server's failure replaced the cause
   that the first gave. The test now runs on one server and one pass.
-- RS41 is gone. It changed the reason of a query that finds no room in the records buffer when it
+- RS41 is gone. It changed the reason of a query that finds no space in the records buffer when it
   is sealed. That path cannot come. A query is sealed when no send is in flight and nothing else
-  is sealed. So the whole buffer is room, and the handshake already needed that much room. Since
+  is sealed. So the whole buffer is space, and the handshake already needed that much space. Since
   the connection is up there, the assertion of `abandon` holds any other reason in any case. Design
   §17 question 66 asks whether the path becomes an assertion. It became one on 2026-10-24 (The
   assertions of question 66, below).
@@ -8221,7 +8221,7 @@ they move. The DoH changes of the review are in `io/`, which no counted case run
 | RS36 | a connection that quits gives the reason handshake | a connection that quits is `closed` | the TLS prefix test, at the assertion of `abandon`: "reached unreachable code", `test-io` | CAUGHT |
 | RS37 | a record the session refused once up gives the reason handshake | a record refused once up is `closed` | three tests, at the assertion of `abandon`: "reached unreachable code", `test-io` | CAUGHT |
 | RS38 | the peer's close_notify gives the reason handshake | the peer's `close_notify` is `closed` | two tests, at the assertion of `abandon`: "reached unreachable code", `test-io` | CAUGHT |
-| RS39 | a records buffer with no room during the handshake gives the reason handshake | no room for records while the handshake runs is `local` | the records-buffer test: "expected .local, found .handshake", `test-io` | CAUGHT |
+| RS39 | a records buffer with no space during the handshake gives the reason handshake | no space for records while the handshake runs is `local` | the records-buffer test: "expected .local, found .handshake", `test-io` | CAUGHT |
 | RS40 | a query the session cannot seal gives the reason local | a query the session cannot seal is `closed` | two tests, at the assertion of `abandon`: "reached unreachable code", `test-io` | CAUGHT |
 | RS50 | a DoQ connection that cannot open gives the reason closed | a DoQ connection that cannot open is `local` | the DoQ socket test: "expected .local, found .closed", `test-io` | CAUGHT |
 | RS51 | a DoQ stream that cannot open gives the reason local | a DoQ stream that cannot open is `closed` | the DoQ stream test: "expected .closed, found .local", `test-io` | CAUGHT |
@@ -8270,7 +8270,7 @@ The rows written again, each `CAUGHT`:
 | DH20 | a table test: "attempt to use null value", `test-resolver` |
 | RF3 | four tests, the reason test among them: "expected error.AllServersFailed, found error.Timeout", `test-resolver` |
 | RF4 | the request test: "expected error.AllServersFailed, found error.Timeout", `test-resolver` |
-| FR2 | 24 tests, at an assertion of `heard`: "reached unreachable code", `test-resolver` |
+| FR2 | 24 tests, at an assertion of `received`: "reached unreachable code", `test-resolver` |
 | FR3 | two failover tests: "expected 2, found 0", `test-resolver` |
 | DT38 | the latency test of a failed connection: "expected 1, found 2", `test-resolver` |
 | ET4 | the picked walks: the short walks missed, the full run caught at walk 16478, the picked walks at walk 17 |
@@ -8318,14 +8318,14 @@ The review's rows:
 | RS99 | an exchange that ends with no connection up has the reason of colibri's outcome alone | an exchange that ends with no connection up is `handshake` or `connect` | seven tests, the outcome test of `io_doh_channel_exchange.zig` and each refusal test among them: "expected .handshake, found .reset", `test-cocuyo_doh` | CAUGHT |
 | RS100 | an exchange that ends with no connection up is a handshake, whether a server took part or not | with no server taking part it is `connect` | the outcome test, the test of the links, and the test of a request after the connection is over: "expected .connect, found .handshake", `test-cocuyo_doh` | CAUGHT |
 | RS101 | an exchange that ends with no connection up is a connect, whether a server took part or not | with a server taking part it is `handshake` | the outcome test and the four tests of a refused handshake: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
-| RS102 | a new exchange starts as if no server took part in a connection | a new exchange starts from the channel's `heard` | the test of a request made while the TCP handshake runs: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
+| RS102 | a new exchange starts as if no server took part in a connection | a new exchange starts from the channel's `received` | the test of a request made while the TCP handshake runs: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
 | RS103 | a new exchange starts as if no connection were up | a new exchange starts from the channel's `up` | the test of a request made while a connection is up: "TestUnexpectedResult", `test-cocuyo_doh` | CAUGHT |
-| RS104 | a QUIC datagram from the server tells nothing of a server that took part | a QUIC datagram marks the QUIC link heard | the test of a name refused over QUIC: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
-| RS105 | a TCP link that connected and started tells nothing of a server that took part | a TCP link that starts marks the TCP link heard | the three refusal tests over TCP: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
-| RS106 | a server that took part tells no live exchange | `heard_from` marks each live exchange | the four tests of a refused handshake: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
+| RS104 | a QUIC datagram from the server tells nothing of a server that took part | a QUIC datagram marks the QUIC link received | the test of a name refused over QUIC: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
+| RS105 | a TCP link that connected and started tells nothing of a server that took part | a TCP link that starts marks the TCP link received | the three refusal tests over TCP: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
+| RS106 | a server that took part tells no live exchange | `note_response` marks each live exchange | the four tests of a refused handshake: "expected .handshake, found .connect", `test-cocuyo_doh` | CAUGHT |
 | RS107 | a connection that came up tells no live exchange | `came_up` marks each live exchange up | 25 tests: 24 at an assertion, "reached unreachable code", among them each answer over HTTP/2 and HTTP/3; and the overrun test: "expected .closed, found .handshake", `test-cocuyo_doh` | CAUGHT |
 | RS108 | a link whose connection is over leaves it up | `forget` clears `up` for its link | the test of a request after the connection that came up is over: "expected .connect, found .reset", `test-cocuyo_doh` | CAUGHT |
-| RS109 | a link whose connection is over keeps what it told of a server that took part | `forget` clears `heard` for its link | the test of a request after the connection that came up is over: "expected .connect, found .handshake", `test-cocuyo_doh` | CAUGHT |
+| RS109 | a link whose connection is over keeps what it told of a server that took part | `forget` clears `received` for its link | the test of a request after the connection that came up is over: "expected .connect, found .handshake", `test-cocuyo_doh` | CAUGHT |
 
 The rows that the review wrote again, each `CAUGHT`:
 
@@ -8466,7 +8466,7 @@ Seven mutations, seven `CAUGHT`.
 - `send` in `io/io_tcp_queue.zig` asserts that the lookup is on the stream, and that its
   connection is up. Before, it failed the lookup with `closed`.
 - `seal` in `io/io_tls.zig` asserts that nothing sealed is left in the records buffer, and that
-  `take_out` found room. Before, no room failed the connection with `closed`. A query that the
+  `take_out` found space. Before, no space failed the connection with `closed`. A query that the
   session cannot seal still fails it with `closed`.
 - The doc comment beside each assertion gives the reason that its state is unreachable.
 - The test of RS28 is gone from `io/io_tcp_cause_test.zig`. It made the state by hand, and that
@@ -8490,9 +8490,9 @@ assertion, which then holds the state that the code no longer prevents:
 - AS3 leaves a sent head's records in the records buffer. The next query to seal meets the
   assertion that nothing sealed is left there.
 
-The assertion that `take_out` found room in `seal` has no row. Only the handshake bounds that
-room: `take_out` asks for the same room in the same empty buffer before the connection is up. An
-edit that never moves the buffer's records to its start makes the room shrink. By hand, that edit
+The assertion that `take_out` found space in `seal` has no row. Only the handshake bounds that
+space: `take_out` asks for the same space in the same empty buffer before the connection is up. An
+edit that never moves the buffer's records to its start makes the space shrink. By hand, that edit
 failed one test of `test-io`, the test of a session that asks for the whole buffer. It failed at
 the check of `make_records`, before any query was sealed, and no test met the assertion.
 
@@ -8524,7 +8524,7 @@ change.
 
 | # | Mutation | Check it breaks | Caught by | Status |
 | --- | --- | --- | --- | --- |
-| AS1 | a lookup hears that its connection is up while it still connects | `on_tcp_connected` comes only for a connection that is up | the test of a name of 255 octets, at the assertion of `send`: "reached unreachable code", `test-io` | CAUGHT |
+| AS1 | a lookup learns that its connection is up while it still connects | `on_tcp_connected` comes only for a connection that is up | the test of a name of 255 octets, at the assertion of `send`: "reached unreachable code", `test-io` | CAUGHT |
 | AS2 | a held send goes out for an attempt that is no longer the lookup's | a held send goes out only for its own attempt (the stream's rule 6) | walk 16 of the picked walks, at a panic in `submit`: "reached unreachable code", `spec-engine` | CAUGHT |
 | AS3 | a sent head leaves its records in the records buffer | a sent head frees its records (§21, TLS rule 3) | 31 tests over TLS, at the assertion of `seal` that nothing sealed is left: "reached unreachable code", `test-io` | CAUGHT |
 
@@ -8984,7 +8984,7 @@ A review of the change found two faults and some gaps. Each is fixed here, the m
 - Decision 53's sequence said that the lookup opens the second server's connection in the other
   slot. The test shows that the shut frees the first slot, and the lookup opens it again. The step
   now says so.
-- The test over TLS required that the first server heard no alert. That peer reads nothing, so
+- The test over TLS required that the first server received no alert. That peer reads nothing, so
   the check could not fail. The test now says that a `close_notify` would keep the connection
   closing behind its send, so the closed state carries the claim. SH6 breaks that check.
 - The drive now asserts the model's rule after its polls, in `assert_none_held`
@@ -9741,8 +9741,8 @@ limit with no suffix, an alias, and a constant that looks like a limit and is no
 | `tcp_slot_mask` | other |  |
 | `drive_polls_per_lookup_max` | limit |  |
 | `loop_operations_per_connection` | limit | no suffix: a count of the slots that the loop holds |
-| `tcp_frame_room_bytes` | limit | no suffix: a size of a buffer that cocuyo chooses |
-| `tls_frame_room_bytes` | limit | no suffix: a size of a buffer that cocuyo chooses |
+| `tcp_frame_space_bytes` | limit | no suffix: a size of a buffer that cocuyo chooses |
+| `tls_frame_space_bytes` | limit | no suffix: a size of a buffer that cocuyo chooses |
 | `tcp_messages_per_frame_max` | limit |  |
 | `tls_record_header_bytes` | protocol |  |
 | `tls_record_length_at` | protocol |  |
@@ -9844,15 +9844,15 @@ a test is the test's own (design §17 question 77). A member of a type keeps its
 | `io/io_chapulin_quic_test.zig` |  | `test_seconds` u64, `test_ns` u64, `client_hello` u8, `hello_bytes_max` usize, `pin_octet` u8, `message_header_bytes` usize, `legacy_version_bytes` usize, `random_bytes` usize |
 | `io/io_chapulin_test.zig` |  | `content_handshake` u8, `content_alert` u8, `alert_fatal` u8, `test_seconds` u64, `test_seed_octet` u8, `pin_octet` u8, `message_header_bytes` usize, `legacy_version_bytes` usize, `random_bytes` usize |
 | `io/io_doh_channel_cause_test.zig` |  | `pin_octet` u8 |
-| `io/io_doh_channel_engine_test.zig` |  | `lookups` usize, `group_buffers` usize, `servers` usize, `client_port` u16, `timeout_s` u64, `timeout_ns` u64, `events_max` usize, `rounds_max` usize, `wait_s` u64, `wait_ns` u64, `connections_per_side` usize, `sends_per_hear_max` usize |
+| `io/io_doh_channel_engine_test.zig` |  | `lookups` usize, `group_buffers` usize, `servers` usize, `client_port` u16, `timeout_s` u64, `timeout_ns` u64, `events_max` usize, `rounds_max` usize, `wait_s` u64, `wait_ns` u64, `connections_per_side` usize, `sends_per_receive_max` usize |
 | `io/io_doh_channel_exchange.zig` |  | `content_type_at` usize, `content_encoding_at` usize, `age_at` usize |
-| `io/io_doh_channel_quic_test.zig` |  | `round_ns` u64, `rounds_max` usize, `said_max` usize, `flags_at` usize, `qr_bit` u8, `seed_octet` u8, `client_port` u16, `port` u16 |
+| `io/io_doh_channel_quic_test.zig` |  | `round_ns` u64, `rounds_max` usize, `events_max` usize, `flags_at` usize, `qr_bit` u8, `seed_octet` u8, `client_port` u16, `port` u16 |
 | `io/io_doh_channel_read_test.zig` |  | `requests` usize, `events_per_read_max` usize, `full_record_bytes` usize, `short_plaintext_bytes` usize, `longer_short_plaintext_bytes` usize, `short_record_bytes` usize, `short_answer_bytes` usize, `long_answer_bytes` usize, `longest_answer_bytes` usize, `filler` u8, `burst_bytes` usize, `stray_datagram_bytes` usize, `head_bytes_long` usize, `first_record_plaintext_bytes` usize, `raw_answer_bytes` usize, `trailer_answer_bytes` usize, `trailer_bytes` usize, `trailer_waiting_bytes` usize |
-| `io/io_doh_channel_server.zig` | `response_fields_max` to `server_response_fields_max` of `io/io_doh_channel_limits.zig`; `length_digits_max` to `server_length_digits_max` of `io/io_doh_channel_limits.zig`; `heard_bytes_max` to `server_heard_bytes_max` of `io/io_doh_channel_limits.zig`; `events_per_input_max` to `server_events_per_input_max` of `io/io_doh_channel_limits.zig`; `owed_max` to `server_owed_max` of `io/io_doh_channel_limits.zig` | `cookie_octet` u8, `ticket_octet` u8, `stream_octet` u8 |
+| `io/io_doh_channel_server.zig` | `response_fields_max` to `server_response_fields_max` of `io/io_doh_channel_limits.zig`; `length_digits_max` to `server_length_digits_max` of `io/io_doh_channel_limits.zig`; `heard_bytes_max` to `server_captured_bytes_max` of `io/io_doh_channel_limits.zig`; `events_per_input_max` to `server_events_per_input_max` of `io/io_doh_channel_limits.zig`; `owed_max` to `server_pending_max` of `io/io_doh_channel_limits.zig` | `cookie_octet` u8, `ticket_octet` u8, `stream_octet` u8 |
 | `io/io_doh_channel_server_quic.zig` | `connections_max` to `server_connections_max` of `io/io_doh_channel_limits.zig`; `responses_max` to `server_responses_max` of `io/io_doh_channel_limits.zig` | `stream_octet` u8 |
 | `io/io_doh_channel_server_raw.zig` | `response_bytes_max` to `server_response_bytes_max` of `io/io_doh_channel_limits.zig`; `request_bytes_max` to `server_request_bytes_max` of `io/io_doh_channel_limits.zig` | `cookie_octet` u8, `stream_octet` u8 |
 | `io/io_doh_channel_start.zig` | `hello_bytes_max` to `io/io_doh_channel_limits.zig` | `message_header_bytes` usize, `legacy_version_bytes` usize, `random_bytes` usize |
-| `io/io_doh_channel_test.zig` |  | `test_answers` usize, `round_ns` u64, `rounds_max` usize, `said_max` usize, `flags_at` usize, `qr_bit` u8, `port` u16, `seed_octet` u8 |
+| `io/io_doh_channel_test.zig` |  | `test_answers` usize, `round_ns` u64, `rounds_max` usize, `events_max` usize, `flags_at` usize, `qr_bit` u8, `port` u16, `seed_octet` u8 |
 | `io/io_doh_response.zig` | `age_seconds_max` to `io/io_doh_limits.zig` | `decimal` u8 |
 | `io/io_doh_template.zig` | `plane_offset_max` to `template_plane_offset_max` of `io/io_doh_limits.zig`; `max_length_digits_max` to `template_max_length_digits_max` of `io/io_doh_limits.zig` | `refused` usize, `pct_encoded_bytes` usize, `ascii_end` u8, `plane_one` u21, `bmp_first` u21, `bmp_first_last` u21, `bmp_second` u21, `bmp_second_last` u21, `bmp_third` u21, `bmp_third_last` u21, `plane_fourteen` u21, `plane_fourteen_first` u21, `plane_offset_mask` u21, `expanded_bytes_test` usize |
 | `io/io_quic.zig` |  | `test_streams` usize, `round_ns` u64, `rounds_max` usize, `version_at` usize |
@@ -9869,8 +9869,8 @@ a test is the test's own (design §17 question 77). A member of a type keeps its
 | `src/cache/cache_ttl_test.zig` |  | `slot_count` usize |
 | `src/cocuyo.zig` |  | `cache_slot_count` usize, `cache_key_count` usize, `remembered_ttl_seconds` u32, `capped_ttl_seconds` u32, `spent_seconds` u32 |
 | `src/config/fuzz/fuzz.zig` | `seed_count` to `fuzz_seed_count` of `src/config/limits.zig` |  |
-| `src/config/fuzz/fuzz_generate.zig` | `hex_digits_max` to `fuzz_hex_digits_max` of `src/config/limits.zig` | `noise_any_byte_one_in` usize, `v6_groups` usize, `v6_groups_before_quad` usize, `octet_digits_room` usize, `long_label_one_in` usize |
-| `src/config/fuzz/fuzz_generate_files.zig` | `blanks_max` to `fuzz_blanks_max` of `src/config/limits.zig` | `option_value_room` u16 |
+| `src/config/fuzz/fuzz_generate.zig` | `hex_digits_max` to `fuzz_hex_digits_max` of `src/config/limits.zig` | `noise_any_byte_one_in` usize, `v6_groups` usize, `v6_groups_before_quad` usize, `octet_digits_space` usize, `long_label_one_in` usize |
+| `src/config/fuzz/fuzz_generate_files.zig` | `blanks_max` to `fuzz_blanks_max` of `src/config/limits.zig` | `option_value_space` u16 |
 | `src/config/resolv_conf_options.zig` |  | `decimal_base` u8 |
 | `src/core/fixtures.zig` |  | `ordering_examples` usize |
 | `src/core/mix.zig` |  | `increment` u64, `multiplier_first` u64, `multiplier_second` u64, `shift_first` u6, `shift_second` u6, `shift_final` u6, `word_bits` usize |
@@ -10759,7 +10759,7 @@ an extended error (RFC 8914). `zig build mutations -- engine EE1 ... EE5` ran ea
 | EE2 | a NOERROR response is read for its extended error too | `zig build test-resolver` | `CAUGHT` |
 | EE3 | a failure reports a code where none came | `zig build test-resolver` | `CAUGHT` |
 | EE4 | a code read never marks that one came | `zig build test-resolver` | `CAUGHT` |
-| EE5 | a lookup starts as one that heard a code | `zig build test-resolver` | `CAUGHT` |
+| EE5 | a lookup starts as one that received a code | `zig build test-resolver` | `CAUGHT` |
 
 Five mutations, five `CAUGHT`.
 
@@ -11479,7 +11479,7 @@ one check of the parser or of its base64 decoder. Two tests were added before th
 | AF7 | a public key that ends in the middle of a quantum is read | `zig build test-dnssec` | `CAUGHT` |
 | AF8 | parentheses nest | `zig build test-dnssec` | `CAUGHT` |
 | AF9 | a parenthesis the text never closes is read | `zig build test-dnssec` | `CAUGHT` |
-| AF10 | the parser takes as many anchors as the caller has room for | `zig build test-dnssec` | `CAUGHT` |
+| AF10 | the parser takes as many anchors as the caller has space for | `zig build test-dnssec` | `CAUGHT` |
 | AF11 | one anchor's rdata may pass rdata_bytes_max | `zig build test-dnssec` | `CAUGHT` |
 | AF12 | an integer with a sign is read | `zig build test-dnssec` | `CAUGHT` |
 | AF13 | an entry that begins with a blank states its owner | `zig build test-dnssec` | `CAUGHT` |
@@ -11691,7 +11691,7 @@ refuses a connect, so no try went out and nothing was kept; its server now drops
 | Id | Mutation | Caught by | Result |
 | --- | --- | --- | --- |
 | KP1 | the drive keeps no connection for an open try, and leaves it at the deadline | `zig build test-io` | `CAUGHT` |
-| KP2 | a draining socket is never owed to an open datagram try | `zig build test-io` | `CAUGHT` |
+| KP2 | a draining socket is never pending to an open datagram try | `zig build test-io` | `CAUGHT` |
 | KP3 | the idle close forgets the keepers | `zig build test-io` | `CAUGHT` |
 | KP5 | a connection the engine closed itself counts as its server's failure | `zig build test-io` | `CAUGHT` |
 | KP6 | a poll that asks again for the send in flight holds a second copy | `zig build test-tools` | `CAUGHT` |
@@ -11704,12 +11704,12 @@ walks.
 
 2026-11-05, the owner's ruling on the requests over DoH and DoQ. One pool holds each lookup's
 current request and the request of each earlier try it keeps open. A full pool cancels the oldest
-earlier request, whose lookup hears `local`, which names no server. The tests are in
+earlier request, whose lookup receives `local`, which names no server. The tests are in
 `io/io_request_test.zig`. `zig build mutations -- engine KP7 KP8 KP9` ran them.
 
 | Id | Mutation | Caught by | Result |
 | --- | --- | --- | --- |
-| KP7 | a full pool cancels the oldest earlier request, and its lookup hears nothing | `zig build test-io` | `CAUGHT` |
+| KP7 | a full pool cancels the oldest earlier request, and its lookup learns nothing | `zig build test-io` | `CAUGHT` |
 | KP8 | the drive cancels each earlier try's request at the deadline, as before decision 66 | `zig build test-io` | `CAUGHT` |
 | KP9 | a request the pool cancelled counts as its server's failure | `zig build test-io` | `CAUGHT` |
 
@@ -11722,7 +11722,7 @@ connection closed. The test is in `io/io_kept_test.zig`; without the fix it cras
 
 | Id | Mutation | Caught by | Result |
 | --- | --- | --- | --- |
-| KP10 | a keeper hears local where its connection failed, and no server takes the failure | `zig build test-io` | `CAUGHT` |
+| KP10 | a keeper receives local where its connection failed, and no server takes the failure | `zig build test-io` | `CAUGHT` |
 
 The pool made two checks of the engine model false in a state that is now legal: an event on one
 connection or channel ends a lookup, and the drive's cancel then drops that lookup's request that
@@ -11785,7 +11785,7 @@ what the tool does, without TLC's full run.
 | RF5 | the engine model counts a failed connection as silence | `6d41c62` | `zig build spec-engine` | `CAUGHT` |
 | RW1 | a request its lookup left is never cancelled by the drive | `6d41c62` | the short walks | `CAUGHT` |
 | RW3 | a connection that fails tells none of its requests | `6d41c62` | the short walks | `CAUGHT` |
-| QO11 | the DoQ answer buffer holds tcp_message_bytes, with no room for the prefix beside the longest message | `6d41c62` | `zig build test-io` | `CAUGHT` |
+| QO11 | the DoQ answer buffer holds tcp_message_bytes, with no space for the prefix beside the longest message | `6d41c62` | `zig build test-io` | `CAUGHT` |
 | OA3 | a lookup reads a cut datagram as a whole message | `8bd5f8a` | `zig build test-resolver` | `CAUGHT` |
 | PL10 | reinit checks the payload after it closes its connections and its sockets | `6d41c62` | `zig build test-io` | `CAUGHT` |
 | TS6 | a lookup that acts still waits for a slot | `6d41c62` | `zig build test-io` | `CAUGHT` |
@@ -11829,7 +11829,7 @@ what the tool does, without TLC's full run.
 | VN4 | an NSEC3 proof under Opt-Out reads as no proof | `e5fc427` | `zig build test-dnssec` | `CAUGHT` |
 | WK7 | a name with no delegation at the target moves past it | `456a393` | `zig build test-dnssec` | `CAUGHT` |
 | WK10 | a walk's answer that wants keys fails the walk at once | `456a393` | `zig build test-dnssec` | `CAUGHT` |
-| TW3 | a walk's lookup does not hear its answer | `6ff8fef` | `zig build test-resolver` | `CAUGHT` |
+| TW3 | a walk's lookup does not receive its answer | `6ff8fef` | `zig build test-resolver` | `CAUGHT` |
 | TW10 | a walk that ends as it is joined is not handed to its lookup | `6ff8fef` | `zig build test-resolver` | `CAUGHT` |
 | KS1 | the key store keeps no time of day | `e5fc427` | `zig build test-dnssec` | `CAUGHT` |
 | ST3 | data with no signature at a walk's target, inside a signed zone, is insecure | `456a393` | `zig build test-sim` | `CAUGHT` |
@@ -11898,7 +11898,7 @@ break the checks that replaced theirs.
 
 The `what` of TW3 said that the table follows a walk's lookup "as the consumer's". Since
 `6ff8fef` the table follows each lookup that accepted a message. The owner ruled on 2026-11-08 to
-rewrite it as what the mutation breaks now: a walk's lookup does not hear its answer. The table
+rewrite it as what the mutation breaks now: a walk's lookup does not receive its answer. The table
 above gives the new text. `zig build test-resolver` catches it.
 
 ## The pin of colibri v0.15.0
@@ -11957,8 +11957,8 @@ each row.
 
 | Id | Mutation | Caught by | Result |
 | --- | --- | --- | --- |
-| QO10 | a connection's frame has no room for the prefix beside the longest message | `zig build test-io` | `CAUGHT` |
-| QO11 | the DoQ answer buffer holds tcp_message_bytes, with no room for the prefix beside the longest message | `zig build test-io` | `CAUGHT` |
+| QO10 | a connection's frame has no space for the prefix beside the longest message | `zig build test-io` | `CAUGHT` |
+| QO11 | the DoQ answer buffer holds tcp_message_bytes, with no space for the prefix beside the longest message | `zig build test-io` | `CAUGHT` |
 | LM31 | the port span of the engine leaves out its last port | `zig build test-io` | `CAUGHT` |
 | CZ18 | the engine caps its cache at the constant of an hour, whatever the configuration says | `zig build test-io` | `CAUGHT` |
 | CZ23 | reinit builds its cache over the memory the engine held, when it held some | `zig build test-io` | `CAUGHT` |
@@ -12507,7 +12507,7 @@ it" now catches it. BF23 and BF24 put a part back on `Cache`, which the consumer
 | TA8 | a new entry lives the TTL before the cap | `zig build test-cache` | `CAUGHT` |
 | BF1 | `chunks_for` gives no floor of the longest entry | `zig build test-cache` | `CAUGHT` |
 | BF2 | `chunks_for` gives one chunk an answer | `zig build test-cache` | `CAUGHT` |
-| BF3 | `bytes_for` leaves no room to align the buffer | `zig build test-cache` | `CAUGHT` |
+| BF3 | `bytes_for` leaves no space to align the buffer | `zig build test-cache` | `CAUGHT` |
 | BF4 | `entries_for` keeps a count whose octets do not fit | `zig build test-cache` | `CAUGHT` |
 | BF5 | `entries_for` starts a bit too low, and never reaches the most | `zig build test-cache` | `CAUGHT` |
 | BF6 | `cut` does not align the start of the buffer | `zig build test-cache` | `CAUGHT` |
@@ -12520,7 +12520,7 @@ it" now catches it. BF23 and BF24 put a part back on `Cache`, which the consumer
 | BF13 | an eviction gives no chunk back | `zig build test-cache` | `CAUGHT` |
 | BF14 | a put in place keeps its old chunks | `zig build test-cache` | `CAUGHT` |
 | BF15 | the hand evicts the entry a put in place keeps | `zig build test-cache` | `CAUGHT` |
-| BF16 | a put takes a free slot as room enough, whatever chunks it needs | `zig build test-cache` | `CAUGHT` |
+| BF16 | a put takes a free slot as space enough, whatever chunks it needs | `zig build test-cache` | `CAUGHT` |
 | BF17 | the hand stops when one chunk is free, whatever chunks the put needs | `zig build test-cache` | `CAUGHT` |
 | BF18 | `name_equal` takes a name of another length | `zig build test-cache` | `CAUGHT` |
 | BF19 | `name_equal` compares the length alone | `zig build test-cache` | `CAUGHT` |

@@ -1,6 +1,6 @@
 //! The engine's DoH over a channel on the twin (docs/design.md §24, DoH over colibri's client,
 //! request rules 18 to 25): a channel opened for a server's first request, its exchanges' ends
-//! heard, a template the engine cannot read, a request that waits for room, a cancelled one, the
+//! received, a template the engine cannot read, a request that waits for space, a cancelled one, the
 //! channel read when a request is put on it, and the channel's shutdown. The links' tests are
 //! `io_channel_link_test.zig`'s. The channel is the twin's (`rotor.channel`), which says exactly
 //! the steps a test queues; what only colibri's channel can show is colibri's (`cocuyo_doh`).
@@ -42,7 +42,7 @@ pub fn channel_of(rig: *Rig, server: u8) *rotor.channel.Channel {
 /// Has server `server`'s channel say `step` at the engine's next read, and lets that read come: the
 /// channel is due at once, so the engine's timer fires for it, once the timer that the deadline
 /// moved away from has ended.
-pub fn tell(rig: *Rig, server: u8, step: Step) !void {
+pub fn deliver(rig: *Rig, server: u8, step: Step) !void {
     channel_of(rig, server).say(step, rig.loop.now());
     rig.engine.drive(rig.loop.now());
     try rig.settle_timer();
@@ -52,7 +52,7 @@ pub fn tell(rig: *Rig, server: u8, step: Step) !void {
 /// One lookup of `name`, answered on server `server`'s channel, and its result taken.
 pub fn answer(rig: *Rig, server: u8, name: []const u8) !void {
     const handle = try rig.engine.start(&question(name), rig.loop.now());
-    try tell(rig, server, .{ .finished = .{ .index = handle.index, .answer = true } });
+    try deliver(rig, server, .{ .finished = .{ .index = handle.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
@@ -67,7 +67,7 @@ test "a DoH lookup opens its server's channel with its request, and no link unti
     try testing.expectEqual(@as(u16, 1), slot.exchanges);
     try testing.expect(channel_of(&rig, 0).holds(handle.index));
     try testing.expect(slot.links[0].state == .down and slot.links[1].state == .down);
-    try tell(&rig, 0, .{ .open = .quic });
+    try deliver(&rig, 0, .{ .open = .quic });
     try testing.expect(slot.links[0].state == .running);
     try testing.expect(slot.links[0].receive != null);
     try testing.expect(channel_of(&rig, 0).running[0]);
@@ -82,8 +82,8 @@ test "an exchange's answer goes to its lookup" {
     var rig: Rig = .{};
     try start(&rig, 92, .{ .{}, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
-    try tell(&rig, 0, .{ .open = .quic });
-    try tell(&rig, 0, .{ .finished = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 0, .{ .open = .quic });
+    try deliver(&rig, 0, .{ .finished = .{ .index = handle.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expectEqual(@as(usize, 1), result.outcome.answer.addresses.len);
     try testing.expectEqual(@as(u16, 0), rig.engine.doh.slots[0].exchanges);
@@ -97,10 +97,10 @@ test "an exchange that fails fails its request once, as the server's failure, an
     var rig: Rig = .{};
     try start(&rig, 93, .{ .{}, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
-    try tell(&rig, 0, .{ .finished = .{ .index = handle.index, .answer = false } });
+    try deliver(&rig, 0, .{ .finished = .{ .index = handle.index, .answer = false } });
     try testing.expectEqual(@as(u8, 1), rig.engine.resolver.servers.failures(0));
     try testing.expect(channel_of(&rig, 1).holds(handle.index));
-    try tell(&rig, 1, .{ .finished = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 1, .{ .finished = .{ .index = handle.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     try testing.expectEqual(@as(u8, 0), rig.engine.resolver.servers.failures(1));
@@ -117,7 +117,7 @@ test "a lookup whose every exchange failed ends in AllServersFailed, its cause t
         const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
         for (0..rig.config.attempts) |_| {
             for (0..fixtures.servers) |server| {
-                try tell(&rig, @intCast(server), .{ .finished = .{ .index = handle.index, .answer = false, .reason = reason } });
+                try deliver(&rig, @intCast(server), .{ .finished = .{ .index = handle.index, .answer = false, .reason = reason } });
             }
         }
         const result = try rig.until_result();
@@ -143,7 +143,7 @@ test "a template the engine cannot read fails its server before its channel open
     const cause = rig.engine.resolver.lookup_of(handle).cause.get();
     try testing.expectEqual(@as(?cocuyo.Cause, .{ .server_index = 0, .what = .{ .reason = .local } }), cause);
     try testing.expect(channel_of(&rig, 1).holds(handle.index));
-    try tell(&rig, 1, .{ .finished = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 1, .{ .finished = .{ .index = handle.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
@@ -166,8 +166,8 @@ test "a request its lookup left is cancelled on its channel, whose memory is the
     try rig.deinit();
 }
 
-test "a request waits for room on its channel, and becomes an exchange once one ends" {
-    // Rule 21: the channel holds as many exchanges as it has room for, and the rest wait.
+test "a request waits for space on its channel, and becomes an exchange once one ends" {
+    // Rule 21: the channel holds as many exchanges as it has space for, and the rest wait.
     var rig: Rig = .{};
     try start(&rig, 95, .{ .{}, .{} });
     channel_of(&rig, 0).limit = 1;
@@ -177,10 +177,10 @@ test "a request waits for room on its channel, and becomes an exchange once one 
     try testing.expectEqual(@as(u16, 1), slot.exchanges);
     try testing.expectEqual(@as(u16, 1), slot.queue_len);
     try testing.expect(!channel_of(&rig, 0).holds(second.index));
-    try tell(&rig, 0, .{ .finished = .{ .index = first.index, .answer = true } });
+    try deliver(&rig, 0, .{ .finished = .{ .index = first.index, .answer = true } });
     try testing.expect(channel_of(&rig, 0).holds(second.index));
     try testing.expectEqual(@as(u16, 0), slot.queue_len);
-    try tell(&rig, 0, .{ .finished = .{ .index = second.index, .answer = true } });
+    try deliver(&rig, 0, .{ .finished = .{ .index = second.index, .answer = true } });
     for (0..2) |_| {
         const result = try rig.until_result();
         try testing.expect(result.outcome == .answer);
@@ -195,7 +195,7 @@ test "a request put on its channel has the channel read, which tells then what i
     var rig: Rig = .{};
     try start(&rig, 97, .{ .{}, .{} });
     const first = try rig.engine.start(&question("one.example."), rig.loop.now());
-    try tell(&rig, 0, .{ .hold = .{ .index = first.index, .answer = true } });
+    try deliver(&rig, 0, .{ .hold = .{ .index = first.index, .answer = true } });
     const channel = channel_of(&rig, 0);
     try testing.expect(channel.held != null);
     const second = try rig.engine.start(&question("two.example."), rig.loop.now());
@@ -230,10 +230,10 @@ test "an idle channel shuts down, a request taken meanwhile waits, and the next 
     const handle = try rig.engine.start(&question("two.example."), rig.loop.now());
     try testing.expectEqual(@as(u16, 1), slot.queue_len);
     try testing.expectEqual(@as(u16, 0), slot.exchanges);
-    try tell(&rig, 0, .closed);
+    try deliver(&rig, 0, .closed);
     try testing.expect(slot.state == .open);
     try testing.expect(channel_of(&rig, 0).holds(handle.index));
-    try tell(&rig, 0, .{ .finished = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 0, .{ .finished = .{ .index = handle.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
@@ -250,12 +250,12 @@ test "a channel that cannot open again for the request that waited gives local a
     try idle(&rig);
     const handle = try rig.engine.start(&question("two.example."), rig.loop.now());
     rig.servers[0].https = .{ .template = "http://dns.example/dns-query{?dns}" };
-    try tell(&rig, 0, .closed);
+    try deliver(&rig, 0, .closed);
     try testing.expect(rig.engine.doh.slots[0].state == .closed);
     const cause = rig.engine.resolver.lookup_of(handle).cause.get();
     try testing.expectEqual(@as(?cocuyo.Cause, .{ .server_index = 0, .what = .{ .reason = .local } }), cause);
     try testing.expect(channel_of(&rig, 1).holds(handle.index));
-    try tell(&rig, 1, .{ .finished = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 1, .{ .finished = .{ .index = handle.index, .answer = true } });
     try testing.expect((try rig.until_result()).outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
     try rig.deinit();
@@ -280,7 +280,7 @@ const Flooding = struct {
 
     twin: Twin = .{},
     flood: usize = 0,
-    said: usize = 0,
+    event_count: usize = 0,
 
     pub fn start(self: *Flooding, context: anytype) Error!void {
         return self.twin.start(context);
@@ -303,7 +303,7 @@ const Flooding = struct {
     pub fn next(self: *Flooding, now_ns: u64) ?Event {
         if (self.flood == 0) return self.twin.next(now_ns);
         self.flood -= 1;
-        self.said += 1;
+        self.event_count += 1;
         return .{ .ticket = .quic };
     }
     pub fn datagram(self: *Flooding, out: []u8, now_ns: u64) usize {
@@ -353,10 +353,10 @@ test "one read of a channel takes an end for each request and 16 of its own, and
     const channel = &rig.engine.doh.slots[0].channel;
     const per_read = rig.engine.requests.len + io.limits.channel_events_max;
     channel.flood = per_read + 1;
-    io.channel.hear(&rig.engine, 0, rig.loop.now());
-    try testing.expectEqual(per_read, channel.said);
-    io.channel.hear(&rig.engine, 0, rig.loop.now());
-    try testing.expectEqual(per_read + 1, channel.said);
+    io.channel.read_events(&rig.engine, 0, rig.loop.now());
+    try testing.expectEqual(per_read, channel.event_count);
+    io.channel.read_events(&rig.engine, 0, rig.loop.now());
+    try testing.expectEqual(per_read + 1, channel.event_count);
     rig.engine.cancel(handle, rig.loop.now());
     _ = try rig.until_result();
     _ = rig.engine.take(rig.loop.now());

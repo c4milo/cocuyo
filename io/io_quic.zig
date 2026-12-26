@@ -247,7 +247,7 @@ test "a client over colibri handshakes on doq, and a query on a stream is answer
     try testing.expectEqual(@as(usize, 1), pair.server.answered);
 }
 
-test "a server that selects another protocol is heard, and a stream it resets is told once" {
+test "a server that selects another protocol is received, and a stream it resets is told once" {
     var pair: Pair = .{};
     pair.server.script.other_protocol = true;
     var echo: Echo = .{ .decline = true };

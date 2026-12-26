@@ -72,13 +72,13 @@ pub const Channel = struct {
     /// An end a `hold` kept, told at the read after the one that brought it, and whether that read
     /// has ended (docs/design.md §24, request rule 17).
     held: ?End = null,
-    held_told: bool = false,
-    /// Each link: whether the channel asked for it and has not closed it or heard it ended, whether
-    /// its connection runs, whether it owes octets, and whether a ticket of its transport waits for
+    held_reported: bool = false,
+    /// Each link: whether the channel asked for it and has not closed it or learned that it ended, whether
+    /// its connection runs, whether it has to send octets, and whether a ticket of its transport waits for
     /// the engine to take it.
     asked: [links]bool = @splat(false),
     running: [links]bool = @splat(false),
-    owes: [links]bool = @splat(false),
+    has_pending: [links]bool = @splat(false),
     tickets: [links]bool = @splat(false),
     /// For a test to read: whether a link started with a ticket the engine kept, the age the
     /// engine gave that ticket, and how many times the engine told the channel a link's socket
@@ -92,7 +92,7 @@ pub const Channel = struct {
     limit: usize = limits.channel_exchanges_max,
 
     /// Makes a server's channel, with nothing opened (rule 18). What a test queued before it opened,
-    /// the room it gave it, and what it reads of the links stay: a link the last channel closed
+    /// the space it gave it, and what it reads of the links stay: a link the last channel closed
     /// stays the engine's until its socket shuts.
     pub fn start(self: *Channel, context: anytype) Error!void {
         self.* = .{
@@ -114,7 +114,7 @@ pub const Channel = struct {
         return std.math.maxInt(u64);
     }
 
-    /// Takes slot `index`'s request as an exchange carrying `message`, or says it has no room, and
+    /// Takes slot `index`'s request as an exchange carrying `message`, or says it has no space, and
     /// the request waits (rule 21).
     pub fn request(self: *Channel, index: u16, message: []const u8, now_ns: u64) bool {
         _ = now_ns;
@@ -154,28 +154,28 @@ pub const Channel = struct {
     }
 
     /// What the channel says at this read, one thing at a time: what it held from the read before,
-    /// then the steps queued. A step that says nothing to the engine, octets owed or an end held,
+    /// then the steps queued. A step that says nothing to the engine, octets pending or an end held,
     /// is taken with the next.
     pub fn next(self: *Channel, now_ns: u64) ?Event {
         _ = now_ns;
         if (self.held) |held| {
-            if (self.held_told) {
+            if (self.held_reported) {
                 self.held = null;
-                self.held_told = false;
+                self.held_reported = false;
                 if (self.ended(held)) |event| return event;
             }
         }
         for (0..limits.channel_steps_max) |_| {
             const step = self.pop() orelse break;
-            if (self.said(step)) |event| return event;
+            if (self.event_of(step)) |event| return event;
         }
         // The read ends here: an end held at it is told at the next.
-        if (self.held != null) self.held_told = true;
+        if (self.held != null) self.held_reported = true;
         return null;
     }
 
     /// What one step says, if anything.
-    fn said(self: *Channel, step: Step) ?Event {
+    fn event_of(self: *Channel, step: Step) ?Event {
         switch (step) {
             .open => |link| {
                 self.asked[@intFromEnum(link)] = true;
@@ -184,10 +184,10 @@ pub const Channel = struct {
             .close => |link| {
                 self.asked[@intFromEnum(link)] = false;
                 self.running[@intFromEnum(link)] = false;
-                self.owes[@intFromEnum(link)] = false;
+                self.has_pending[@intFromEnum(link)] = false;
                 return .{ .close = link };
             },
-            .octets => |link| self.owes[@intFromEnum(link)] = true,
+            .octets => |link| self.has_pending[@intFromEnum(link)] = true,
             .ticket => |link| {
                 self.tickets[@intFromEnum(link)] = true;
                 return .{ .ticket = link };
@@ -196,7 +196,7 @@ pub const Channel = struct {
             .hold => |end| {
                 assert(self.held == null);
                 self.held = end;
-                self.held_told = false;
+                self.held_reported = false;
             },
             .closed => return .closed,
         }
@@ -218,26 +218,26 @@ pub const Channel = struct {
         return .{ .finished = .{ .index = end.index, .result = .{ .answer = .{ .message = message, .age_seconds = 0 } } } };
     }
 
-    /// The QUIC link's next datagram: an acknowledgement when it owes one.
+    /// The QUIC link's next datagram: an acknowledgement when it has to send one.
     pub fn datagram(self: *Channel, out: []u8, now_ns: u64) usize {
         _ = now_ns;
-        if (!self.take_owed(.quic)) return 0;
+        if (!self.take_pending(.quic)) return 0;
         return quic.write_item(.{ .kind = .ack }, out);
     }
 
-    /// The TCP link's next octets: an acknowledgement in a frame when it owes one.
+    /// The TCP link's next octets: an acknowledgement in a frame when it has to send one.
     pub fn output(self: *Channel, out: []u8, now_ns: u64) usize {
         _ = now_ns;
-        if (!self.take_owed(.tcp)) return 0;
+        if (!self.take_pending(.tcp)) return 0;
         var item: [constants.quic_item_header_bytes]u8 = undefined;
         const len = quic.write_item(.{ .kind = .ack }, &item);
         return stream.frame(item[0..len], out);
     }
 
-    fn take_owed(self: *Channel, link: Link) bool {
+    fn take_pending(self: *Channel, link: Link) bool {
         const at = @intFromEnum(link);
-        if (!self.running[at] or !self.owes[at]) return false;
-        self.owes[at] = false;
+        if (!self.running[at] or !self.has_pending[at]) return false;
+        self.has_pending[at] = false;
         return true;
     }
 
@@ -254,12 +254,12 @@ pub const Channel = struct {
     }
 
     /// Starts a link's connection once its socket carries octets, offering the ticket the engine
-    /// kept for its transport and the ticket's age: its first flight is owed.
+    /// kept for its transport and the ticket's age: its first flight is pending.
     pub fn start_link(self: *Channel, link: Link, ticket: ?*const Ticket, ticket_age_ns: u64, now_ns: u64) Error!void {
         _ = now_ns;
         const at = @intFromEnum(link);
         self.running[at] = true;
-        self.owes[at] = true;
+        self.has_pending[at] = true;
         self.resumed[at] = ticket != null;
         self.ticket_ages_ns[at] = ticket_age_ns;
     }
@@ -270,7 +270,7 @@ pub const Channel = struct {
         self.ended_links[at] += 1;
         self.asked[at] = false;
         self.running[at] = false;
-        self.owes[at] = false;
+        self.has_pending[at] = false;
     }
 
     pub fn take_ticket(self: *Channel, link: Link) ?Ticket {
@@ -346,13 +346,13 @@ test "a held end is told at the read after the one that held it" {
     try testing.expect(channel.request(3, "q", 0));
     channel.say(.{ .hold = .{ .index = 3, .answer = false } }, 0);
     try testing.expectEqual(@as(?Channel.Event, null), channel.next(0));
-    const told = channel.next(0).?;
-    try testing.expectEqual(@as(u16, 3), told.finished.index);
-    try testing.expectEqual(Channel.Result{ .failed = .status }, told.finished.result);
+    const event = channel.next(0).?;
+    try testing.expectEqual(@as(u16, 3), event.finished.index);
+    try testing.expectEqual(Channel.Result{ .failed = .status }, event.finished.result);
     try testing.expect(!channel.holds(3));
 }
 
-test "a link owes octets only while it runs, and a cancelled exchange ends in nothing" {
+test "a link has to send octets only while it runs, and a cancelled exchange ends in nothing" {
     var channel = started();
     var out: [Channel.output_bytes_max]u8 = undefined;
     channel.say(.{ .octets = .quic }, 0);

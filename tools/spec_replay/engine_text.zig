@@ -156,7 +156,7 @@ fn channel_text(line: *Line, world: anytype, server: u8) void {
 }
 
 /// A channel's link: its state, and whether its buffer is lent, a connect borrows its address, the
-/// channel owes octets on it, it keeps octets not yet sent, its connection started with a ticket,
+/// channel has to send octets on it, it keeps octets not yet sent, its connection started with a ticket,
 /// the channel asked for it, and a ticket of its transport is kept (EngineTrace.tla, `LinkToken`).
 fn link_text(line: *Line, world: anytype, server: u8, at: usize) void {
     const engine = &world.engine;
@@ -164,11 +164,11 @@ fn link_text(line: *Line, world: anytype, server: u8, at: usize) void {
     const link = &set_slot.links[at];
     const send = &engine.doh.sends[server][at];
     // A send in flight holds what the link made: the model keeps only what waits for a send.
-    const in_flight = send.lent and send.incarnation == link.incarnation;
+    const in_flight = send.is_borrowed and send.incarnation == link.incarnation;
     line.print("{s} ", .{@tagName(link.state)});
-    line.flag(send.lent, 'B');
+    line.flag(send.is_borrowed, 'B');
     line.flag(send.connecting, 'N');
-    line.flag(set_slot.channel.owes[at] and link.state == .running, 'O');
+    line.flag(set_slot.channel.has_pending[at] and link.state == .running, 'O');
     line.flag(link.made > 0 and !in_flight, 'K');
     line.flag(set_slot.channel.resumed[at] and link.talks(), 'M');
     line.flag(set_slot.channel.asked[at], 'A');
@@ -176,7 +176,7 @@ fn link_text(line: *Line, world: anytype, server: u8, at: usize) void {
 }
 
 /// A QUIC connection: its stage, the requests waiting in its queue and those with a stream, and
-/// whether its transport owes a datagram, it keeps one the loop refused, it lent its buffer, and it
+/// whether its transport has to send a datagram, it keeps one the loop refused, it lent its buffer, and it
 /// went idle now (docs/design.md §24, request rule 8).
 fn request_connection_text(line: *Line, world: anytype, server: u8) void {
     const engine = &world.engine;
@@ -194,9 +194,9 @@ fn request_connection_text(line: *Line, world: anytype, server: u8) void {
     line.print(" st", .{});
     line.list(items[0..streams]);
     line.print(" ", .{});
-    line.flag(connection.transport.owes, 'O');
+    line.flag(connection.transport.has_pending, 'O');
     line.flag(connection.made > 0, 'K');
-    line.flag(engine.quic.sends[server].lent, 'B');
+    line.flag(engine.quic.sends[server].is_borrowed, 'B');
     line.flag(connection.state != .closed and connection.idle_since_ns == world.now_ns, 'I');
 }
 

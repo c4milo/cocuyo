@@ -17,7 +17,7 @@ const question = sim_test.question;
 const drive_at = wait_test.drive_at;
 const Rig = channel_test.Rig;
 const start = channel_test.start;
-const tell = channel_test.tell;
+const deliver = channel_test.deliver;
 const channel_of = channel_test.channel_of;
 
 /// A connect slower than a step, so a test sees the link connect before it runs.
@@ -29,7 +29,7 @@ test "a TCP link connects first, and its connection starts at the connect's end"
     try start(&rig, 101, .{ slow, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const link = &rig.engine.doh.slots[0].links[1];
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try testing.expect(link.state == .connecting);
     try testing.expect(!channel_of(&rig, 0).running[1]);
     _ = try rig.step(fixtures.slow_connect_ns);
@@ -47,7 +47,7 @@ test "a link's connect that fails is told to the channel, and fails no request i
     var rig: Rig = .{};
     try start(&rig, 102, .{ .{ .tcp = false }, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     _ = try rig.step(fixtures.channel_read_ns);
     try testing.expect(rig.engine.doh.slots[0].links[1].state == .down);
     try testing.expectEqual(@as(u32, 1), channel_of(&rig, 0).ended_links[1]);
@@ -66,11 +66,11 @@ test "a link the channel closes shuts its socket once the octets it kept have go
     try start(&rig, 103, .{ .{}, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const link = &rig.engine.doh.slots[0].links[0];
-    try tell(&rig, 0, .{ .open = .quic });
+    try deliver(&rig, 0, .{ .open = .quic });
     rig.loop.refuse_submissions = true;
-    try tell(&rig, 0, .{ .octets = .quic });
+    try deliver(&rig, 0, .{ .octets = .quic });
     try testing.expect(link.made > 0);
-    try tell(&rig, 0, .{ .close = .quic });
+    try deliver(&rig, 0, .{ .close = .quic });
     try testing.expect(link.state == .closing);
     try testing.expectEqual(@as(?rotor.Handle, null), link.receive);
     rig.loop.refuse_submissions = false;
@@ -89,12 +89,12 @@ test "each transport's ticket is kept, and the next link of that transport spend
     var rig: Rig = .{};
     try start(&rig, 104, .{ .{}, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
-    try tell(&rig, 0, .{ .open = .quic });
+    try deliver(&rig, 0, .{ .open = .quic });
     try testing.expect(!channel_of(&rig, 0).resumed[0]);
-    try tell(&rig, 0, .{ .ticket = .quic });
+    try deliver(&rig, 0, .{ .ticket = .quic });
     const came_ns = rig.engine.doh.tickets[0][0].?.since_ns;
     try testing.expect(rig.engine.doh.tickets[0][1] == null);
-    try tell(&rig, 0, .{ .close = .quic });
+    try deliver(&rig, 0, .{ .close = .quic });
     // Time passes before the next link of the transport opens, so the ticket has an age. What the
     // close left due at its instant is delivered first, and the clock moves after it.
     for (0..fixtures.until_rounds_max) |_| {
@@ -102,7 +102,7 @@ test "each transport's ticket is kept, and the next link of that transport spend
         _ = try rig.step(fixtures.channel_read_ns);
     }
     const opened_ns = rig.loop.now();
-    try tell(&rig, 0, .{ .open = .quic });
+    try deliver(&rig, 0, .{ .open = .quic });
     try testing.expect(channel_of(&rig, 0).resumed[0]);
     try testing.expect(rig.engine.doh.tickets[0][0] == null);
     try testing.expect(opened_ns > came_ns);
@@ -121,7 +121,7 @@ test "a running link whose receive the loop refused has it armed at the next dri
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const link = &rig.engine.doh.slots[0].links[0];
     rig.loop.refuse_submissions = true;
-    try tell(&rig, 0, .{ .open = .quic });
+    try deliver(&rig, 0, .{ .open = .quic });
     try testing.expect(link.state == .running);
     try testing.expectEqual(@as(?rotor.Handle, null), link.receive);
     rig.loop.refuse_submissions = false;
@@ -140,11 +140,11 @@ test "a TCP link opened again while its earlier connect is in flight connects at
     try start(&rig, 106, .{ slow, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const link = &rig.engine.doh.slots[0].links[1];
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try testing.expect(link.state == .connecting);
     const first = link.incarnation;
     channel_of(&rig, 0).say(.{ .close = .tcp }, rig.loop.now());
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try testing.expect(link.state == .reopening);
     try testing.expectEqual(first, link.incarnation);
     _ = try rig.step(fixtures.channel_read_ns);
@@ -166,7 +166,7 @@ test "the channel is read at a link's send end, and tells then what it held" {
     const channel = channel_of(&rig, 0);
     channel.say(.{ .open = .quic }, rig.loop.now());
     channel.say(.{ .hold = .{ .index = handle.index, .answer = true } }, rig.loop.now());
-    try tell(&rig, 0, .{ .octets = .quic });
+    try deliver(&rig, 0, .{ .octets = .quic });
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
@@ -182,7 +182,7 @@ test "the channel is read when a link's socket ends, and tells then what it held
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const channel = channel_of(&rig, 0);
     channel.say(.{ .open = .tcp }, rig.loop.now());
-    try tell(&rig, 0, .{ .hold = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 0, .{ .hold = .{ .index = handle.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     try testing.expectEqual(@as(u32, 1), channel.ended_links[1]);
@@ -200,17 +200,17 @@ test "a link's incarnation wraps at the last of its thirty-two bits, and each op
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const link = &rig.engine.doh.slots[0].links[1];
     link.incarnation = std.math.maxInt(u32) - 1;
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try testing.expectEqual(@as(u32, std.math.maxInt(u32)), link.incarnation);
     _ = try rig.step(fixtures.slow_connect_ns);
     try testing.expect(link.state == .running);
-    try tell(&rig, 0, .{ .close = .tcp });
+    try deliver(&rig, 0, .{ .close = .tcp });
     for (0..fixtures.until_rounds_max) |_| {
         if (link.state == .down) break;
         _ = try rig.step(fixtures.channel_read_ns);
     }
     try testing.expect(link.state == .down);
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try testing.expectEqual(@as(u32, 0), link.incarnation);
     _ = try rig.step(fixtures.slow_connect_ns);
     try testing.expect(link.state == .running);
@@ -223,26 +223,26 @@ test "a link's incarnation wraps at the last of its thirty-two bits, and each op
 // A link whose send never ends (docs/design.md §16 decision 55, request rules 19 and 24).
 
 /// Server 0's TCP link runs, and its first octets have gone. Then its peer stops reading, and keeps
-/// its side open. The channel owes octets again, and the link's send of them never ends.
+/// its side open. The channel has to send octets again, and the link's send of them never ends.
 fn stall_tcp_link(rig: *Rig, seed: u64) !cocuyo.Handle {
     try start(rig, seed, .{ .{}, .{} });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const link = &rig.engine.doh.slots[0].links[1];
     const send = &rig.engine.doh.sends[0][1];
-    try tell(rig, 0, .{ .open = .tcp });
+    try deliver(rig, 0, .{ .open = .tcp });
     try until_sent(rig);
     rig.loop.network().stall(link.descriptor.?);
-    try tell(rig, 0, .{ .octets = .tcp });
-    try testing.expect(link.state == .running and send.lent);
+    try deliver(rig, 0, .{ .octets = .tcp });
+    try testing.expect(link.state == .running and send.is_borrowed);
     return handle;
 }
 
-/// Steps until server 0's TCP link runs, and has sent each octet that its channel owes.
+/// Steps until server 0's TCP link runs, and has sent each octet that its channel has to send.
 fn until_sent(rig: *Rig) !void {
     const link = &rig.engine.doh.slots[0].links[1];
     for (0..fixtures.until_rounds_max) |_| {
-        const owes = channel_of(rig, 0).owes[1] or link.made > 0;
-        if (link.state == .running and !owes and !rig.engine.doh.sends[0][1].lent) return;
+        const has_pending = channel_of(rig, 0).has_pending[1] or link.made > 0;
+        if (link.state == .running and !has_pending and !rig.engine.doh.sends[0][1].is_borrowed) return;
         _ = try rig.step(fixtures.channel_read_ns);
     }
     return error.NotSent;
@@ -263,16 +263,16 @@ test "a link that closes behind a send that never ends is shut at quic_idle_ns, 
     const handle = try stall_tcp_link(&rig, 110);
     const link = &rig.engine.doh.slots[0].links[1];
     const send = &rig.engine.doh.sends[0][1];
-    try tell(&rig, 0, .{ .close = .tcp });
+    try deliver(&rig, 0, .{ .close = .tcp });
     try testing.expect(link.state == .closing);
     const bound_ns = rig.loop.now() + rig.engine.doh.idle_ns;
     try drive_at(&rig, bound_ns - 1);
     try testing.expect(link.state == .closing);
     try drive_at(&rig, bound_ns);
     try testing.expect(link.state == .down);
-    try testing.expect(send.lent);
+    try testing.expect(send.is_borrowed);
     _ = try rig.step(fixtures.channel_read_ns);
-    try testing.expect(!send.lent);
+    try testing.expect(!send.is_borrowed);
     try end_lookup(&rig, handle);
     try rig.deinit();
 }
@@ -282,9 +282,9 @@ test "the bound reads the channel, which tells then the end it held while the se
     // it. The end that the channel held then goes to the lookup at that drive.
     var rig: Rig = .{};
     const handle = try stall_tcp_link(&rig, 115);
-    try tell(&rig, 0, .{ .close = .tcp });
+    try deliver(&rig, 0, .{ .close = .tcp });
     const bound_ns = rig.loop.now() + rig.engine.doh.idle_ns;
-    try tell(&rig, 0, .{ .hold = .{ .index = handle.index, .answer = true } });
+    try deliver(&rig, 0, .{ .hold = .{ .index = handle.index, .answer = true } });
     try testing.expect(channel_of(&rig, 0).held != null);
     try drive_at(&rig, bound_ns);
     try testing.expect(rig.engine.doh.slots[0].links[1].state == .down);
@@ -301,8 +301,8 @@ test "a new opening of a link whose earlier send never ends sends once the cance
     const handle = try stall_tcp_link(&rig, 111);
     const link = &rig.engine.doh.slots[0].links[1];
     const first = link.incarnation;
-    try tell(&rig, 0, .{ .close = .tcp });
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .close = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try testing.expect(link.incarnation != first);
     try until_sent(&rig);
     try end_lookup(&rig, handle);
@@ -318,11 +318,11 @@ test "a later request to a server whose link's send never ends is sent and answe
     const later = try rig.engine.start(&question("two.example."), started_ns);
     rig.engine.drive(started_ns);
     try testing.expect(channel_of(&rig, 0).holds(later.index));
-    try tell(&rig, 0, .{ .close = .tcp });
-    try tell(&rig, 0, .{ .open = .tcp });
-    try tell(&rig, 0, .{ .octets = .tcp });
+    try deliver(&rig, 0, .{ .close = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .octets = .tcp });
     try until_sent(&rig);
-    try tell(&rig, 0, .{ .finished = .{ .index = later.index, .answer = true } });
+    try deliver(&rig, 0, .{ .finished = .{ .index = later.index, .answer = true } });
     const result = try rig.until_result();
     try testing.expect(result.handle.index == later.index and result.outcome == .answer);
     try testing.expect(rig.loop.now() - started_ns < rig.engine.doh.idle_ns);
@@ -346,7 +346,7 @@ test "a reinit cancels a link's send that never ends, and the next channel's lin
     try end_lookup(&rig, handle);
     try rig.engine.reinit(&rig.config, &rig.cache_memory, 114, rig.loop.now());
     const second = try rig.engine.start(&question("two.example."), rig.loop.now());
-    try tell(&rig, 0, .{ .open = .tcp });
+    try deliver(&rig, 0, .{ .open = .tcp });
     try until_sent(&rig);
     try end_lookup(&rig, second);
     try rig.deinit();

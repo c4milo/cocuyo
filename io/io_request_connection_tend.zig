@@ -1,6 +1,6 @@
 //! What a drive does last to the request connections (docs/design.md §24, request rules 4 and 8,
 //! the datagram's rule 1): a receive armed on each that has none, the streams the server's credit
-//! now allows, and the datagram the transport owes sent when the slot's buffer is back. The timer's
+//! now allows, and the datagram the transport has to send sent when the slot's buffer is back. The timer's
 //! deadline, and the engine going away, are here too. Split from `io_request_connection.zig`.
 const std = @import("std");
 const assert = std.debug.assert;
@@ -11,7 +11,7 @@ const connection_module = @import("io_request_connection.zig");
 const operations = @import("io_operations.zig");
 
 /// Connection by connection: a receive armed on each socket that has none, the streams the
-/// server's credit now allows, and the datagram the transport owes sent when the buffer is back.
+/// server's credit now allows, and the datagram the transport has to send sent when the buffer is back.
 /// The loop may refuse either, and the next drive asks again.
 pub fn tend(self: anytype, now_ns: u64) void {
     if (comptime !@TypeOf(self.*).Quic.enabled) return;
@@ -37,12 +37,12 @@ pub fn arm(self: anytype, server: u8) void {
     if (operations.submit(self, origin, operation)) |submitted| connection.receive = submitted.handle;
 }
 
-/// Sends the next datagram the connection owes, when the slot's buffer is not lent: the one the
+/// Sends the next datagram the connection has to send, when the slot's buffer is not lent: the one the
 /// loop refused before, or a new one the transport makes.
 fn send(self: anytype, server: u8, now_ns: u64) void {
     const connection = &self.quic.connections[server];
     const slot = &self.quic.sends[server];
-    if (slot.lent) return;
+    if (slot.is_borrowed) return;
     if (connection.made == 0) connection.made = @intCast(connection.transport.output(&slot.bytes, now_ns));
     if (connection.made == 0) return;
     slot.outbound = udp.outbound_to(connection_module.endpoint_of(self, server));
@@ -55,7 +55,7 @@ fn send(self: anytype, server: u8, now_ns: u64) void {
         } },
     };
     if (operations.submit(self, connection_module.origin_of(self, .quic_send, server), operation) == null) return;
-    slot.lent = true;
+    slot.is_borrowed = true;
     connection.made = 0;
 }
 

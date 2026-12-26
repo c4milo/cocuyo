@@ -35,9 +35,9 @@ const Row = struct {
     next: u32 = 0,
     done: u32 = 0,
     failures: u32 = 0,
-    /// When a reply last came, or the row began: a row that hears nothing for
+    /// When a reply last came, or the row began: a row that learns nothing for
     /// `floor_wait_ns_max` counts every lookup out as failed.
-    heard_ns: u64 = 0,
+    last_received_ns: u64 = 0,
 
     fn due_ns(self: *const Row, index: u32) u64 {
         return self.schedule.due_ns(self.begin_ns, index);
@@ -55,7 +55,7 @@ pub fn run(port: u16, schedule: Schedule, total: u32, record: Record) !Outcome {
     if (c.connect(socket, @ptrCast(&server), @sizeOf(udp.Address)) != 0) return error.ConnectFailed;
     const kernel_before = kernel.read();
     var row: Row = .{ .socket = socket, .schedule = schedule, .begin_ns = harness.now_ns(), .total = total, .record = record };
-    row.heard_ns = row.begin_ns;
+    row.last_received_ns = row.begin_ns;
     for (0..schedule.in_flight) |slot| row.free[slot] = @intCast(schedule.in_flight - 1 - slot);
     row.free_count = schedule.in_flight;
     // Each pass sends a lookup, settles a reply or fails what the responder never answered.
@@ -128,13 +128,13 @@ fn settle(row: *Row, reply: []const u8) void {
     row.record.latencies[index] = now - row.due_ns(index);
     if (header.flags & wire.constants.rcode_mask != 0) row.failures += 1;
     release(row, header.id);
-    row.heard_ns = now;
+    row.last_received_ns = now;
 }
 
 /// Counts every lookup out as failed once the responder has said nothing for a while.
 fn expire(row: *Row) void {
     const now = harness.now_ns();
-    if (now - row.heard_ns < constants.floor_wait_ns_max) return;
+    if (now - row.last_received_ns < constants.floor_wait_ns_max) return;
     for (0..row.schedule.in_flight) |slot| {
         const index = row.lookup_of[slot];
         if (index == slot_free) continue;
@@ -142,7 +142,7 @@ fn expire(row: *Row) void {
         row.failures += 1;
         release(row, @intCast(slot));
     }
-    row.heard_ns = now;
+    row.last_received_ns = now;
 }
 
 fn release(row: *Row, slot: u16) void {
@@ -232,7 +232,7 @@ test "the floor sends each query when it is due, and the responder answers each 
     for (test_latencies) |latency| try std.testing.expect(latency > 0 and latency < constants.latency_ns_max);
 }
 
-test "the floor's latency counts the wait of a lookup that was due and had no room" {
+test "the floor's latency counts the wait of a lookup that was due and had no space" {
     var responder: responder_module.Responder = .{ .socket = undefined, .port = 0 };
     try responder.start();
     defer responder.stop();

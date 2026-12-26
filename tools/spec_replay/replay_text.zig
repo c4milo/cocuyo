@@ -13,7 +13,7 @@ const Cause = resolver.Cause;
 /// The longest state a line writes: the longest stage, four counters, the flags, the cause, and
 /// since 2026-10-31 rule 3's conjunction and what an end reports (docs/design.md §25), whose
 /// longest, `authenticated`, takes 13 octets. Since 2026-11-01 the longest stage is
-/// `awaiting_keys`, of 13 octets, which the room holds.
+/// `awaiting_keys`, of 13 octets, which the space holds.
 pub const state_bytes_max = 80;
 
 /// The longest cause a line writes: the longest reason, `@` and a position in the order.

@@ -204,7 +204,7 @@ test "decision 70: an attached engine answers beside other work, and gives the p
     try testing.expectEqual(limits.attached_events_per_run_max, program.seen.taken_most);
     // The engine paid for each event, so the other work had its share while they waited.
     try testing.expect(program.seen.runs >= program.seen.waiting_most * shares_ratio);
-    // A name in the cache is ready inside `start`, and the program's task hears of it.
+    // A name in the cache is ready inside `start`, and the program's task learns of it.
     try program.ask(0);
     try testing.expectEqual(lookups - 1, program.answered);
     try program.tick();

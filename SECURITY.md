@@ -52,7 +52,7 @@ Out of scope, so triage stays fast:
   program that puts them on a network breaks the contract. A bug in them is a bug, not a
   vulnerability.
 - Resource limits the caller chose. cocuyo's memory is sized at init, and a lookup that runs out of
-  room says so.
+  space says so.
 - Bugs in [chapulin](https://github.com/c4milo/chapulin), which carries the TLS, or in
   [colibri](https://github.com/c4milo/colibri), which carries QUIC and HTTP: report those there.
   cocuyo's side of each interface is in scope here.

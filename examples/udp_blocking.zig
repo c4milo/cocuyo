@@ -197,7 +197,7 @@ fn report(name: []const u8, answer: cocuyo.Answer) void {
         });
     }
     if (answer.truncated) {
-        std.debug.print("{s}: more addresses existed than there was room for\n", .{name});
+        std.debug.print("{s}: more addresses existed than there was space for\n", .{name});
     }
 }
 

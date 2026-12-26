@@ -44,7 +44,7 @@ const wait_s: u64 = 60;
 const wait_ns: u64 = wait_s * std.time.ns_per_s;
 /// The connections a scripted server takes over a test, and the records it sends for one read.
 const connections_per_side: usize = 2;
-const sends_per_hear_max: usize = 64;
+const sends_per_receive_max: usize = 64;
 
 /// A scripted server's HTTPS port as colibri's server over TLS: a server for each connection, by
 /// the client's socket, answering as the scripted server would, after its delay.
@@ -58,7 +58,7 @@ const Side = struct {
     draws: u64 = 0,
 
     fn responder(side: *Side) rotor.StreamResponder {
-        return .{ .context = side, .opened = opened, .hear = hear };
+        return .{ .context = side, .opened = opened, .on_receive = on_receive };
     }
 
     /// A new connection, maybe on a socket an old one used: a new server for it.
@@ -69,13 +69,13 @@ const Side = struct {
         }
     }
 
-    fn hear(context: *anyopaque, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
+    fn on_receive(context: *anyopaque, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
         const side: *Side = @ptrCast(@alignCast(context));
         const entry = side.entry_of(socket, now_ns) orelse return;
         const answerer: server_module.Answerer = .{ .context = side, .answer = answer };
         entry.server.receive(bytes, answerer, now_ns);
         var out: [cocuyo_doh.limits.output_bytes_max]u8 = undefined;
-        for (0..sends_per_hear_max) |_| {
+        for (0..sends_per_receive_max) |_| {
             const len = entry.server.send(&out, answerer, now_ns);
             if (len == 0) return;
             const delay_ns = side.network.scripts[side.index].delay_ns_min;
@@ -83,7 +83,7 @@ const Side = struct {
         }
     }
 
-    /// The connection from `socket`, or a new one for a socket the side has not heard from.
+    /// The connection from `socket`, or a new one for a socket the side has not received from.
     fn entry_of(side: *Side, socket: rotor.Descriptor, now_ns: u64) ?*Side.Entry {
         for (&side.entries) |*entry| if (entry.socket == socket) return entry;
         for (&side.entries) |*entry| {
@@ -116,10 +116,10 @@ const QuicSide = struct {
     draws: u64 = 0,
 
     fn responder(side: *QuicSide) rotor.Responder {
-        return .{ .context = side, .hear = hear, .deadline = deadline, .expire = expire };
+        return .{ .context = side, .on_receive = on_receive, .deadline = deadline, .expire = expire };
     }
 
-    fn hear(context: *anyopaque, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
+    fn on_receive(context: *anyopaque, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
         const side: *QuicSide = @ptrCast(@alignCast(context));
         side.socket = socket;
         const from = colibri_server.Address.init(rotor.Network.server_address(side.index).bytes[0..cocuyo.constants.address_v4_bytes], client_port);
@@ -138,11 +138,11 @@ const QuicSide = struct {
         side.pump(now_ns);
     }
 
-    /// Sends what the server owes, each datagram after the scripted server's delay.
+    /// Sends what the server has to send, each datagram after the scripted server's delay.
     fn pump(side: *QuicSide, now_ns: u64) void {
         const socket = side.socket orelse return;
         var out: [cocuyo_doh.limits.datagram_bytes_max]u8 = undefined;
-        for (0..sends_per_hear_max) |_| {
+        for (0..sends_per_receive_max) |_| {
             const octets = side.server.send(&out, now_ns) orelse return;
             const delay_ns = side.network.scripts[side.index].delay_ns_min;
             _ = side.network.reply(socket, side.index, octets, now_ns + delay_ns);

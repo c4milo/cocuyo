@@ -37,6 +37,7 @@ const rules = .{
     @import("unreleased_acquire.zig"),
     @import("global_state.zig"),
     @import("typed_constants.zig"),
+    @import("standard_terms.zig"),
 };
 
 const Linter = pepegrillo.lint.Linter(rules);
@@ -63,6 +64,7 @@ test "the registered rules are exactly the rules CLAUDE.md names" {
         "unreleased-acquire",
         "global-state",
         "typed-constants",
+        "standard-terms",
     };
     try testing.expectEqual(expected.len, Linter.count);
     inline for (rules, 0..) |rule, index| {

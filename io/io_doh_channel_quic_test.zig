@@ -22,7 +22,7 @@ const Tag = std.meta.Tag(Event);
 /// A millisecond a round, and rounds enough for a handshake and an exchange and a close.
 const round_ns: u64 = 1_000_000;
 const rounds_max: usize = 2_000;
-const said_max: usize = 64;
+const events_max: usize = 64;
 /// The octet of a DNS header that holds the QR bit, and the bit (RFC 1035 §4.1.1).
 const flags_at: usize = 2;
 const qr_bit: u8 = 0x80;
@@ -58,8 +58,8 @@ const Pair = struct {
     context: Doh.Context = undefined,
     server: quic_server.QuicServer = .{},
     wire: [Doh.output_bytes_max]u8 = undefined,
-    said: [said_max]Event = undefined,
-    said_len: usize = 0,
+    events: [events_max]Event = undefined,
+    event_count: usize = 0,
     now_ns: u64 = round_ns,
     endpoint: cocuyo.Endpoint = endpoint,
     ticket: ?Doh.Ticket = null,
@@ -94,7 +94,7 @@ const Pair = struct {
             .context = &pair.context,
             .now_ns = pair.now_ns,
         });
-        pair.said_len = 0;
+        pair.event_count = 0;
     }
 
     /// Reads what the channel says and carries its datagrams both ways, a round at a time, until
@@ -102,7 +102,7 @@ const Pair = struct {
     /// either side wants when nothing moved.
     fn run(pair: *Pair, until: Tag) !Event {
         for (0..rounds_max) |_| {
-            if (try pair.hear(until)) |event| return event;
+            if (try pair.next_event(until)) |event| return event;
             const moved = pair.carried;
             pair.carried = false;
             if (try pair.carry(until)) |event| return event;
@@ -134,12 +134,12 @@ const Pair = struct {
         return @min(channel.?, peer.?);
     }
 
-    fn hear(pair: *Pair, until: Tag) !?Event {
-        for (0..said_max) |_| {
+    fn next_event(pair: *Pair, until: Tag) !?Event {
+        for (0..events_max) |_| {
             const event = pair.doh.next(pair.now_ns) orelse return null;
-            if (pair.said_len == pair.said.len) return error.TooMuchSaid;
-            pair.said[pair.said_len] = event;
-            pair.said_len += 1;
+            if (pair.event_count == pair.events.len) return error.TooManyEvents;
+            pair.events[pair.event_count] = event;
+            pair.event_count += 1;
             switch (event) {
                 .open => |asked| try pair.start_link(asked.link),
                 .ticket => |link| pair.ticket = pair.doh.take_ticket(link),
@@ -147,7 +147,7 @@ const Pair = struct {
             }
             if (event == until) return event;
         }
-        return error.TooMuchSaid;
+        return error.TooManyEvents;
     }
 
     /// A QUIC link starts at once, offering the ticket kept, a second old; no TCP server listens,
@@ -162,24 +162,24 @@ const Pair = struct {
     /// each.
     fn carry(pair: *Pair, until: Tag) !?Event {
         const from = server.Address.init(client_address.slice(), client_port);
-        for (0..said_max) |_| {
+        for (0..events_max) |_| {
             const up = pair.doh.datagram(&pair.wire, pair.now_ns);
             if (up == 0) break;
             pair.carried = true;
             pair.server.receive(pair.wire[0..up], from, .{ .context = pair, .answer = echo }, pair.now_ns);
         }
-        for (0..said_max) |_| {
+        for (0..events_max) |_| {
             const down = pair.server.send(&pair.wire, pair.now_ns) orelse break;
             pair.carried = true;
             pair.doh.receive(.{ .datagram = down }, pair.now_ns);
-            if (try pair.hear(until)) |event| return event;
+            if (try pair.next_event(until)) |event| return event;
         }
         return null;
     }
 
     fn count(pair: *const Pair, tag: Tag) usize {
         var counted: usize = 0;
-        for (pair.said[0..pair.said_len]) |event| counted += @intFromBool(event == tag);
+        for (pair.events[0..pair.event_count]) |event| counted += @intFromBool(event == tag);
         return counted;
     }
 };

@@ -286,7 +286,7 @@
         .id = "A3",
         .what = "`NameNotFound` beside an answer moves the walk on",
         .edits = .{
-            .{ .file = "src/resolver/address_lookup_walk.zig", .old = "    if (self.a.answered or self.aaaa.answered) return finish_answered(self);\n    if (said_not_found(&self.a) or said_not_found(&self.aaaa)) return next_candidate(self);", .new = "    if (said_not_found(&self.a) or said_not_found(&self.aaaa)) return next_candidate(self);\n    if (self.a.answered or self.aaaa.answered) return finish_answered(self);" },
+            .{ .file = "src/resolver/address_lookup_walk.zig", .old = "    if (self.a.answered or self.aaaa.answered) return finish_answered(self);\n    if (is_not_found(&self.a) or is_not_found(&self.aaaa)) return next_candidate(self);", .new = "    if (is_not_found(&self.a) or is_not_found(&self.aaaa)) return next_candidate(self);\n    if (self.a.answered or self.aaaa.answered) return finish_answered(self);" },
         },
         .caught_by = .{ .step = "test-tools" },
     },

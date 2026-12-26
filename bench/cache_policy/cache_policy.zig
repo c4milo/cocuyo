@@ -335,7 +335,7 @@ test "the SIEVE model misses on an expired entry and takes it before a live one"
 
 test "under the old rule an expired entry goes back in at the newest end" {
     var model: Sieve(test_names) = undefined;
-    // Room to spare, so no sweep runs and only the get can have moved it.
+    // Space to spare, so no sweep runs and only the get can have moved it.
     model.init(4, .evict_on_get, .hand);
     _ = model.access(0, second, 0);
     _ = model.access(1, life, 0);

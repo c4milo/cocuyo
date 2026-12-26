@@ -17,10 +17,10 @@ pub const sockets_max: usize = 64;
 /// The most scripted servers one network answers for: the servers a configuration may name.
 pub const servers_max = core.limits.servers_max;
 
-/// The most datagrams waiting to be delivered, and the room each holds: a reply is at most the
+/// The most datagrams waiting to be delivered, and the space each holds: a reply is at most the
 /// UDP payload cocuyo advertises.
 pub const datagrams_pending_max: usize = 256;
-/// The room one waiting datagram holds: the UDP payload cocuyo advertises by default.
+/// The space one waiting datagram holds: the UDP payload cocuyo advertises by default.
 pub const datagram_bytes_max = core.constants.udp_payload_bytes_default;
 
 /// The most stream connections open at once, and the octets each direction of one buffers.
@@ -46,7 +46,7 @@ pub const socket_buffer_bytes_asked_max: usize = 1 << 28;
 /// is valid there. A caller that waits longer ticks again, as a caller of rotor must.
 pub const wait_ns_max: u64 = 10 * constants.ns_per_s;
 
-/// The most events one `tick` may be handed room for: rotor's `batch_max`.
+/// The most events one `tick` may be handed space for: rotor's `batch_max`.
 pub const batch_max: usize = 4096;
 
 /// How many ticks `drain` runs before it gives up on an operation that will not end.
@@ -74,11 +74,11 @@ pub const quic_datagram_bytes_max = datagram_bytes_max;
 /// nothing after their headers.
 pub const quic_items_per_datagram_max: usize = quic_datagram_bytes_max / constants.quic_item_header_bytes;
 
-/// What a client connection keeps to send, and how much of it a request may not take: room for
-/// every short item it still owes, a cancel for each of the engine's streams among them.
+/// What a client connection keeps to send, and how much of it a request may not take: space for
+/// every short item it still has to send, a cancel for each of the engine's streams among them.
 pub const quic_pending_bytes_max: usize = 16384;
-/// The part of `quic_pending_bytes_max` no request may take: room for each short item the
-/// connection still owes.
+/// The part of `quic_pending_bytes_max` no request may take: space for each short item the
+/// connection still has to send.
 pub const quic_pending_reserve_bytes_min: usize = 2048;
 
 /// The longest ALPN token a scripted server keeps from a client's hello (RFC 7301 §6).

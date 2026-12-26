@@ -43,8 +43,8 @@ pub fn Connection(comptime message_bytes: u32, comptime lookups: u16, comptime T
         pub const message_bytes_max: usize = message_bytes;
         /// What the frame holds past its partial message: what one take adds. That is a chunk in
         /// the clear, and a record's body over TLS (§19 step 13, the stream's rule 11).
-        const room_bytes = if (Tls.enabled) limits.tls_frame_room_bytes_max else limits.tcp_frame_room_bytes_max;
-        pub const frame_bytes: usize = core.constants.tcp_prefix_bytes + message_bytes + room_bytes;
+        const space_bytes = if (Tls.enabled) limits.tls_frame_space_bytes_max else limits.tcp_frame_space_bytes_max;
+        pub const frame_bytes: usize = core.constants.tcp_prefix_bytes + message_bytes + space_bytes;
 
         comptime {
             // The loop over the frame ends at the last whole message, never at its bound.
@@ -66,7 +66,7 @@ pub fn Connection(comptime message_bytes: u32, comptime lookups: u16, comptime T
         connect_in_flight: bool = false,
         /// The partial message: a length prefix and as much of the body as has arrived. It holds
         /// the prefix beside the longest message, so that message can be whole in it, and the
-        /// room one take adds past it.
+        /// space one take adds past it.
         frame: [frame_bytes]u8 = undefined,
         used: usize = 0,
         receiving: bool = false,
@@ -74,7 +74,7 @@ pub fn Connection(comptime message_bytes: u32, comptime lookups: u16, comptime T
         /// closed when it has been idle long enough.
         users: u16 = 0,
         /// How many lookups stay on it for an open try, past the deadline that moved them on (the
-        /// stream's rule 3). A connection with keepers alone may close to make room, and tells
+        /// stream's rule 3). A connection with keepers alone may close to make space, and tells
         /// them `local` first (`io_kept.zig`).
         keepers: u16 = 0,
         /// No lookup joins it, since one left during its query's send (`io_tcp_mark.zig`).
@@ -181,7 +181,7 @@ fn find(self: anytype, server: u8) ?u8 {
 fn open(self: anytype, server: u8, now_ns: u64) OpenError!u8 {
     const at = free_slot(self, now_ns) orelse return error.NoSlot;
     try connect(self, at, server);
-    if (tls_module.speaks(self)) tls_module.spend(self, at, server, now_ns);
+    if (tls_module.uses_tls(self)) tls_module.spend(self, at, server, now_ns);
     return at;
 }
 
@@ -217,15 +217,15 @@ fn connect(self: anytype, at: u8, server: u8) Error!void {
 }
 
 /// A slot with no connection in it: one that is closed, or one nobody is using, which is closed
-/// to make room. A connection with lookups on it is never taken, and neither is a slot whose
+/// to make space. A connection with lookups on it is never taken, and neither is a slot whose
 /// memory the loop still borrows (the stream's rule 10). With none, and no slot pending, a
 /// connection nobody is using whose connect is in flight is closed, so that its slot is pending
-/// (rule 12). A TLS connection is never closed to make room (§21, TLS rule 6).
+/// (rule 12). A TLS connection is never closed to make space (§21, TLS rule 6).
 fn free_slot(self: anytype, now_ns: u64) ?u8 {
     for (self.connections[0..], 0..) |*connection, at| {
         if (connection.state == .closed and !connection.borrowed()) return @intCast(at);
     }
-    if (tls_module.speaks(self)) return null;
+    if (tls_module.uses_tls(self)) return null;
     for (self.connections[0..], 0..) |*connection, at| {
         if (connection.users == 0 and !connection.borrowed()) {
             kept_module.shut_telling(self, @intCast(at), now_ns);
@@ -284,14 +284,14 @@ pub fn on_connect_event(self: anytype, index: usize, event: rotor.Event, now_ns:
         connection.idle_since_ns = now_ns;
         // Over TLS the session starts, and its first flight goes; the lookups wait for the
         // handshake's end (§21, TLS rule 1).
-        if (tls_module.speaks(self)) {
+        if (tls_module.uses_tls(self)) {
             connection.state = .handshaking;
             receive_again(self, @intCast(at));
             return tls_module.begin(self, @intCast(at), now_ns);
         }
         connection.state = .up;
         receive_again(self, @intCast(at));
-        tell_all(self, @intCast(at), now_ns, null);
+        notify_all(self, @intCast(at), now_ns, null);
     } else |_| {
         fail(self, @intCast(at), .connect, now_ns);
     }
@@ -339,12 +339,12 @@ fn receive_again(self: anytype, at: u8) void {
 
 /// Tells every lookup on the connection that it is up, when `failed` is null, or that it failed for
 /// `failed` (docs/design.md §5, The cause of a failure).
-pub fn tell_all(self: anytype, at: u8, now_ns: u64, failed: ?cocuyo.Reason) void {
+pub fn notify_all(self: anytype, at: u8, now_ns: u64, failed: ?cocuyo.Reason) void {
     for (self.tcp_connection[0..], 0..) |held, index| {
         if (held != at) continue;
         if (!self.slots[index].occupied) continue;
         const handle = self.handles[index];
-        // Only a lookup that is on the stream hears this: one that moved on has a server of its
+        // Only a lookup that is on the stream receives this: one that moved on has a server of its
         // own now, and telling it would be telling it about somebody else's connection.
         if (!self.resolver.lookup_of(handle).is_on_stream()) continue;
         if (failed) |reason| {
@@ -365,8 +365,8 @@ pub fn fail(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) void {
 pub fn abandon(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) void {
     const state = self.connections[at].state;
     assert(state == .closing or (state == .up) == (reason == .closed));
-    tell_all(self, at, now_ns, reason);
-    kept_module.tell_failed(self, at, reason, now_ns);
+    notify_all(self, at, now_ns, reason);
+    kept_module.notify_failed(self, at, reason, now_ns);
     for (self.tcp_connection[0..], 0..) |held, index| {
         if (held == at) self.tcp_connection[index] = null;
     }
@@ -418,7 +418,7 @@ pub fn retry_full(self: anytype, at: u8, now_ns: u64) void {
 }
 
 /// A connection waiting to be opened again connects, in full, once the loop holds nothing of its
-/// slot's (§21, TLS rule 8). A socket or a connect refused fails it, and its lookups hear so.
+/// slot's (§21, TLS rule 8). A socket or a connect refused fails it, and its lookups learn it.
 pub fn connect_again(self: anytype, at: u8, now_ns: u64) void {
     const connection = &self.connections[at];
     if (connection.state != .reopening or connection.borrowed()) return;
@@ -453,7 +453,7 @@ pub fn close_idle(self: anytype, now_ns: u64) void {
         if (now_ns -| connection.idle_since_ns < self.tcp_idle_ns) continue;
         // A TLS connection that is up says `close_notify`, and closes once it has gone; one whose
         // handshake has not ended has no session to close (§21, TLS rule 5).
-        if (connection.state == .up and tls_module.speaks(self)) {
+        if (connection.state == .up and tls_module.uses_tls(self)) {
             tls_module.close(self, @intCast(at), now_ns);
             continue;
         }

@@ -28,7 +28,7 @@ pub const Entry = struct {
     }
 };
 
-/// A ring as long as the table, and room for the session's own records beside it.
+/// A ring as long as the table, and space for the session's own records beside it.
 pub fn Queue(comptime capacity: u16) type {
     return struct {
         const Self = @This();

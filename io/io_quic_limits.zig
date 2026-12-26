@@ -38,7 +38,7 @@ pub const plain_params_bytes_max: usize = 256;
 pub const plain_alpn_bytes_max: usize = 16;
 
 /// What one level of `Plain` holds of messages, both ways (`io_quic_plain.zig`): a hello at its
-/// longest, with room over.
+/// longest, with space over.
 pub const plain_level_bytes_max: usize = 512;
 
 // A constant with no type is a `comptime_int`, which takes the type of a narrow runtime value it

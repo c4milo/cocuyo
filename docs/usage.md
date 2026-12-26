@@ -81,7 +81,7 @@ security profile, and on kqueue on macOS.
   takes its own events, and your tick hands out none of them. It also reads the reactor's clock, in
   place of the `now_ns` that you pass. Tick the reactor once before `init`, because its clock is 0
   until then, and give each context a `monotonic_ns` of that clock. The engine schedules your task
-  when a result is ready, and your task calls `take` until it gives null. Give the reactor room for
+  when a result is ready, and your task calls `take` until it gives null. Give the reactor space for
   `Resolver.loop_operations` more operations. To end the engine, call `deinit`, tick until
   `stopped`, and then call `close`. [`examples/attached_rotor.zig`](../examples/attached_rotor.zig) is
   such a program.

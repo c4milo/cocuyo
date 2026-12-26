@@ -1,5 +1,5 @@
 //! The cause that each failure of a stream gives a lookup, on the twin (docs/design.md §5, The
-//! cause of a failure). Before the lookup hears that its connection is up, a connect refused is
+//! cause of a failure). Before the lookup learns that its connection is up, a connect refused is
 //! `connect`. No slot that is free or frees with no lookup leaving it, and an engine with no TCP
 //! connection, are `local`. After it, a failure is `closed`: a reset, the peer's close, or a send
 //! that fails or that the loop refuses. Each cause names the server that gave it. The causes of a
@@ -76,7 +76,7 @@ test "a query send that fails on a connection that is up gives closed as the cau
     var rig: OneServer = .{};
     try rig.init(117, .{.{}}, .{ .servers = &.{}, .use_tcp = true, .attempts = 1 });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
-    // The connect ends, the lookup hears that the connection is up, and its query goes out.
+    // The connect ends, the lookup learns that the connection is up, and its query goes out.
     _ = try rig.step(fixtures.wait_ns);
     try testing.expect(rig.engine.connections[0].sending);
     // The twin's sends do not fail, so the query's is made to.
@@ -145,7 +145,7 @@ test "a lookup whose every stream the peer closed once up ends in AllServersFail
 
 test "a query's send that the loop refuses on a connection that is up gives closed as the cause" {
     // The connect ends, and the loop refuses what the connection asks of it then: its receive and
-    // the query's send. The lookup heard that the connection was up, so the reason is `closed`
+    // the query's send. The lookup received that the connection was up, so the reason is `closed`
     // though no server took part (docs/design.md §5, The cause of a failure).
     var rig: OneServer = .{};
     try rig.init(122, .{.{}}, .{ .servers = &.{}, .use_tcp = true, .attempts = 1 });

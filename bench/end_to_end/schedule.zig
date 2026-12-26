@@ -67,7 +67,7 @@ pub const Outcome = struct {
 
 /// Where a row writes each lookup's figures, at the lookup's index: its latency, from when it was
 /// due to its result, and how late it went out. The lateness is the part of the latency the
-/// driver spent before the stack had the lookup: the timer that woke it, or a wait for room.
+/// driver spent before the stack had the lookup: the timer that woke it, or a wait for space.
 pub const Record = struct {
     latencies: []u64,
     late: []u64,

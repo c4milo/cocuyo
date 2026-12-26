@@ -40,7 +40,7 @@ pub const Queue = ring.Queue;
 ///   connection ends that attempt: the lookup moves to a new transaction, or it ends.
 pub fn send(self: anytype, index: usize, bytes: []const u8, now_ns: u64) void {
     if (comptime !@TypeOf(self.*).keeps_tcp) return;
-    // The lookup is on the stream that it heard was up.
+    // The lookup is on the stream that it received was up.
     assert(self.resolver.lookup_of(self.handles[index]).is_on_stream());
     const at_or_null = up_connection(self, index);
     assert(at_or_null != null);
@@ -49,7 +49,7 @@ pub fn send(self: anytype, index: usize, bytes: []const u8, now_ns: u64) void {
     assert(bytes.len <= cocuyo.limits.query_bytes_max);
     @memcpy(self.send_buffers[index][0..bytes.len], bytes);
     self.send_lengths[index] = @intCast(bytes.len);
-    send_module.lend(self, index);
+    send_module.note_send_in_flight(self, index);
     connection.queue.push(.{ .slot = @intCast(index) });
     pump(self, at, now_ns);
 }
@@ -68,7 +68,7 @@ pub fn pump(self: anytype, at: u8, now_ns: u64) void {
     const connection = &self.connections[at];
     if (connection.sending) return;
     const head = connection.queue.first() orelse return;
-    if (head.is_query() and connection.queue.sealed == 0 and tls.speaks(self)) {
+    if (head.is_query() and connection.queue.sealed == 0 and tls.uses_tls(self)) {
         if (!tls.seal(self, at, head.slot, now_ns)) return;
     }
     submit_rest(self, at, now_ns);
@@ -94,13 +94,13 @@ fn submit_rest(self: anytype, at: u8, now_ns: u64) void {
     connection.send_handle = submitted.handle;
     // Over TLS each send reads the records buffer, a query's too, and the buffer is the loop's
     // until the send's final event (§21, TLS rule 3).
-    if (tls.speaks(self)) connection.records_send = head.slot;
+    if (tls.uses_tls(self)) connection.records_send = head.slot;
 }
 
 /// What is left to send of the head: a query's own bytes over a plain stream, and over TLS the
 /// sealed records in the connection's buffer.
 fn rest_of(self: anytype, at: u8, head: ring.Entry) []const u8 {
-    if (tls.speaks(self)) return tls.pending(self, at, head.end);
+    if (tls.uses_tls(self)) return tls.pending(self, at, head.end);
     const connection = &self.connections[at];
     const length = self.send_lengths[head.slot];
     assert(connection.sent_bytes < length);
@@ -131,7 +131,7 @@ pub fn on_send_event(self: anytype, slot: usize, event: rotor.Event, now_ns: u64
         return send_module.finish(self, slot, null, now_ns);
     };
     // Over TLS the send read the sealed records of its own connection.
-    assert(if (tls.speaks(self)) lender == at else lender == null);
+    assert(if (tls.uses_tls(self)) lender == at else lender == null);
     const connection = &self.connections[at];
     // The connection kept the handle of the send that just ended.
     assert(connection.send_handle != null);
@@ -207,7 +207,7 @@ fn finish_head(self: anytype, at: u8) void {
     const head = connection.queue.first().?;
     connection.queue.pop();
     connection.sent_bytes = 0;
-    if (tls.speaks(self)) tls.sent_through(self, at, head.end);
+    if (tls.uses_tls(self)) tls.sent_through(self, at, head.end);
 }
 
 /// After a whole send: a closing connection whose queue is empty closes, since its

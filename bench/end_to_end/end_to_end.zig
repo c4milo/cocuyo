@@ -188,7 +188,7 @@ const wire = @import("wire");
 const udp = @import("udp.zig");
 
 test {
-    // The schedule's arithmetic, the kernel's counters, the c-ares side's wait for room and the
+    // The schedule's arithmetic, the kernel's counters, the c-ares side's wait for space and the
     // responder's count, which the runs below do not reach.
     _ = schedule_module;
     _ = kernel;
@@ -286,7 +286,7 @@ fn expect_queue_in_latency(comptime run_row: anytype) !void {
 }
 
 /// Runs repeated names, one at a time, through `run`, and requires every lookup of the row answered
-/// from the cache: the responder hears each name once, before the row, and never again.
+/// from the cache: the responder receives each name once, before the row, and never again.
 fn expect_cache_hits(comptime run_row: anytype) !void {
     var responder: responder_module.Responder = .{ .socket = undefined, .port = 0 };
     try responder.start();
@@ -341,11 +341,11 @@ test "c-ares resolves every name through its event thread, each when it is due" 
     try expect_on_schedule(cares_loop.run);
 }
 
-test "cocuyo's latencies count the wait of a lookup that was due and had no room" {
+test "cocuyo's latencies count the wait of a lookup that was due and had no space" {
     try expect_queue_in_latency(rotor_loop.run);
 }
 
-test "c-ares's latencies count the wait of a lookup that was due and had no room" {
+test "c-ares's latencies count the wait of a lookup that was due and had no space" {
     try expect_queue_in_latency(cares_loop.run);
 }
 

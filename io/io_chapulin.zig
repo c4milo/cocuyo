@@ -6,7 +6,7 @@
 //!
 //! Every call is a copy between the engine's buffers and colibri's. The handshake writes its
 //! records into the session's staged octets, which the engine takes out, and so does every call
-//! once the connection is up: a query sealed, what colibri owes after a record it opened (a
+//! once the connection is up: a query sealed, what colibri has to send after a record it opened (a
 //! KeyUpdate's answer, or the alert a refused record raised), and the `close_notify`. chapulin
 //! draws every random octet from the random source of the consumer's `stdx.crypto.Context`, which
 //! the session's context holds (colibri decision 175). chapulin's module defines its one hook,
@@ -149,11 +149,11 @@ pub const Session = struct {
         return .{ .web_pki = .{ .anchors = context.anchors, .server_name = server_name, .pins = pins } };
     }
 
-    /// Counts `written` octets staged, of `room`, which held colibri's longest flight: nothing of
+    /// Counts `written` octets staged, of `space`, which held colibri's longest flight: nothing of
     /// the step's flight stayed with chapulin.
-    fn took(self: *Session, written: usize, room: usize) void {
-        assert(room >= tls.record.Client.handshake_output_len_min);
-        assert(written <= room);
+    fn took(self: *Session, written: usize, space: usize) void {
+        assert(space >= tls.record.Client.handshake_output_len_min);
+        assert(written <= space);
         self.staged_len += written;
         assert(self.staged_len <= self.staged.len);
     }
@@ -172,14 +172,14 @@ pub const Session = struct {
         assert(self.live);
         // The engine takes what the session staged after every call, so each step has all of it.
         assert(self.staged_len == 0);
-        const room = self.staged[self.staged_len..];
-        const progress = self.client.handshake(record, room) catch {
+        const space = self.staged[self.staged_len..];
+        const progress = self.client.handshake(record, space) catch {
             // colibri wrote the fatal alert chapulin chose behind what the call wrote before it
             // (RFC 9846 §6.2): kept, for the engine to send before it closes.
             self.staged_len += self.client.failure_written();
             return self.fail();
         };
-        self.took(progress.written, room.len);
+        self.took(progress.written, space.len);
         // The engine hands over one whole record, and chapulin takes whole records: less is a
         // programmer's error, the engine's or colibri's, not the peer's.
         assert(progress.consumed == record.len);
@@ -212,16 +212,16 @@ pub const Session = struct {
     pub fn open(self: *Session, record: []u8, plaintext: []u8) Error!Opened {
         assert(self.live);
         const opened = self.records.vtable.decrypt_record(self.records.context, record, plaintext) catch {
-            // colibri owes the fatal alert chapulin chose (RFC 9846 §6.2): kept, for the engine to
+            // colibri has to send the fatal alert chapulin chose (RFC 9846 §6.2): kept, for the engine to
             // send before it closes.
-            self.stage_owed() catch {};
+            self.stage_pending() catch {};
             return self.fail();
         };
         // The engine hands over one whole record; one taken in part is one colibri refused.
         if (opened.consumed != record.len) return self.fail();
         // A KeyUpdate's answer that could not go would leave the server reading records under keys
         // it was never told of (RFC 9846 §4.7.3).
-        self.stage_owed() catch return self.fail();
+        self.stage_pending() catch return self.fail();
         return switch (opened.content) {
             .application_data => .{ .data = opened.plaintext_len },
             // A ticket, a KeyUpdate or an empty record: colibri writes a KeyUpdate's answer in
@@ -235,9 +235,9 @@ pub const Session = struct {
         };
     }
 
-    /// What colibri owes after a record: a KeyUpdate's answer, or the alert a failure raised,
+    /// What colibri has to send after a record: a KeyUpdate's answer, or the alert a failure raised,
     /// staged behind what the session holds. colibri's record provider reads no clock here.
-    fn stage_owed(self: *Session) error{NoSpaceLeft}!void {
+    fn stage_pending(self: *Session) error{NoSpaceLeft}!void {
         const now_ns = 0;
         const written = self.records.vtable.handshake_write(self.records.context, self.staged[self.staged_len..], now_ns) catch return error.NoSpaceLeft;
         self.staged_len += written;
@@ -266,7 +266,7 @@ pub const Session = struct {
         const written = self.client.fail(description, self.staged[self.staged_len..]) catch |failure| switch (failure) {
             // The engine names an error alert of RFC 9846 §6.2 alone.
             error.NotErrorAlert => unreachable,
-            // chapulin's session failed already, the output had no room for the alert, or the key
+            // chapulin's session failed already, the output had no space for the alert, or the key
             // seals no more records (RFC 9846 §5.5): the alert goes unsaid, and the connection
             // closes all the same.
             error.NotConnected, error.NoSpaceLeft, error.KeyExhausted => 0,

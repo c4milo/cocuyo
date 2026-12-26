@@ -48,9 +48,9 @@ pub const Tally = struct {
 
 /// The fields before the rdata: the owner, the TTL, the class and the type (RFC 1035 §5.1).
 const head_fields = 4;
-/// The room a line's quoted fields take once their escapes are undone: never more than the line.
+/// The space a line's quoted fields take once their escapes are undone: never more than the line.
 const line_bytes_max = 1 << 16;
-/// The room a copy takes. An rdata holds at most 65,535 octets (RFC 1035 §3.2.1), and writing its
+/// The space a copy takes. An rdata holds at most 65,535 octets (RFC 1035 §3.2.1), and writing its
 /// names out in full can make it longer, so this is twice that. A copy that needs more is reported
 /// rather than cut.
 const copy_bytes_max = 1 << 17;

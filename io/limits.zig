@@ -51,19 +51,19 @@ pub const loop_operations_per_connection_max: usize = 3;
 /// What a connection's frame holds past its partial message in the clear: one chunk. A connection
 /// takes a chunk whole before it hands over the messages the chunk ends. The chunk that ends one
 /// message can start the next (docs/design.md §19 step 13, the stream's rule 11).
-pub const tcp_frame_room_bytes_max: usize = tcp_chunk_bytes_max;
+pub const tcp_frame_space_bytes_max: usize = tcp_chunk_bytes_max;
 
 /// What a connection's frame holds past its partial message over TLS: the body of one record at
 /// its longest. The session opens a whole record into the frame after the partial message.
-/// colibri asks for room as long as the record's body (RFC 9846 §5.2; §21, TLS rule 7).
-pub const tls_frame_room_bytes_max: usize = tls_record_body_bytes_max;
+/// colibri asks for space as long as the record's body (RFC 9846 §5.2; §21, TLS rule 7).
+pub const tls_frame_space_bytes_max: usize = tls_record_body_bytes_max;
 
 /// The most whole messages a connection's frame holds at once, which bounds the loop over it.
 /// Each message is at least its two-octet prefix (RFC 1035 §4.2.2), and a frame over TLS is the
 /// longest. So the loop hands over every whole message, and none waits for a chunk that may not
 /// come (the stream's rule 11).
 pub const tcp_messages_per_frame_max: usize = (core.constants.tcp_prefix_bytes + tcp_message_bytes_max +
-    @max(tcp_frame_room_bytes_max, tls_frame_room_bytes_max)) / core.constants.tcp_prefix_bytes;
+    @max(tcp_frame_space_bytes_max, tls_frame_space_bytes_max)) / core.constants.tcp_prefix_bytes;
 
 /// The longest record body a TLS 1.3 peer may send: 2^14 octets of plaintext, one of content type
 /// and 255 of expansion (RFC 9846 §5.2).

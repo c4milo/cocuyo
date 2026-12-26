@@ -31,7 +31,7 @@ const Tag = std.meta.Tag(Event);
 /// A millisecond a round, and rounds enough for the fallback delay and a handshake after it.
 pub const round_ns: u64 = 1_000_000;
 pub const rounds_max: usize = 1_000;
-const said_max: usize = 64;
+const events_max: usize = 64;
 /// The octet of a DNS header that holds the QR bit, and the bit (RFC 1035 §4.1.1).
 pub const flags_at: usize = 2;
 pub const qr_bit: u8 = 0x80;
@@ -65,8 +65,8 @@ pub const Pair = struct {
     context: Doh.Context = undefined,
     server: server_module.Server = .{},
     wire: [Doh.output_bytes_max]u8 = undefined,
-    said: [said_max]Event = undefined,
-    said_len: usize = 0,
+    events: [events_max]Event = undefined,
+    event_count: usize = 0,
     now_ns: u64 = round_ns,
     /// The ticket the last `ticket` event handed over, and the one the next TCP link offers.
     ticket: ?Doh.Ticket = null,
@@ -113,15 +113,15 @@ pub const Pair = struct {
             .context = &pair.context,
             .now_ns = pair.now_ns,
         });
-        pair.said_len = 0;
+        pair.event_count = 0;
     }
 
-    /// Reads what the channel says and carries what each side owes the other, a round at a time,
+    /// Reads what the channel says and carries what each side has to send the other, a round at a time,
     /// until the channel says `until`. A round moves the clock a millisecond, or to the channel's
     /// next instant when nothing moved, as the engine's timer would.
     pub fn run(pair: *Pair, until: Tag) !Event {
         for (0..rounds_max) |_| {
-            if (try pair.hear(until)) |event| return event;
+            if (try pair.next_event(until)) |event| return event;
             const moved = pair.carried;
             pair.carried = false;
             if (try pair.carry(until)) |event| return event;
@@ -135,20 +135,20 @@ pub const Pair = struct {
 
     /// Reads the channel until it says nothing more, doing what the engine does with each thing it
     /// says, and returns `until` once it is said.
-    fn hear(pair: *Pair, until: Tag) !?Event {
-        for (0..said_max) |_| {
+    fn next_event(pair: *Pair, until: Tag) !?Event {
+        for (0..events_max) |_| {
             const event = pair.doh.next(pair.now_ns) orelse return null;
             try pair.note(event);
             if (event == until) return event;
         }
-        return error.TooMuchSaid;
+        return error.TooManyEvents;
     }
 
     /// Keeps one thing the channel said, and does what the engine does with it.
     pub fn note(pair: *Pair, event: Event) !void {
-        if (pair.said_len == pair.said.len) return error.TooMuchSaid;
-        pair.said[pair.said_len] = event;
-        pair.said_len += 1;
+        if (pair.event_count == pair.events.len) return error.TooManyEvents;
+        pair.events[pair.event_count] = event;
+        pair.event_count += 1;
         switch (event) {
             .open => |asked| if (pair.refuses_links) pair.doh.link_ended(asked.link) else try pair.start_link(asked.link),
             .ticket => |link| pair.ticket = pair.doh.take_ticket(link),
@@ -163,8 +163,8 @@ pub const Pair = struct {
         try pair.doh.start_link(link, offered, if (offered != null) std.time.ns_per_s else 0, pair.now_ns);
     }
 
-    /// QUIC's datagrams go nowhere, since no server listens for them. What the TCP link owes goes
-    /// to the server, and what the server owes comes back in the engine's chunks, the channel read
+    /// QUIC's datagrams go nowhere, since no server listens for them. What the TCP link has to send goes
+    /// to the server, and what the server has to send comes back in the engine's chunks, the channel read
     /// after each.
     fn carry(pair: *Pair, until: Tag) !?Event {
         _ = pair.doh.datagram(&pair.wire, pair.now_ns);
@@ -177,7 +177,7 @@ pub const Pair = struct {
         while (at < down) : (at += limits.engine_chunk_bytes_max) {
             const end = @min(down, at + limits.engine_chunk_bytes_max);
             pair.doh.receive(.{ .stream = pair.wire[at..end] }, pair.now_ns);
-            if (try pair.hear(until)) |event| return event;
+            if (try pair.next_event(until)) |event| return event;
         }
         return null;
     }
@@ -185,7 +185,7 @@ pub const Pair = struct {
     /// Whether the channel said `tag`, and how many times.
     pub fn count(pair: *const Pair, tag: Tag) usize {
         var counted: usize = 0;
-        for (pair.said[0..pair.said_len]) |event| counted += @intFromBool(event == tag);
+        for (pair.events[0..pair.event_count]) |event| counted += @intFromBool(event == tag);
         return counted;
     }
 };
@@ -212,10 +212,10 @@ test "a query goes over HTTP/2 once QUIC's datagrams have gone nowhere for the f
     try testing.expectEqual(.h2, connected.protocol);
     try testing.expect(!connected.offered and !connected.resumed);
     // QUIC first, and TCP once its handshake had run the fallback delay (rule 18).
-    try testing.expectEqual(Doh.Link.quic, pair.said[0].open.link);
-    try testing.expectEqual(endpoint.port, pair.said[0].open.endpoint.port);
-    try testing.expect(pair.said[0].open.endpoint.address.equal(&endpoint.address));
-    try testing.expectEqual(Doh.Link.tcp, pair.said[1].open.link);
+    try testing.expectEqual(Doh.Link.quic, pair.events[0].open.link);
+    try testing.expectEqual(endpoint.port, pair.events[0].open.endpoint.port);
+    try testing.expect(pair.events[0].open.endpoint.address.equal(&endpoint.address));
+    try testing.expectEqual(Doh.Link.tcp, pair.events[1].open.link);
     try testing.expect(pair.now_ns >= constants.fallback_delay_ns);
 }
 
@@ -359,7 +359,7 @@ test "a request past the answer buffers waits, and one cancelled frees its buffe
     _ = try pair.run(.finished);
     var indexes: [2]u16 = undefined;
     var found: usize = 0;
-    for (pair.said[0..pair.said_len]) |event| {
+    for (pair.events[0..pair.event_count]) |event| {
         if (event != .finished) continue;
         indexes[found] = event.finished.index;
         found += 1;
@@ -414,7 +414,7 @@ test "stream octets past what the type keeps end the TCP link, which the channel
     try testing.expect(pair.doh.request(0, &query, pair.now_ns));
     for (0..rounds_max) |_| {
         if (pair.server.held > 0) break;
-        _ = try pair.hear(.closed);
+        _ = try pair.next_event(.closed);
         _ = try pair.carry(.closed);
         pair.now_ns += round_ns;
     }

@@ -222,7 +222,7 @@ test "the record cocuyo writes parses back as version 0 with no flags" {
 const fixtures = @import("fixtures.zig");
 const rdata_fixtures = @import("rdata/fixtures.zig");
 
-/// A cookie whose server part is the fixture's, repeated to fill the room.
+/// A cookie whose server part is the fixture's, repeated to fill the space.
 fn cookie_with(server_len: u8) Cookie {
     var cookie: Cookie = .{ .client = fixtures.cookie_client, .server = @splat(fixtures.cookie_server[1]), .server_len = server_len };
     cookie.server[0] = fixtures.cookie_server[0];

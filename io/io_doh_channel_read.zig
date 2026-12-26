@@ -1,6 +1,6 @@
 //! What a channel is handed and what it says (docs/design.md §24, rules 17 and 19 to 22): a request
 //! as an exchange, and its cancel; what the links read, kept until the channel takes it; and what
-//! the channel says, turned into what the engine hears. Split from `io_doh_channel.zig`.
+//! the channel says, turned into what the engine receives. Split from `io_doh_channel.zig`.
 const std = @import("std");
 const assert = std.debug.assert;
 const cocuyo = @import("cocuyo");
@@ -26,8 +26,8 @@ pub fn request(self: anytype, index: u16, message: []const u8) bool {
     } else return false;
     exchange_module.make(slot, index, self.path, message);
     slot.up = self.up != null;
-    slot.heard = slot.up or self.heard[@intFromEnum(Link.quic)] or self.heard[@intFromEnum(Link.tcp)];
-    // The GET is one colibri takes, and an answer buffer was free, so colibri had room.
+    slot.responded = slot.up or self.responded[@intFromEnum(Link.quic)] or self.responded[@intFromEnum(Link.tcp)];
+    // The GET is one colibri takes, and an answer buffer was free, so colibri had space.
     slot.id = self.channel.request(&slot.request, &slot.response) catch unreachable;
     slot.live = true;
     return true;
@@ -52,7 +52,7 @@ pub fn receive(self: anytype, input: anytype) void {
             if (bytes.len > self.inbound.len) return;
             @memcpy(self.inbound[0..bytes.len], bytes);
             self.inbound_len = bytes.len;
-            heard_from(self, .quic);
+            note_response(self, .quic);
         },
         .stream => |bytes| {
             if (self.stream_overrun) return;
@@ -74,8 +74,8 @@ pub fn next(self: anytype, now_ns: u64) ?@TypeOf(self.*).Event {
     for (0..limits.next_passes_max) |_| {
         const received = self.channel.receive(pending(self), now_ns);
         take(self, received.consumed);
-        if (received.event) |said| {
-            if (told(self, said)) |event| return event;
+        if (received.event) |client_event| {
+            if (event_of(self, client_event)) |event| return event;
             continue;
         }
         if (received.consumed == 0) return null;
@@ -92,14 +92,14 @@ pub fn datagram(self: anytype, out: []u8, now_ns: u64) usize {
 
 /// A server took part in `link`'s opening: each live exchange learns it, and each exchange made
 /// before that opening is over starts from it (docs/design.md §16 decision 51).
-pub fn heard_from(self: anytype, link: Link) void {
+pub fn note_response(self: anytype, link: Link) void {
     const at = @intFromEnum(link);
-    if (self.heard[at]) return;
-    self.heard[at] = true;
+    if (self.responded[at]) return;
+    self.responded[at] = true;
     for (&self.exchanges) |*slot| {
-        if (slot.live) slot.heard = true;
+        if (slot.live) slot.responded = true;
     }
-    assert(self.heard[at]);
+    assert(self.responded[at]);
 }
 
 /// The connection on `link` came up and takes the exchanges: each live exchange learns it. A
@@ -109,7 +109,7 @@ fn came_up(self: anytype, link: Link) void {
     for (&self.exchanges) |*slot| {
         if (!slot.live) continue;
         slot.up = true;
-        slot.heard = true;
+        slot.responded = true;
     }
     assert(self.up == link);
 }
@@ -118,7 +118,7 @@ fn came_up(self: anytype, link: Link) void {
 /// told of a server that took part, and of a connection that came up.
 pub fn forget(self: anytype, link: Link) void {
     if (self.up == link) self.up = null;
-    self.heard[@intFromEnum(link)] = false;
+    self.responded[@intFromEnum(link)] = false;
     switch (link) {
         .quic => self.inbound_len = 0,
         .tcp => {
@@ -173,8 +173,8 @@ fn overrun(self: anytype) @TypeOf(self.*).Event {
 }
 
 /// What one of colibri's events tells the engine, if anything.
-fn told(self: anytype, said: client.Event) ?@TypeOf(self.*).Event {
-    switch (said) {
+fn event_of(self: anytype, client_event: client.Event) ?@TypeOf(self.*).Event {
+    switch (client_event) {
         .open => |asked| {
             const link = link_of(asked.transport);
             forget(self, link);

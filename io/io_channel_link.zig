@@ -164,7 +164,7 @@ pub fn close(self: anytype, server: u8, link: anytype, now_ns: u64) void {
 /// Whether a send of the link's current opening is in flight.
 fn sending(self: anytype, server: u8, at: u1) bool {
     const slot = &self.doh.sends[server][at];
-    return slot.lent and slot.incarnation == self.doh.slots[server].links[at].incarnation;
+    return slot.is_borrowed and slot.incarnation == self.doh.slots[server].links[at].incarnation;
 }
 
 /// A link's socket ended: it closes, the channel is told, and the channel is read then (rules 17
@@ -172,7 +172,7 @@ fn sending(self: anytype, server: u8, at: u1) bool {
 fn ended(self: anytype, server: u8, at: u1, now_ns: u64) void {
     shut(self, server, at);
     self.doh.slots[server].channel.link_ended(@enumFromInt(at));
-    channel_module.hear(self, server, now_ns);
+    channel_module.read_events(self, server, now_ns);
 }
 
 /// Ends a link's opening: its connect, its receive and its send cancelled, and its socket closed.
@@ -192,7 +192,7 @@ pub fn shut(self: anytype, server: u8, at: u1) void {
 
 // What a drive does last (rule 19, request rules 8 and 15).
 
-/// Link by link: a receive armed on each that talks and has none, and what the channel owes sent
+/// Link by link: a receive armed on each that talks and has none, and what the channel has to send sent
 /// when the link's buffer is back. The loop may refuse either, and the next drive asks again.
 pub fn tend(self: anytype, now_ns: u64) void {
     if (comptime !@TypeOf(self.*).Doh.enabled) return;
@@ -225,7 +225,7 @@ fn arm(self: anytype, server: u8, at: u1) void {
     }
 }
 
-/// Sends what a link owes, when its buffer is not lent: what the loop refused before, the rest of
+/// Sends what a link has to send, when its buffer is not lent: what the loop refused before, the rest of
 /// a TCP send that went short, or what the channel makes now. A closing link sends only what it
 /// kept (rule 19).
 fn send(self: anytype, server: u8, at: u1, now_ns: u64) void {
@@ -233,7 +233,7 @@ fn send(self: anytype, server: u8, at: u1, now_ns: u64) void {
     const state = &self.doh.slots[server].links[at];
     const slot = &self.doh.sends[server][at];
     const stream = at == @intFromEnum(tcp_link(self));
-    if (slot.lent) return;
+    if (slot.is_borrowed) return;
     if (state.made == 0 and state.state == .running) {
         state.made = @intCast(if (stream) channel.output(&slot.bytes, now_ns) else channel.datagram(&slot.bytes, now_ns));
     }
@@ -247,7 +247,7 @@ fn send(self: anytype, server: u8, at: u1, now_ns: u64) void {
     // Each end of the link cancels the send by this handle (docs/design.md §16 decision 55).
     assert(state.send_handle == null);
     state.send_handle = submitted.handle;
-    slot.lent = true;
+    slot.is_borrowed = true;
     slot.incarnation = state.incarnation;
     if (!stream) state.made = 0;
 }
@@ -279,8 +279,8 @@ pub fn on_send_event(self: anytype, index: usize, event: rotor.Event, now_ns: u6
     const link = named(index);
     const slot = &self.doh.sends[link.server][link.at];
     // Only a send's final event returns the buffer, and every send the engine submits lends it.
-    assert(slot.lent and slot.incarnation == link.incarnation);
-    slot.lent = false;
+    assert(slot.is_borrowed and slot.incarnation == link.incarnation);
+    slot.is_borrowed = false;
     const state = &self.doh.slots[link.server].links[link.at];
     if (!state.talks() or state.incarnation != link.incarnation) {
         // The end of that opening cancelled the send, and its handle went with the opening. A newer
@@ -301,7 +301,7 @@ pub fn on_send_event(self: anytype, index: usize, event: rotor.Event, now_ns: u6
         }
     }
     if (state.state == .closing and state.made == 0) shut(self, link.server, link.at);
-    channel_module.hear(self, link.server, now_ns);
+    channel_module.read_events(self, link.server, now_ns);
 }
 
 /// A datagram or a chunk arrived on a link, or its receive ended. What arrived goes to the channel,
@@ -345,7 +345,7 @@ fn take(self: anytype, server: u8, stream: bool, event: rotor.Event, now_ns: u64
     } else {
         channel.receive(.{ .datagram = self.loop.datagram(self.group.id, event).bytes }, now_ns);
     }
-    channel_module.hear(self, server, now_ns);
+    channel_module.read_events(self, server, now_ns);
 }
 
 // The bound on a link that closes (rule 24).
@@ -362,7 +362,7 @@ pub fn shut_lapsed(self: anytype, now_ns: u64) void {
             if (now_ns -| state.closing_since_ns < self.doh.idle_ns) continue;
             const server: u8 = @intCast(server_at);
             shut(self, server, @intCast(link_at));
-            channel_module.hear(self, server, now_ns);
+            channel_module.read_events(self, server, now_ns);
         }
     }
 }

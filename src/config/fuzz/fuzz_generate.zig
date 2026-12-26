@@ -335,10 +335,10 @@ fn write_v4_miss(generator: *Generator, out: *Text, miss: AddressMiss) void {
             continue;
         }
         switch (miss) {
-            .octet_too_large => out.put_decimal(std.math.maxInt(u8) + 1 + generator.below(octet_digits_room)),
+            .octet_too_large => out.put_decimal(std.math.maxInt(u8) + 1 + generator.below(octet_digits_space)),
             .octet_leading_zero => {
                 out.put("0");
-                out.put_decimal(generator.below(octet_digits_room));
+                out.put_decimal(generator.below(octet_digits_space));
             },
             else => {},
         }
@@ -346,7 +346,7 @@ fn write_v4_miss(generator: *Generator, out: *Text, miss: AddressMiss) void {
 }
 
 /// How far past 255 a three-digit octet reaches, and a digit or two after a leading zero.
-const octet_digits_room: usize = 744;
+const octet_digits_space: usize = 744;
 
 fn write_full_groups(generator: *Generator, out: *Text, count: usize) void {
     for (0..count) |index| {

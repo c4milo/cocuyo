@@ -226,7 +226,7 @@ pub const Peer = struct {
 
     /// What the server does with one whole record: steps to write back, or a query stream's
     /// bytes to answer, or the client's fatal alert, or the client's close.
-    pub const Heard = union(enum) {
+    pub const Reaction = union(enum) {
         steps: struct { first: Step, second: ?Step = null },
         data: []const u8,
         nothing,
@@ -234,7 +234,7 @@ pub const Peer = struct {
         close,
     };
 
-    pub fn hear(self: *Peer, behaviour: *const Behaviour, record: []const u8) Heard {
+    pub fn receive(self: *Peer, behaviour: *const Behaviour, record: []const u8) Reaction {
         if (record.len > header_bytes and record[0] == constants.tls_content_alert and record[header_bytes] == constants.tls_alert_fatal) return .alert;
         if (record.len >= header_bytes and record[0] == constants.tls_content_application) {
             if (!self.up) return .close;
@@ -250,13 +250,13 @@ pub const Peer = struct {
         };
     }
 
-    fn begin(self: *Peer, behaviour: *const Behaviour, resumed: bool) Heard {
+    fn begin(self: *Peer, behaviour: *const Behaviour, resumed: bool) Reaction {
         if (behaviour.refuse or (resumed and behaviour.decline_tickets)) return .{ .steps = .{ .first = .refused } };
         self.flights_left = behaviour.flights;
         return self.next(behaviour);
     }
 
-    fn next(self: *Peer, behaviour: *const Behaviour) Heard {
+    fn next(self: *Peer, behaviour: *const Behaviour) Reaction {
         if (self.flights_left > 0) {
             self.flights_left -= 1;
             return .{ .steps = .{ .first = .flight } };
@@ -325,13 +325,13 @@ test "a refused handshake fails and stages its fatal alert, and a resumed hello 
     try testing.expectEqual(Step.hello_resumed, try take_step(&session));
     var record: [limits.tls_out_bytes_max]u8 = undefined;
     try testing.expectError(Session.Error.Failed, session.handshake(step_record(.refused, &record)));
-    // The alert goes out as a record of its own (RFC 9846 §6.2), and a server hears it as one.
+    // The alert goes out as a record of its own (RFC 9846 §6.2), and a server receives it as one.
     var out: [limits.tls_out_bytes_max]u8 = undefined;
     const made = session.take_out(&out);
     try testing.expectEqual(@as(u8, constants.tls_content_alert), out[0]);
     try testing.expectEqualSlices(u8, &constants.tls_alert_handshake_failure, out[header_bytes..made]);
     var peer: Peer = .{};
-    try testing.expect(peer.hear(&.{}, out[0..made]) == .alert);
+    try testing.expect(peer.receive(&.{}, out[0..made]) == .alert);
 }
 
 test "a sealed query opens on the other side as its plaintext, and a server walks its script" {
@@ -341,16 +341,16 @@ test "a sealed query opens on the other side as its plaintext, and a server walk
     var peer: Peer = .{};
     const behaviour: Behaviour = .{ .flights = 1, .tickets = true };
     const hello = out[0..session.take_out(&out)];
-    try testing.expectEqual(Step.flight, peer.hear(&behaviour, hello).steps.first);
+    try testing.expectEqual(Step.flight, peer.receive(&behaviour, hello).steps.first);
     var record: [limits.tls_out_bytes_max]u8 = undefined;
     _ = try session.handshake(step_record(.flight, &record));
-    const heard = peer.hear(&behaviour, out[0..session.take_out(&out)]);
-    try testing.expectEqual(Step.done, heard.steps.first);
-    try testing.expectEqual(@as(?Step, .ticket), heard.steps.second);
+    const reaction = peer.receive(&behaviour, out[0..session.take_out(&out)]);
+    try testing.expectEqual(Step.done, reaction.steps.first);
+    try testing.expectEqual(@as(?Step, .ticket), reaction.steps.second);
     _ = try session.handshake(step_record(.done, &record));
     _ = session.take_out(&out);
     try session.seal("query");
     const sealed = out[0..session.take_out(&out)];
     try testing.expectEqual(@as(?usize, sealed.len), record_len(sealed));
-    try testing.expectEqualStrings("query", peer.hear(&behaviour, sealed).data);
+    try testing.expectEqualStrings("query", peer.receive(&behaviour, sealed).data);
 }

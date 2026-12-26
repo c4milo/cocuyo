@@ -63,9 +63,9 @@ pub const Step = union(enum) {
 };
 
 /// Asks the validator of a message the lookup acts on, whose rcode is `rcode`, and moves the
-/// lookup when the verdict says the message is not to be acted on. `heard` is the response's
-/// `heard`, which the lookup calls once for each message it accepts.
-pub fn weigh(self: *Lookup, message: []const u8, rcode: wire.Rcode, heard: Heard, now_ns: u64) Step {
+/// lookup when the verdict says the message is not to be acted on. `recorder` is the response's
+/// `recorder`, which the lookup calls once for each message it accepts.
+pub fn weigh(self: *Lookup, message: []const u8, rcode: wire.Rcode, recorder: ResponseRecorder, now_ns: u64) Step {
     assert(self.state == .awaiting_udp or self.state == .awaiting_tcp);
     const validator = self.servers.validator orelse return .{ .act = .{} };
     // A walk's answers go to the walk, which reads them under the keys it holds (walk rule 9).
@@ -77,28 +77,28 @@ pub fn weigh(self: *Lookup, message: []const u8, rcode: wire.Rcode, heard: Heard
     }
     const verdict = validator.validate(validator.context, &self.current, self.question.kind, message, now_ns);
     switch (verdict) {
-        .secure => |secure| return secured(self, secure, rcode, heard, now_ns),
+        .secure => |secure| return secured(self, secure, rcode, recorder, now_ns),
         .insecure, .unchecked => {
             if (self.conjunctions.checked == .secure) self.conjunctions.checked = .insecure;
             return .{ .act = .{} };
         },
         .bogus => {
-            rejected(self, heard, now_ns);
+            rejected(self, recorder, now_ns);
             return .moved;
         },
         .keys_wanted => {
-            wait_for_keys(self, heard, now_ns);
+            wait_for_keys(self, recorder, now_ns);
             return .moved;
         },
     }
 }
 
-/// The response's `heard`: what an answer the lookup takes says of its server.
-pub const Heard = struct {
+/// The response's `recorder`: what an answer the lookup takes says of its server.
+pub const ResponseRecorder = struct {
     context: *const anyopaque,
-    call: *const fn (context: *const anyopaque, lookup: *Lookup, cause: ?failure_module.Cause.What, now_ns: u64) void,
+    call: *const fn (context: *const anyopaque, lookup: *Lookup, cause: ?failure_module.Cause.Kind, now_ns: u64) void,
 
-    fn of(self: Heard, lookup: *Lookup, cause: ?failure_module.Cause.What, now_ns: u64) void {
+    fn of(self: ResponseRecorder, lookup: *Lookup, cause: ?failure_module.Cause.Kind, now_ns: u64) void {
         self.call(self.context, lookup, cause, now_ns);
     }
 };
@@ -106,12 +106,12 @@ pub const Heard = struct {
 /// A secure message, under its rcode: NXDOMAIN must carry a proof of a negative, and a proof of a
 /// negative makes a negative of any rcode (RFC 9824 §8). An answer or a chain under NOERROR is
 /// acted on, and the collection must agree with the ending.
-fn secured(self: *Lookup, secure: core.validation.Secure, rcode: wire.Rcode, heard: Heard, now_ns: u64) Step {
+fn secured(self: *Lookup, secure: core.validation.Secure, rcode: wire.Rcode, recorder: ResponseRecorder, now_ns: u64) Step {
     switch (secure.ending) {
         .name_error => return .{ .negative = .{ .name_error = true, .ttl_seconds = secure.ttl_seconds } },
         .no_data => return .{ .negative = .{ .name_error = false, .ttl_seconds = secure.ttl_seconds } },
         .answer, .alias => if (rcode == .name_error) {
-            rejected(self, heard, now_ns);
+            rejected(self, recorder, now_ns);
             return .moved;
         },
     }
@@ -121,17 +121,17 @@ fn secured(self: *Lookup, secure: core.validation.Secure, rcode: wire.Rcode, hea
 /// A bogus message moves nothing but the server: over UDP the same server is asked over TCP, as
 /// TC=1 asks it, and over a stream, DoH or DoQ the next server is. Each keeps `bogus` as the
 /// cause when the server is passed (docs/design.md §25, step 11).
-pub fn rejected(self: *Lookup, heard: Heard, now_ns: u64) void {
+pub fn rejected(self: *Lookup, recorder: ResponseRecorder, now_ns: u64) void {
     assert(self.state == .awaiting_udp or self.state == .awaiting_tcp);
     // A bogus message of an earlier try closes that try alone, and is its server's failure: the
     // lookup waits on its current try (docs/design.md §5, Tries kept open; `earlierChecked`).
-    if (self.hearing_earlier) return heard.of(self, .bogus, now_ns);
+    if (self.hearing_earlier) return recorder.of(self, .bogus, now_ns);
     const over_stream = self.state == .awaiting_tcp or self.config.sends_requests();
     if (over_stream or bound.spent(self, .stream)) {
-        heard.of(self, .bogus, now_ns);
+        recorder.of(self, .bogus, now_ns);
         self.next_server(now_ns);
     } else {
-        heard.of(self, null, now_ns);
+        recorder.of(self, null, now_ns);
         self.state = .tcp_needed;
     }
     // The try the bogus message answered is over. A later pass may wait on another try it kept
@@ -141,9 +141,9 @@ pub fn rejected(self: *Lookup, heard: Heard, now_ns: u64) void {
 
 /// The message's keys are wanted: the lookup waits for the table's walk, `key_asks_max` times for
 /// a name, and past that the message reads as bogus.
-fn wait_for_keys(self: *Lookup, heard: Heard, now_ns: u64) void {
-    if (self.conjunctions.key_asks >= limits.key_asks_max) return rejected(self, heard, now_ns);
-    heard.of(self, null, now_ns);
+fn wait_for_keys(self: *Lookup, recorder: ResponseRecorder, now_ns: u64) void {
+    if (self.conjunctions.key_asks >= limits.key_asks_max) return rejected(self, recorder, now_ns);
+    recorder.of(self, null, now_ns);
     self.conjunctions.key_asks += 1;
     self.state = .awaiting_keys;
     assert(self.conjunctions.key_asks <= limits.key_asks_max);

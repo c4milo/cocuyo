@@ -1,5 +1,5 @@
 //! The engine over TLS on the twin, with a session that fails where a test says, or that asks for
-//! more room than the twin's: a session that cannot start, seal or open, or whose peer closes,
+//! more space than the twin's: a session that cannot start, seal or open, or whose peer closes,
 //! fails over to the next server; the records buffer holds a session that asks for all of it, and
 //! refuses one that asks for more (docs/design.md §21, TLS rule 3); a queue holds two entries of
 //! the records a session makes of its own accord beside each lookup's query (TLS rule 2), and
@@ -23,7 +23,7 @@ const question = sim_test.question;
 
 /// Where the failing session fails. A TLS stack can fail to start or to seal. It can refuse a
 /// handshake, as it refuses a certificate that does not verify, or a record, as it refuses a forged
-/// one. It can hear its peer close. The twin's session does none of these.
+/// one. It can receive its peer close. The twin's session does none of these.
 const Failure = enum { start, handshake, seal, open, closed };
 const Plan = struct { at: Failure = .start, left: u8 = 0 };
 threadlocal var failing: Plan = .{};
@@ -37,14 +37,14 @@ fn fails_now(at: Failure) bool {
     return true;
 }
 
-/// The twin's session, failing where `failing` says and as often, which asks for `room` octets
+/// The twin's session, failing where `failing` says and as often, which asks for `space` octets
 /// of the records buffer before it stages anything.
-fn FailingOf(comptime room: usize) type {
+fn FailingOf(comptime space: usize) type {
     return struct {
         const Self = @This();
         const Twin = rotor.tls.Session;
         pub const enabled = true;
-        pub const out_bytes_max = room;
+        pub const out_bytes_max = space;
         pub const Error = Twin.Error;
         pub const Context = Twin.Context;
         pub const Ticket = Twin.Ticket;
@@ -100,7 +100,7 @@ fn FailingOf(comptime room: usize) type {
     };
 }
 
-/// The failing session with the twin's own room.
+/// The failing session with the twin's own space.
 const Failing = FailingOf(rotor.tls.Session.out_bytes_max);
 
 /// An engine over a session of type `Session`.
@@ -143,7 +143,7 @@ test "a session that cannot start, seal or open, or whose peer closes, fails ove
 }
 
 test "a session that fails at each server ends in AllServersFailed, its cause where it failed" {
-    // A session that cannot start fails its connection before the lookup hears that it is up,
+    // A session that cannot start fails its connection before the lookup learns that it is up,
     // and no server took part: `local`. One that cannot seal, or opens a record it refuses or a
     // `close_notify`, fails it once up: `closed`. The cause names the last server (docs/design.md
     // §5, The cause of a failure).
@@ -201,8 +201,8 @@ test "a second pass waits for the slot that a refused connection holds while its
     try testing.expectEqual(@as(?cocuyo.Cause, null), cause);
     try testing.expectEqual(@as(usize, 1), result.outcome.answer.addresses.len);
     try testing.expectEqual(@as(u8, 0), failing.left);
-    // The server heard the alert of the first connection, and answered on the second.
-    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_heard[0]);
+    // The server received the alert of the first connection, and answered on the second.
+    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_received[0]);
     try testing.expect(rig.engine.connections[0].state == .up);
     // At once, and not once the first pass's wait ran out.
     try testing.expect(rig.loop.now() < rig.config.timeout_ns);
@@ -249,9 +249,9 @@ test "a second pass waits for a closed slot whose query's records the loop still
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
     const connection = &rig.engine.connections[0];
     try until_query_in_flight(&rig);
-    const lent = io.tls.pending(&rig.engine, 0, connection.queue.first().?.end);
+    const borrowed = io.tls.pending(&rig.engine, 0, connection.queue.first().?.end);
     var sealed: [io.limits.tls_records_out_bytes_max]u8 = undefined;
-    @memcpy(sealed[0..lent.len], lent);
+    @memcpy(sealed[0..borrowed.len], borrowed);
     try reset_first(&rig);
     // The loop holds the send's event back, as a slow send's end comes late.
     const send = tcp_test.send_of(&rig, handle.index);
@@ -262,7 +262,7 @@ test "a second pass waits for a closed slot whose query's records the loop still
     }
     try testing.expect(held != null);
     // The octets the loop may still read are the ones it was lent.
-    try testing.expectEqualSlices(u8, sealed[0..lent.len], lent);
+    try testing.expectEqualSlices(u8, sealed[0..borrowed.len], borrowed);
     try testing.expect(connection.state == .closed and connection.borrowed());
     try testing.expectEqual(@as(u16, 1), rig.engine.tcp_waiters);
     // The reset counted one failure, and the pass that waits counts none.
@@ -350,9 +350,9 @@ test "a second pass opens the other slot while a query's send reads the first on
     const first = &rig.engine.connections[0];
     const second = &rig.engine.connections[1];
     try until_query_in_flight(&rig);
-    const lent = io.tls.pending(&rig.engine, 0, first.queue.first().?.end);
+    const borrowed = io.tls.pending(&rig.engine, 0, first.queue.first().?.end);
     var sealed: [io.limits.tls_records_out_bytes_max]u8 = undefined;
-    @memcpy(sealed[0..lent.len], lent);
+    @memcpy(sealed[0..borrowed.len], borrowed);
     try reset_first(&rig);
     const send = tcp_test.send_of(&rig, handle.index);
     var held: ?rotor.Event = null;
@@ -364,7 +364,7 @@ test "a second pass opens the other slot while a query's send reads the first on
     try testing.expect(second.state == .up and !second.queue.contains(handle.index));
     try testing.expect(first.state == .closed);
     try testing.expectEqual(@as(?u16, handle.index), first.records_send);
-    try testing.expectEqualSlices(u8, sealed[0..lent.len], lent);
+    try testing.expectEqualSlices(u8, sealed[0..borrowed.len], borrowed);
     // The send's event frees the first slot, and the held query joins the second connection.
     _ = rig.engine.apply(held.?, rig.loop.now());
     try testing.expect(first.records_send == null and second.queue.contains(handle.index));
@@ -379,10 +379,10 @@ test "a second pass opens the other slot while a query's send reads the first on
 /// failures, and whether it ended before its wait ran out.
 const Seen = struct { failure: ?cocuyo.Error, cause: ?cocuyo.Cause, failures: u8, at_once: bool };
 
-/// One lookup on an engine over a session that asks for `room` octets of the records buffer.
+/// One lookup on an engine over a session that asks for `space` octets of the records buffer.
 /// Both servers answer.
-fn lookup_with_room(comptime room: usize, seed: u64) !Seen {
-    var rig: RigOver(FailingOf(room)) = .{};
+fn lookup_with_space(comptime space: usize, seed: u64) !Seen {
+    var rig: RigOver(FailingOf(space)) = .{};
     try tls_test.start(&rig, seed, .{ .{}, .{} });
     _ = try rig.engine.start(&question("example.com."), rig.loop.now());
     const result = try rig.until_result();
@@ -395,17 +395,17 @@ fn lookup_with_room(comptime room: usize, seed: u64) !Seen {
 }
 
 test "the records buffer takes a session that asks for all of it, and a session that asks for more fails" {
-    // A session stages its records in the room after the sealed records. The engine gives it that
-    // room only when the room holds the most the session asks for (§21, TLS rule 3). Each opening
-    // asks for room for its hello first. So a session that asks for more than the buffer fails
+    // A session stages its records in the space after the sealed records. The engine gives it that
+    // space only when the space holds the most the session asks for (§21, TLS rule 3). Each opening
+    // asks for space for its hello first. So a session that asks for more than the buffer fails
     // each connection before it sends an octet.
-    const whole = try lookup_with_room(io.limits.tls_records_out_bytes_max, 59);
+    const whole = try lookup_with_space(io.limits.tls_records_out_bytes_max, 59);
     try testing.expectEqual(@as(?cocuyo.Error, null), whole.failure);
     try testing.expectEqual(@as(u8, 0), whole.failures);
-    const over = try lookup_with_room(io.limits.tls_records_out_bytes_max + 1, 60);
+    const over = try lookup_with_space(io.limits.tls_records_out_bytes_max + 1, 60);
     // Each pass over the servers fails both at once, and the first server is charged each time.
     try testing.expectEqual(@as(?cocuyo.Error, cocuyo.Error.AllServersFailed), over.failure);
-    // No server took part: the room is the engine's (docs/design.md §5, The cause of a failure).
+    // No server took part: the space is the engine's (docs/design.md §5, The cause of a failure).
     try testing.expectEqual(@as(?cocuyo.Cause, .{ .server_index = 1, .what = .{ .reason = .local } }), over.cause);
     try testing.expectEqual(@as(u8, core.constants.attempts_default), over.failures);
     try testing.expect(over.at_once);
@@ -460,10 +460,10 @@ test "records the session makes while a send is in flight go behind it, and move
         _ = try rig.step(fixtures.channel_read_ns);
     }
     try testing.expect(connection.sending and connection.tls.out_head > 0);
-    const lent = io.tls.pending(&rig.engine, 0, connection.queue.first().?.end);
+    const borrowed = io.tls.pending(&rig.engine, 0, connection.queue.first().?.end);
     unasked = 1;
     try testing.expect(io.tls.make_records(&rig.engine, 0, rig.loop.now()));
-    try testing.expectEqual(lent.ptr, io.tls.pending(&rig.engine, 0, connection.queue.first().?.end).ptr);
+    try testing.expectEqual(borrowed.ptr, io.tls.pending(&rig.engine, 0, connection.queue.first().?.end).ptr);
     try testing.expect((try rig.until_result()).outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
     try rig.deinit();

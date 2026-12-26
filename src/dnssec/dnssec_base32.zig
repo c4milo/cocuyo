@@ -59,7 +59,7 @@ test "RFC 4648 §10's base32hex vectors decode, in either case" {
     }
 }
 
-test "a character outside the alphabet, spare bits set, or no room is refused" {
+test "a character outside the alphabet, spare bits set, or no space is refused" {
     var out: [8]u8 = undefined;
     try testing.expectEqual(@as(?usize, null), decode("CW", &out));
     try testing.expectEqual(@as(?usize, null), decode("C=", &out));

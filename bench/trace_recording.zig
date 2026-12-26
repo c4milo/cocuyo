@@ -40,7 +40,7 @@ pub const Recording = struct {
     lives_ns: []u64,
 
     /// Links each question to the next one for the same name, walking backward so that one pass
-    /// does it. `last_seen` has room for every name.
+    /// does it. `last_seen` has space for every name.
     pub fn link(self: *const Recording, last_seen: []u32) void {
         assert(last_seen.len >= self.lives_ns.len);
         assert(self.names.len < no_request);

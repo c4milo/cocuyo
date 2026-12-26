@@ -38,14 +38,14 @@ const line_text = text_module.line_text;
 const out_of = text_module.out_of;
 
 /// The deepest line the replay can follow. The walk over spec/lean/Main.lean's configurations went
-/// 168 deep when it was measured on 2026-09-23; this leaves room for a model that grows.
+/// 168 deep when it was measured on 2026-09-23; this leaves space for a model that grows.
 const depth_max = 512;
 
 /// The seed every lookup of the replay starts from. One seed is enough: the model abstracts the
 /// server order and the entropy away, so another seed walks the same tree.
 const seed = 0x5eed_5eed;
 
-/// The longest line of a transcript: an event, an answer and a state, and room to spare.
+/// The longest line of a transcript: an event, an answer and a state, and space to spare.
 const line_bytes_max = 256;
 
 /// The longest state a line writes, its cause included (`replay_text.zig`).

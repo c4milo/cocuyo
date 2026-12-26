@@ -67,16 +67,16 @@ test "a socket that drains stays open for the late answer to an open datagram tr
     try rig.deinit();
 }
 
-test "a connection that only keepers hold makes room, and its keepers hear local, no server's failure" {
+test "a connection that only keepers hold makes space, and its keepers receive local, no server's failure" {
     // The rig's engine has one connection slot. The first server takes the query and drops it, so
     // its connection holds a keeper once the lookup moves on. The second needs the one slot: the
-    // first closes, and its keeper hears `local`.
+    // first closes, and its keeper receives `local`.
     var rig: Rig = .{};
     try rig.init(143, .{ .{ .drop_per_256 = fixtures.always, .connect_delay_ns = connect_ns }, .{} }, .{ .servers = &.{}, .use_tcp = true, .timeout_ns = wait_ns, .attempts = 1, .failover_retry_chance = 0 });
     _ = try rig.engine.start(&question("example.com."), rig.loop.now());
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
-    // The first server failed once, at its deadline. The close made for room is no second failure.
+    // The first server failed once, at its deadline. The close made for space is no second failure.
     try testing.expectEqual(@as(u8, 1), rig.engine.resolver.servers.failures(0));
     _ = rig.engine.take(rig.loop.now());
     try rig.deinit();
@@ -106,7 +106,7 @@ test "a later pass over TCP waits on its open query, and takes its answer there"
     try rig.deinit();
 }
 
-test "a keeper hears closed when its connection fails for a reason that fits a closing connection" {
+test "a keeper receives closed when its connection fails for a reason that fits a closing connection" {
     var rig: TwoSlots = .{};
     try rig.init(145, late_then_dropping, .{ .servers = &.{}, .use_tcp = true, .timeout_ns = wait_ns, .attempts = 1, .failover_retry_chance = 0 });
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
@@ -119,7 +119,7 @@ test "a keeper hears closed when its connection fails for a reason that fits a c
     try testing.expectEqual(@as(u8, 1), rig.engine.resolver.servers.failures(0));
     // The connection closes, and a send of its own records fails then, as
     // `io_tcp_queue.on_records_event` fails it: `handshake`, the reason a closing one gives. The
-    // keeper's try went out while it was up, so it hears `closed` (the owner's ruling of
+    // keeper's try went out while it was up, so it receives `closed` (the owner's ruling of
     // 2026-11-08). Before, the lookup halted at its assertion that an earlier connection closed.
     rig.engine.connections[at].state = .closing;
     tcp.fail(&rig.engine, at, .handshake, rig.loop.now());

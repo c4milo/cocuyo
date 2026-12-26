@@ -50,14 +50,14 @@ fn write_options(generator: *Generator, out: *Text) void {
         write_blanks(generator, out);
         const option = option_names[generator.below(option_names.len)];
         out.put(option);
-        if (option[option.len - 1] == ':') out.put_decimal(generator.below(option_value_room));
+        if (option[option.len - 1] == ':') out.put_decimal(generator.below(option_value_space));
     }
     write_line_end(generator, out);
 }
 
 const option_names = [_][]const u8{ "ndots:", "timeout:", "attempts:", "rotate", constants.option_use_vc, constants.option_trust_ad, "inet6", "edns0" };
 /// Values up to past every bound an option keeps, so a clamp is reached as well as the range.
-const option_value_room: u16 = std.math.maxInt(u16);
+const option_value_space: u16 = std.math.maxInt(u16);
 
 fn write_bad_nameserver(generator: *Generator, out: *Text) void {
     out.put(constants.keyword_nameserver);

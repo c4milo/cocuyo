@@ -1,6 +1,6 @@
 //! The engine's request connections (docs/design.md §24, request rules 1 to 4 and 7 to 10).
 //! Each server of a request configuration has a connection slot of its own, and a connection is
-//! never closed to make room (request rule 1). One opening of a slot is one QUIC connection over
+//! never closed to make space (request rule 1). One opening of a slot is one QUIC connection over
 //! one datagram socket, with one multishot receive into the engine's datagram group.
 //!
 //! What the loop borrows from a slot outlives the opening that lent it: the datagram in flight and
@@ -96,7 +96,7 @@ pub fn Set(comptime Quic: type, comptime servers: usize, comptime lookups: u16) 
 /// rotor decision 5, rule 3).
 pub fn Send(comptime Quic: type) type {
     return struct {
-        lent: bool = false,
+        is_borrowed: bool = false,
         bytes: [Quic.output_bytes_max]u8 = undefined,
         outbound: rotor.datagram.Outbound = undefined,
     };
@@ -241,7 +241,7 @@ pub fn origin_of(self: anytype, kind: Kind, server: u8) operations.Origin {
 
 // Failing and closing (request rules 7 and 9).
 
-/// Server `server`'s connection fails, for `reason`: each request on it hears so once, and it
+/// Server `server`'s connection fails, for `reason`: each request on it learns it once, and it
 /// closes (request rule 7).
 pub fn fail(self: anytype, server: u8, reason: cocuyo.Reason, now_ns: u64) void {
     const connection = &self.quic.connections[server];

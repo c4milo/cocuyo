@@ -31,8 +31,8 @@ pub fn on_send_event(self: anytype, index: usize, event: rotor.Event, now_ns: u6
     if (comptime !@TypeOf(self.*).Quic.enabled) return;
     const slot = &self.quic.sends[index & constants.quic_server_mask];
     // Only a send's final event returns the buffer, and every send the engine submits lends it.
-    assert(slot.lent);
-    slot.lent = false;
+    assert(slot.is_borrowed);
+    slot.is_borrowed = false;
     const server = current_of(self, index) orelse return;
     if (event.outcome()) |_| {} else |_| return connection_module.fail(self, server, connection_module.reason_of(self, server, .handshake), now_ns);
     const connection = &self.quic.connections[server];
@@ -78,7 +78,7 @@ fn take_datagram(self: anytype, server: u8, event: rotor.Event, now_ns: u64) boo
         connection_module.fail(self, server, connection_module.reason_of(self, server, .handshake), now_ns);
         return false;
     }
-    if (!closing) hear(self, server, now_ns);
+    if (!closing) read_events(self, server, now_ns);
     return true;
 }
 
@@ -91,14 +91,14 @@ pub fn expire_due(self: anytype, now_ns: u64) void {
         const due = connection.transport.deadline() orelse continue;
         if (due > now_ns) continue;
         connection.transport.expire(now_ns);
-        hear(self, @intCast(at), now_ns);
+        read_events(self, @intCast(at), now_ns);
     }
 }
 
 /// Reads what the transport made of a datagram or an expiry, one thing at a time, until it has
 /// nothing more or the connection fails. One answer or reset for each stream at most, and
 /// `quic_connection_events_max` of the connection's own: what a flood leaves is read next time.
-fn hear(self: anytype, server: u8, now_ns: u64) void {
+fn read_events(self: anytype, server: u8, now_ns: u64) void {
     const events_max = self.requests.len + limits.quic_connection_events_max;
     var events: usize = 0;
     while (events < events_max) : (events += 1) {
@@ -155,7 +155,7 @@ pub fn doq_message(bytes: []const u8) ?[]const u8 {
     return message;
 }
 
-/// A stream ended: answered, or reset by the server when `answered` is null. The lookup hears it if
+/// A stream ended: answered, or reset by the server when `answered` is null. The lookup receives it if
 /// the request's try is open (request rules 5 and 7), and the slot is the pool's again. A DoQ answer's
 /// `Age` is 0.
 fn ended(self: anytype, server: u8, stream: u64, answered: ?[]const u8, now_ns: u64) void {

@@ -125,7 +125,7 @@ fn touch(self: anytype, id: Id) void {
     }
 }
 
-/// The window's victim against the main cache's (§4). While the main cache has room it goes in;
+/// The window's victim against the main cache's (§4). While the main cache has space it goes in;
 /// otherwise the one asked for more often stays, the victim keeping a tie.
 fn admit(self: anytype, candidate: Id, now_ns: u64) void {
     if (self.probation.len + self.protected.len < self.main_capacity) {
@@ -157,7 +157,7 @@ fn filled(model: *WTinyLfu(test_names), short_lived: ?Id) void {
     }
 }
 
-test "the window takes every newcomer, and passes its victim on while the main cache has room" {
+test "the window takes every newcomer, and passes its victim on while the main cache has space" {
     var model: WTinyLfu(test_names) = undefined;
     filled(&model, null);
     try testing.expectEqual(Place.window, model.place[9]);

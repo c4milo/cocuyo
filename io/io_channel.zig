@@ -6,7 +6,7 @@
 //! build links it, the twin's in its tests, and `None`, which refuses a DoH configuration.
 //!
 //! A request is taken at once (request rule 3). The channel holds it as an exchange while it has
-//! room, and the engine keeps it waiting otherwise, or while the channel shuts down, for the next
+//! space, and the engine keeps it waiting otherwise, or while the channel shuts down, for the next
 //! (rules 21 and 24). The channel is read after everything that can move it, and says one thing at
 //! a time (request rule 17). The links are `io_channel_link.zig`'s.
 //!
@@ -135,7 +135,7 @@ pub fn Slot(comptime Doh: type, comptime lookups: u16) type {
         state: State = .closed,
         channel: Doh = .{},
         links: [links_of(Doh)]LinkState = @splat(.{}),
-        /// The requests waiting, oldest first: for room on the channel, or for the next channel
+        /// The requests waiting, oldest first: for space on the channel, or for the next channel
         /// while this one shuts down (rules 21 and 24).
         queue: [lookups]u16 = undefined,
         queue_len: u16 = 0,
@@ -158,7 +158,7 @@ pub fn Slot(comptime Doh: type, comptime lookups: u16) type {
 /// the opening whose send holds the buffer.
 pub fn Send(comptime Doh: type) type {
     return struct {
-        lent: bool = false,
+        is_borrowed: bool = false,
         incarnation: u32 = 0,
         bytes: [Doh.output_bytes_max]u8 = undefined,
         outbound: rotor.datagram.Outbound = undefined,
@@ -206,7 +206,7 @@ pub fn take(self: anytype, index: usize, send: anytype, now_ns: u64) void {
 
 /// Puts slot `index`'s request on its server's channel. A closed channel opens with it, and one
 /// that cannot fails it (request rule 7). An open channel takes it as an exchange while it has
-/// room, and it waits otherwise. One shutting down keeps it for the next (rules 18, 21 and 24).
+/// space, and it waits otherwise. One shutting down keeps it for the next (rules 18, 21 and 24).
 fn place(self: anytype, index: usize, now_ns: u64) void {
     const server = self.requests[index].server;
     const slot = &self.doh.slots[server];
@@ -215,7 +215,7 @@ fn place(self: anytype, index: usize, now_ns: u64) void {
     if (slot.state == .closed and !open(self, server, now_ns)) return fail_one(self, index, .local, now_ns);
     enqueue(slot, @intCast(index));
     if (slot.state == .open) give_waiting(self, server, now_ns);
-    hear(self, server, now_ns);
+    read_events(self, server, now_ns);
 }
 
 /// Slot `index`'s request leaves its channel: out of the queue if it waits, and its exchange
@@ -246,7 +246,7 @@ pub fn cancel_left(self: anytype, now_ns: u64) void {
     }
 }
 
-/// Request `index` failed, for `reason`: its lookup hears so if its try is open, once (request rule
+/// Request `index` failed, for `reason`: its lookup learns it if its try is open, once (request rule
 /// 7), and decision 25 counts it as the server's failure.
 fn fail_one(self: anytype, index: usize, reason: cocuyo.Reason, now_ns: u64) void {
     const request = &self.requests[index];
@@ -270,7 +270,7 @@ fn dequeue(slot: anytype, index: u16) void {
     slot.queue_len -= 1;
 }
 
-/// The waiting requests become the open channel's exchanges, oldest first, while it has room
+/// The waiting requests become the open channel's exchanges, oldest first, while it has space
 /// (rule 21).
 pub fn give_waiting(self: anytype, server: u8, now_ns: u64) void {
     const slot = &self.doh.slots[server];
@@ -346,7 +346,7 @@ pub fn close_idle(self: anytype, now_ns: u64) void {
         if (now_ns -| slot.idle_since_ns < self.doh.idle_ns) continue;
         slot.channel.shutdown();
         slot.state = .shutting;
-        hear(self, @intCast(at), now_ns);
+        read_events(self, @intCast(at), now_ns);
     }
 }
 
@@ -355,7 +355,7 @@ pub fn close_idle(self: anytype, now_ns: u64) void {
 /// Reads what server `server`'s channel says, one thing at a time, until it has nothing more:
 /// open or close a link, a ticket, an exchange's end, or closed. One end for each request at most,
 /// and `channel_events_max` of the channel's own: what a flood leaves is read next time.
-pub fn hear(self: anytype, server: u8, now_ns: u64) void {
+pub fn read_events(self: anytype, server: u8, now_ns: u64) void {
     if (comptime !@TypeOf(self.*).Doh.enabled) unreachable;
     const events_max = self.requests.len + limits.channel_events_max;
     for (0..events_max) |_| {
@@ -381,8 +381,8 @@ fn keep_ticket(self: anytype, server: u8, link: anytype, now_ns: u64) void {
 }
 
 /// An exchange ended: a response carrying a DNS message goes to the lookup with its `Age`, and any
-/// other end fails the request (rule 22). The lookup hears only if the request's try is open, and
-/// the channel's room goes to the requests that wait.
+/// other end fails the request (rule 22). The lookup receives only if the request's try is open, and
+/// the channel's space goes to the requests that wait.
 fn ended(self: anytype, server: u8, finished: anytype, now_ns: u64) void {
     const index = finished.index;
     const request = &self.requests[index];
@@ -427,7 +427,7 @@ pub fn expire_due(self: anytype, now_ns: u64) void {
         const due = slot.channel.deadline() orelse continue;
         if (due > now_ns) continue;
         slot.channel.expire(now_ns);
-        hear(self, @intCast(at), now_ns);
+        read_events(self, @intCast(at), now_ns);
     }
 }
 

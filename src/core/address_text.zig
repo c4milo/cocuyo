@@ -78,7 +78,7 @@ pub fn parse_v6(text: []const u8) ?Address {
     const head_count = parse_groups(left, &head) orelse return null;
     const tail_count = parse_groups(right, &tail) orelse return null;
     // `::` stands for *one or more* groups of zeros (RFC 4291 §2.2), so an address whose written
-    // groups already fill it has no room for the ones `::` stands for.
+    // groups already fill it has no space for the ones `::` stands for.
     if (head_count + tail_count >= groups.len) return null;
     @memcpy(groups[0..head_count], head[0..head_count]);
     @memcpy(groups[groups.len - tail_count ..], tail[0..tail_count]);

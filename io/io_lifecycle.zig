@@ -113,7 +113,7 @@ pub fn reset_tables(self: anytype, config: *const cocuyo.Config, cache_memory: ?
 /// call handed it is the caller's again (the datagram's rule 7).
 ///
 /// The engine must be idle: a lookup in flight was started against servers that are
-/// going away, and its handle would name a slot the new table has never heard of. A
+/// going away, and its handle would name a slot the new table has never learned of. A
 /// caller with lookups in flight calls `cancel_all` and takes their failures first, which
 /// is what tells it what it lost.
 ///

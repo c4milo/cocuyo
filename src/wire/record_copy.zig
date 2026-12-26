@@ -17,7 +17,7 @@ const layout_table = @import("rdata/rdata_layout.zig");
 
 /// Writes `record`'s rdata into `out`, names decompressed, and returns how many octets it wrote;
 /// or null when the rdata does not fit, which is the caller's `truncated` and not an error, since
-/// a message can be well-formed and larger than the room a lookup has.
+/// a message can be well-formed and larger than the space a lookup has.
 pub fn copy_out(message: []const u8, record: *const record_codec.Record, out: []u8) Error!?usize {
     const start = record.end - record.rdata.len;
     assert(start + record.rdata.len == record.end);

@@ -12,7 +12,7 @@ pub const receive_tag: u64 = 1;
 pub const send_tag: u64 = 2;
 pub const timer_tag: u64 = 3;
 pub const connect_tag: u64 = 4;
-/// A timer that fills the one event a tick has room for, so another waits in the loop.
+/// A timer that fills the one event a tick has space for, so another waits in the loop.
 pub const filler_tag: u64 = 5;
 
 /// How long a scenario waits on a send to a peer that stopped reading: a second, with nothing due.

@@ -4,7 +4,7 @@ const core = @import("core");
 const constants = @import("constants.zig");
 
 /// The most slots one cache may hold. A slot is named by a `u16` in the insertion-order chain and
-/// in the key index, with room left for the sentinels, and nobody has asked for more.
+/// in the key index, with space left for the sentinels, and nobody has asked for more.
 pub const slots_max: usize = 16384;
 
 /// The key index holds at least this many entries per slot, so a bounded probe stays short.
@@ -29,7 +29,7 @@ pub const failure_seconds_max = core.limits.cache_failure_seconds_max;
 /// The most steps one walk of the hand takes, for one put: one pass over every entry clears every
 /// visited bit, and the next pass evicts each entry it meets. The entry a put replaces in place is
 /// passed over, once a pass. When the next pass ends, every entry but that one is gone, and the
-/// put has its room, since the pool holds `chunks_per_entry_max` at least (§16 decision 69).
+/// put has its space, since the pool holds `chunks_per_entry_max` at least (§16 decision 69).
 pub fn sweep_steps_max(slot_count: usize) usize {
     return slot_count * 2;
 }

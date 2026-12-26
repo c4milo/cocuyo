@@ -161,7 +161,7 @@ pub const Loop = struct {
     }
 
     /// Performs each operation the moment it is taken, and returns how many were taken: the
-    /// slot table's room is the bound.
+    /// slot table's space is the bound.
     pub fn submit(loop: *Loop, operations: []const Operation, handles: []Handle) u32 {
         var taken: u32 = 0;
         for (operations, 0..) |*operation, index| {
@@ -292,7 +292,7 @@ pub const Loop = struct {
     /// Delivers what is due, moving the clock to the next event when nothing is, by at most
     /// `wait_ns`.
     pub fn tick(loop: *Loop, events: []Event, wait_ns: u64) TickError!u32 {
-        // What rotor checks on a tick's entry, on every backend since 0.4.0: room for one event
+        // What rotor checks on a tick's entry, on every backend since 0.4.0: space for one event
         // and for no more than a batch, and a wait no longer than `wait_ns_max`. Each halts there.
         assert(events.len >= 1 and events.len <= limits.batch_max);
         assert(wait_ns <= limits.wait_ns_max);
