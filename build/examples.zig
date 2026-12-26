@@ -68,9 +68,9 @@ const cleartext_example: Example = .{
 };
 
 /// The engine on a reactor of the program's, beside a timer (docs/design.md §16 decision 70).
-const shared_example: Example = .{
-    .name = "shared-rotor",
-    .root = "examples/shared_rotor.zig",
+const attached_example: Example = .{
+    .name = "attached-rotor",
+    .root = "examples/attached_rotor.zig",
     .summary = "Lookups on a rotor reactor beside other work of the program: -- <address>[:<port>] <name>[/TYPE]...",
 };
 
@@ -92,7 +92,7 @@ pub fn add(
         _ = add_one(b, graph.cocuyo, target, optimize, test_step, install, example);
     }
     add_rotor(b, graph, target, optimize, test_step, install, rotor);
-    add_shared(b, graph, target, optimize, test_step, install, rotor);
+    add_attached(b, graph, target, optimize, test_step, install, rotor);
     add_threads(b, graph, target, optimize, test_step, install, rotor, sanitize_thread);
     add_cleartext(b, graph, target, optimize, test_step, install, rotor, colibri);
     // `zig build test-examples`: the shared files' tests alone, which a mutation of them is
@@ -169,10 +169,10 @@ fn add_rotor(
     module.addImport("rotor", dependency.module("rotor"));
 }
 
-/// `zig build test-io-rotor`, the tests of a `.shared` engine, and its example. The twin cannot run
+/// `zig build test-io-rotor`, the tests of an `.attached` engine, and its example. The twin cannot run
 /// that engine because it has no reactor (docs/design.md §16 decision 70). The tests' responder is the
 /// two-engine example's.
-fn add_shared(
+fn add_attached(
     b: *std.Build,
     graph: modules.Graph,
     target: std.Build.ResolvedTarget,
@@ -193,7 +193,7 @@ fn add_shared(
     b.step("test-io-rotor", "Run the engine's tests on a rotor reactor, over the loopback").dependOn(run);
     test_step.dependOn(run);
 
-    const module = add_one(b, graph.cocuyo, target, optimize, test_step, install, shared_example);
+    const module = add_one(b, graph.cocuyo, target, optimize, test_step, install, attached_example);
     module.addImport("rotor", dependency.module("rotor"));
     module.addImport("io", engine_over(b, graph, target, optimize, dependency));
 }

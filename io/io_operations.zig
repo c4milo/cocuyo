@@ -118,7 +118,7 @@ pub fn submit(self: anytype, origin: Origin, operation: rotor.Operation) ?Submit
     var tagged = operation;
     tagged.user_data = @TypeOf(self.*).user_data(id);
     var handles: [1]rotor.Handle = undefined;
-    if (self.loop.submit(&.{self.shared.mark(id, tagged)}, &handles) != 1) {
+    if (self.loop.submit(&.{self.attached.mark(id, tagged)}, &handles) != 1) {
         self.operations.release(id);
         return null;
     }

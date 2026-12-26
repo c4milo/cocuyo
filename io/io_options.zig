@@ -2,7 +2,7 @@
 //! encrypted transports. Split out of `io.zig`, which exports it.
 const constants = @import("constants.zig");
 const limits = @import("limits.zig");
-const shared = @import("io_shared.zig");
+const attached = @import("io_attached.zig");
 const tls = @import("io_tls.zig");
 const quic = @import("io_request.zig");
 const channel = @import("io_channel.zig");
@@ -10,9 +10,9 @@ const channel = @import("io_channel.zig");
 pub const Options = struct {
     lookups: u16 = constants.lookups_default,
     tag: u16 = constants.tag_default,
-    /// Whose loop the engine runs on: a loop whose events the program hands over, or a reactor that
-    /// the program shares between its parts (docs/design.md §16 decision 70).
-    loop: shared.Kind = .plain,
+    /// Who hands the engine its events: the program, from a loop of its own, or the program's
+    /// reactor, which the engine is attached to (docs/design.md §16 decision 70).
+    reactor: attached.Kind = .hosted,
     group_buffers: u16 = constants.group_buffers_default,
     /// The TCP connections held at once, and the chunk buffers they read into. None suits an
     /// engine that speaks DoQ alone, which asks for no stream (docs/design.md §24).

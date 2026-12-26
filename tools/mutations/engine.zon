@@ -2488,7 +2488,7 @@
         .id = "PL9",
         .what = "init checks the payload after it writes the engine",
         .edits = .{
-            .{ .file = "io/io.zig", .old = "            try lifecycle.check_payload(config);\n            self.loop = self.shared.start(self, loop);\n            self.group.provided = false;\n            self.tcp_group.provided = false;\n            self.send_in_flight = @splat(false);\n            self.sent_from = @splat(null);\n", .new = "            self.loop = self.shared.start(self, loop);\n            self.group.provided = false;\n            self.tcp_group.provided = false;\n            self.send_in_flight = @splat(false);\n            self.sent_from = @splat(null);\n            try lifecycle.check_payload(config);\n" },
+            .{ .file = "io/io.zig", .old = "            try lifecycle.check_payload(config);\n            self.loop = self.attached.start(self, loop);\n            self.group.provided = false;\n            self.tcp_group.provided = false;\n            self.send_in_flight = @splat(false);\n            self.sent_from = @splat(null);\n", .new = "            self.loop = self.shared.start(self, loop);\n            self.group.provided = false;\n            self.tcp_group.provided = false;\n            self.send_in_flight = @splat(false);\n            self.sent_from = @splat(null);\n            try lifecycle.check_payload(config);\n" },
         },
         .caught_by = .{ .step = "test-io" },
     },

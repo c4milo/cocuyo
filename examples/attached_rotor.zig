@@ -2,7 +2,7 @@
 //! program owns the reactor and ticks it. The engine takes its own events, and it schedules a task
 //! of the program when a result is ready.
 //!
-//!     zig build example-shared-rotor -- <server address>[:<port>] <name>[/TYPE]...
+//!     zig build example-attached-rotor -- <server address>[:<port>] <name>[/TYPE]...
 //!
 //! for instance `9.9.9.9 example.com example.com/MX`. The other work here is a timer that fires
 //! each 10 ms while the lookups run.
@@ -23,7 +23,7 @@ const group_shares = 100;
 const Resolver = io.Resolver(.{
     .lookups = names_max,
     .tag = io.constants.tag_default,
-    .loop = .shared,
+    .reactor = .attached,
     .group_buffers = io.constants.group_buffers_default,
     .tcp_connections = io.constants.tcp_connections_default,
     .tcp_group_buffers = io.constants.tcp_group_buffers_default,
@@ -89,7 +89,7 @@ const Program = struct {
 pub fn main(init: std.process.Init) !void {
     const arguments = (try init.minimal.args.toSlice(init.arena.allocator()))[1..];
     if (arguments.len < 2 or arguments.len > names_max + 1) {
-        std.debug.print("usage: shared-rotor <server address>[:<port>] <name>[/TYPE]...\n", .{});
+        std.debug.print("usage: attached-rotor <server address>[:<port>] <name>[/TYPE]...\n", .{});
         std.process.exit(2);
     }
     const at = try server_text.place_of(arguments[0]);
@@ -133,7 +133,7 @@ pub fn main(init: std.process.Init) !void {
     program.start_beat();
     // The first tick sets the reactor's clock, which the engine reads.
     try program.tick();
-    const place: io.shared.SharedPlace = .{
+    const place: io.attached.Place = .{
         .loop = program.reactor.shared(),
         .group = try program.reactor.reserve_scheduling_group(group_shares),
         .results = &program.results,
