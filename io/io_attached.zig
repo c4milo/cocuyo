@@ -1,6 +1,6 @@
 //! The engine on a loop that other parts of the program share (docs/design.md §16 decision 70).
 //! rotor's reactor gives each library a view of itself, `rotor.SharedLoop`. An engine of the kind
-//! `.shared` runs on that view, and no event of the engine reaches the program.
+//! `.attached` runs on that view, and no event of the engine reaches the program.
 //!
 //! It holds two things on the reactor:
 //! - A record for each operation in flight, which rotor calls with the operation's event. The
@@ -16,28 +16,28 @@ const limits = @import("limits.zig");
 const events_module = @import("io_events.zig");
 const OperationId = @import("io_interface.zig").OperationId;
 
-/// Whose loop the engine runs on. `.plain` is a `rotor.Loop`, whose events the program hands to
-/// `apply`. `.shared` is a reactor of the program's, beside its other parts.
-pub const Kind = enum { plain, shared };
+/// Whose loop the engine runs on. `.hosted` is a `rotor.Loop`, whose events the program hands to
+/// `apply`. `.attached` is a reactor of the program's, beside its other parts.
+pub const Kind = enum { hosted, attached };
 
 /// The loop that the engine calls.
 pub fn Loop(comptime kind: Kind) type {
     return switch (kind) {
-        .plain => rotor.Loop,
-        .shared => rotor.SharedLoop,
+        .hosted => rotor.Loop,
+        .attached => rotor.SharedLoop,
     };
 }
 
 /// What `init` takes for a loop.
-pub fn Place(comptime kind: Kind) type {
+pub fn PlaceOf(comptime kind: Kind) type {
     return switch (kind) {
-        .plain => *rotor.Loop,
-        .shared => SharedPlace,
+        .hosted => *rotor.Loop,
+        .attached => Place,
     };
 }
 
 /// The place of an engine on a reactor.
-pub const SharedPlace = struct {
+pub const Place = struct {
     /// What `Reactor.shared()` gives. The reactor's clock is the engine's: the engine reads it itself
     /// and does not use the `now_ns` of a call. That clock is 0 until the reactor's first tick, so
     /// `init` comes after one. The `monotonic_ns` of a TLS, QUIC, DoH or DNSSEC context is of the
@@ -51,23 +51,23 @@ pub const SharedPlace = struct {
     results: *rotor.Task,
 };
 
-/// Refuses `apply` on a `.shared` engine.
+/// Refuses `apply` on an `.attached` engine.
 pub fn check_apply(comptime kind: Kind) void {
-    if (kind == .shared) @compileError("cocuyo: a .shared engine takes its events itself (design §16 decision 70)");
+    if (kind == .attached) @compileError("cocuyo: an .attached engine takes its events itself (design §16 decision 70)");
 }
 
 /// What an engine of `kind` holds beside its loop. It has `places` operations in flight at most, and
 /// receives into `buffers` buffers.
 pub fn Part(comptime kind: Kind, comptime Engine: type, comptime places: u32, comptime buffers: u32) type {
     return switch (kind) {
-        .plain => Plain(Engine),
-        .shared => Shared(Engine, places, buffers),
+        .hosted => Hosted(Engine),
+        .attached => Attached(Engine, places, buffers),
     };
 }
 
 /// The part of an engine on a loop of its own, which holds nothing. The program ticks that loop, hands
 /// over each event and calls `take`.
-fn Plain(comptime Engine: type) type {
+fn Hosted(comptime Engine: type) type {
     return struct {
         const Self = @This();
 
@@ -95,7 +95,7 @@ fn Plain(comptime Engine: type) type {
 }
 
 /// The part of an engine on a reactor.
-fn Shared(comptime Engine: type, comptime places: u32, comptime buffers: u32) type {
+fn Attached(comptime Engine: type, comptime places: u32, comptime buffers: u32) type {
     return struct {
         const Self = @This();
         /// Each event that waits is the end of an operation, or it holds a buffer.
@@ -105,7 +105,7 @@ fn Shared(comptime Engine: type, comptime places: u32, comptime buffers: u32) ty
             // One buffer is one event. Rotor gives several only where a buffer can hold a datagram that
             // the kernel coalesced.
             assert(limits.buffer_bytes_max < rotor.constants.coalesced_bytes_max);
-            assert(limits.shared_events_per_run_max <= rotor.constants.task_charge_max);
+            assert(limits.attached_events_per_run_max <= rotor.constants.task_charge_max);
         }
 
         engine: *Engine,
@@ -119,7 +119,7 @@ fn Shared(comptime Engine: type, comptime places: u32, comptime buffers: u32) ty
         first: u32,
         count: u32,
 
-        pub fn start(self: *Self, engine: *Engine, place: SharedPlace) *rotor.SharedLoop {
+        pub fn start(self: *Self, engine: *Engine, place: Place) *rotor.SharedLoop {
             assert(place.loop.now_ns() > 0);
             self.engine = engine;
             self.group = place.group;
@@ -176,10 +176,10 @@ fn Shared(comptime Engine: type, comptime places: u32, comptime buffers: u32) ty
 
 /// What rotor calls with the event of one operation of `Part`. It takes the whole `user_data` of the
 /// operation, so it keeps the engine's.
-fn Record(comptime SharedPart: type) type {
+fn Record(comptime AttachedPart: type) type {
     return struct {
         completion: rotor.Completion,
-        part: *SharedPart,
+        part: *AttachedPart,
         user_data: u64,
 
         fn on_event(record: *@This(), event: rotor.Event) void {
@@ -194,7 +194,7 @@ fn schedule(self: anytype, task: *rotor.Task) void {
     const loop = self.engine.loop;
     if (loop.is_scheduled(task)) return;
     loop.schedule_in(self.group, task) catch
-        @panic("cocuyo: the scheduling group of a .shared engine holds no more tasks (design §16 decision 70)");
+        @panic("cocuyo: the scheduling group of an .attached engine holds no more tasks (design §16 decision 70)");
 }
 
 /// Keeps `event` for a run of the engine's task.
@@ -220,7 +220,7 @@ fn take(self: anytype) ?rotor.Event {
 fn apply_waiting(self: anytype) void {
     const engine = self.engine;
     var applied: u16 = 0;
-    while (applied < limits.shared_events_per_run_max) : (applied += 1) {
+    while (applied < limits.attached_events_per_run_max) : (applied += 1) {
         const event = take(self) orelse break;
         assert(events_module.apply(engine, event, engine.loop.now_ns()));
     }

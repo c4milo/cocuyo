@@ -120,10 +120,10 @@ pub const quic_connection_events_max: usize = 16;
 /// (RFC 3986 §3.2.2).
 pub const template_octet_digits_max: usize = 3;
 
-/// The events that one run of a `.shared` engine's task hands to the engine at most (docs/design.md
+/// The events that one run of an `.attached` engine's task hands to the engine at most (docs/design.md
 /// §16 decision 70). One can hold a handshake's signature, so a run stays short and the reactor's
 /// other work goes on between two runs. Chosen, not measured.
-pub const shared_events_per_run_max: u16 = 8;
+pub const attached_events_per_run_max: u16 = 8;
 
 // A constant with no type is a `comptime_int`, which takes the type of a narrow runtime value it
 // meets in a sum. The lint rule reads the shape of each value, and this reads the type, so an

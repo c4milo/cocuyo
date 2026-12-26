@@ -201,5 +201,5 @@ pub const down_server_timeout_ns: u64 = 1_000_000_000;
 /// entry has expired after it.
 pub const failure_expiry_jump_ns: u64 = (core.limits.cache_failure_seconds_least + 1) * constants.ns_per_second;
 
-/// Where the responder of a `.shared` engine's tests listens (`io_shared_test.zig`).
+/// Where the responder of an `.attached` engine's tests listens (`io_attached_test.zig`).
 pub const loopback_v4 = [_]u8{ 127, 0, 0, 1 };

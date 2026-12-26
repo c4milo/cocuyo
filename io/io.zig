@@ -14,7 +14,7 @@
 //!
 //! What the caller does with it: `start` a question, hand every event of its `tick` to `apply`,
 //! and `take` the results. `now_ns` is the caller's clock on every call, as it is on every call
-//! into cocuyo (CLAUDE.md non-negotiable 4). A `.shared` engine reads its reactor's in its place.
+//! into cocuyo (CLAUDE.md non-negotiable 4). An `.attached` engine reads its reactor's in its place.
 const std = @import("std");
 const assert = std.debug.assert;
 const cocuyo = @import("cocuyo");
@@ -48,7 +48,7 @@ const request_events = @import("io_request_events.zig");
 const operations_module = @import("io_operations.zig");
 const places_module = @import("io_places.zig");
 /// The engine on a reactor that the program shares between its parts (§16 decision 70).
-pub const shared = @import("io_shared.zig");
+pub const attached = @import("io_attached.zig");
 /// What an operation in flight is for, which a test names to find its id.
 pub const Origin = operations_module.Origin;
 pub const OperationId = @import("io_interface.zig").OperationId;
@@ -81,9 +81,9 @@ pub fn Resolver(comptime options: Options) type {
 
         pub const Result = results_module.Result;
 
-        loop: *shared.Loop(options.loop),
-        /// What a `.shared` engine holds on its reactor, and nothing in a `.plain` one.
-        shared: shared.Part(options.loop, Self, Place.count, @as(u32, options.group_buffers) + options.tcp_group_buffers),
+        loop: *attached.Loop(options.reactor),
+        /// What an `.attached` engine holds on its reactor, and nothing in a `.hosted` one.
+        attached: attached.Part(options.reactor, Self, Place.count, @as(u32, options.group_buffers) + options.tcp_group_buffers),
         /// The table's copy of the configuration, never the caller's `Config` (docs/design.md §3).
         config: *const cocuyo.Config,
         resolver: cocuyo.Resolver,
@@ -207,7 +207,7 @@ pub fn Resolver(comptime options: Options) type {
         /// `search` slices are the caller's, and outlive the engine.
         pub fn init(
             self: *Self,
-            loop: shared.Place(options.loop),
+            loop: attached.PlaceOf(options.reactor),
             config: *const cocuyo.Config,
             cache_memory: ?[]u8,
             seed: u64,
@@ -217,7 +217,7 @@ pub fn Resolver(comptime options: Options) type {
             assert_tls(config);
             lifecycle.assert_cache_memory(cache_memory);
             try lifecycle.check_payload(config);
-            self.loop = self.shared.start(self, loop);
+            self.loop = self.attached.start(self, loop);
             self.group.provided = false;
             self.tcp_group.provided = false;
             self.send_in_flight = @splat(false);
@@ -269,15 +269,15 @@ pub fn Resolver(comptime options: Options) type {
             tcp.close_all(self);
             request_tend.close_all(self);
             channel_link.close_all(self);
-            self.shared.leave();
+            self.attached.leave();
         }
 
         /// Whether `close` may be called: after `deinit`, once no operation of the engine is in
         /// flight. On a reactor, the engine and the program's task must also wait for no run. A
-        /// `.shared` engine needs it, because the program's other parts keep the reactor busy, so
+        /// `.attached` engine needs it, because the program's other parts keep the reactor busy, so
         /// a drained loop never tells.
         pub fn stopped(self: *const Self) bool {
-            return self.closing and self.operations.in_flight() == 0 and self.shared.is_idle();
+            return self.closing and self.operations.in_flight() == 0 and self.attached.is_idle();
         }
 
         /// Starts a lookup. Its result comes through `take`, and one the cache already holds is
@@ -361,7 +361,7 @@ pub fn Resolver(comptime options: Options) type {
         /// Settles every lookup as cancelled, which is `ares_cancel`. Each failure comes through
         /// `take` like any other, so the caller learns of all of them.
         pub fn cancel_all(self: *Self, now_ns: u64) void {
-            lifecycle.cancel_all(self, self.shared.clock(now_ns));
+            lifecycle.cancel_all(self, self.attached.clock(now_ns));
         }
 
         /// A new configuration, which is `ares_reinit`. The engine must be idle, and `seed` a new
@@ -399,14 +399,14 @@ pub fn Resolver(comptime options: Options) type {
         /// One completion event. True when it was the engine's, in which case the engine has
         /// acted on it; false hands it back to the caller untouched.
         pub fn apply(self: *Self, event: rotor.Event, now_ns: u64) bool {
-            comptime shared.check_apply(options.loop);
+            comptime attached.check_apply(options.reactor);
             return events_module.apply(self, event, now_ns);
         }
 
         /// Polls the table for what every lookup wants and does it: a send queued, an end handed
         /// to `results`, and the timer moved to the soonest deadline.
         pub fn drive(self: *Self, now_ns: u64) void {
-            drive_module.drive(self, self.shared.clock(now_ns));
+            drive_module.drive(self, self.attached.clock(now_ns));
         }
 
         /// The result ready first, or null. The slot of the result taken before is freed here,
@@ -456,7 +456,7 @@ test {
     _ = @import("io_tcp_queue_ring.zig");
     _ = @import("io_reset.zig");
     _ = @import("io_interface.zig");
-    _ = shared;
+    _ = attached;
     _ = operations_module;
     _ = places_module;
     // The tests drive the engine on the twin, which is the only `rotor` that has scripts.
@@ -484,6 +484,6 @@ test {
         _ = @import("io_quic_test.zig");
         _ = @import("io_threads_test.zig");
     } else {
-        _ = @import("io_shared_test.zig");
+        _ = @import("io_attached_test.zig");
     }
 }

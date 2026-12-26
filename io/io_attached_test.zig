@@ -1,4 +1,4 @@
-//! An engine of the kind `.shared` on a rotor reactor, over real sockets on the loopback
+//! An engine of the kind `.attached` on a rotor reactor, over real sockets on the loopback
 //! (docs/design.md §16 decision 70). The twin has no reactor, so `zig build test-io-rotor` builds
 //! the engine over rotor itself. The responder is a socket that the test reads between two ticks.
 const std = @import("std");
@@ -12,7 +12,7 @@ const limits = @import("limits.zig");
 const loopback_v4 = @import("fixtures.zig").loopback_v4;
 
 const lookups: u16 = 32;
-const Resolver = io.Resolver(.{ .lookups = lookups, .loop = .shared });
+const Resolver = io.Resolver(.{ .lookups = lookups, .reactor = .attached });
 const Reactor = rotor.Reactor(rotor.Loop);
 const options: Reactor.Options = .{ .loop = .{ .operations = Resolver.loop_operations } };
 /// The other work gets this many times the share of the engine, and it fills each tick.
@@ -56,7 +56,7 @@ const Other = struct {
     fn on_run(other: *Other) void {
         const self = other.program;
         self.other_runs += 1;
-        self.seen.note(self.resolver.shared.count);
+        self.seen.note(self.resolver.attached.count);
         if (self.busy) self.reactor.schedule_in(self.other_group, &other.task) catch unreachable;
     }
 };
@@ -111,7 +111,7 @@ const Program = struct {
 
     fn start_resolver(self: *Program) !void {
         self.saw_stopped = false;
-        const place: io.shared.SharedPlace = .{ .loop = self.reactor.shared(), .group = self.group, .results = &self.results };
+        const place: io.attached.Place = .{ .loop = self.reactor.shared(), .group = self.group, .results = &self.results };
         try self.resolver.init(place, &self.config, &self.cache_memory, seed, self.reactor.now_ns());
     }
 
@@ -194,14 +194,14 @@ const Program = struct {
     }
 };
 
-test "decision 70: a shared engine answers beside other work, and gives the program no event" {
+test "decision 70: an attached engine answers beside other work, and gives the program no event" {
     try program.start(cocuyo.constants.timeout_ns_default);
     for (0..lookups - 1) |index| try program.ask(index);
     try program.run_until(lookups - 1);
     try testing.expectEqual(lookups - 1, program.answered);
     // Each reply came at once, and one run of the engine's task took a part of them.
-    try testing.expect(program.seen.waiting_most > limits.shared_events_per_run_max);
-    try testing.expectEqual(limits.shared_events_per_run_max, program.seen.taken_most);
+    try testing.expect(program.seen.waiting_most > limits.attached_events_per_run_max);
+    try testing.expectEqual(limits.attached_events_per_run_max, program.seen.taken_most);
     // The engine paid for each event, so the other work had its share while they waited.
     try testing.expect(program.seen.runs >= program.seen.waiting_most * shares_ratio);
     // A name in the cache is ready inside `start`, and the program's task hears of it.
@@ -218,7 +218,7 @@ test "decision 70: a shared engine answers beside other work, and gives the prog
     try program.stop();
 }
 
-test "decision 70: a shared engine's timer runs, and a lookup with no answer fails" {
+test "decision 70: an attached engine's timer runs, and a lookup with no answer fails" {
     try program.start(short_timeout_ns);
     // With no other work, each tick waits, and only the engine's timer ends the lookup.
     program.busy = false;
@@ -232,7 +232,7 @@ test "decision 70: a shared engine's timer runs, and a lookup with no answer fai
     try program.stop();
 }
 
-test "decision 70: a shared engine stops with lookups in flight, and each one ends" {
+test "decision 70: an attached engine stops with lookups in flight, and each one ends" {
     try program.start(cocuyo.constants.timeout_ns_default);
     for (0..lookups / 2) |index| try program.ask(index);
     try program.stop_resolver();
@@ -240,11 +240,11 @@ test "decision 70: a shared engine stops with lookups in flight, and each one en
     try program.stop();
 }
 
-test "decision 70: a shared engine has not stopped while the reactor holds a task of it" {
+test "decision 70: an attached engine has not stopped while the reactor holds a task of it" {
     try program.start(cocuyo.constants.timeout_ns_default);
     program.resolver.deinit();
     while (!program.resolver.stopped()) try program.tick();
-    for ([_]*rotor.Task{ &program.results, &program.resolver.shared.apply_task }) |task| {
+    for ([_]*rotor.Task{ &program.results, &program.resolver.attached.apply_task }) |task| {
         try program.reactor.schedule_in(program.group, task);
         try testing.expect(!program.resolver.stopped());
         while (program.reactor.is_scheduled(task)) try program.tick();

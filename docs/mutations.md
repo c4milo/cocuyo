@@ -12639,8 +12639,8 @@ stream. No source file changes, and `zig build test` passes. SM4 names the new p
 
 ## An engine on a reactor that the program shares
 
-2026-12-26, design §16 decision 70. Each check of `io/io_shared.zig`, and of what `init`, `stopped`
-and `close` do for a `.shared` engine, broken against `zig build test-io-rotor`. Seven of them passed
+2026-12-26, design §16 decision 70. Each check of `io/io_attached.zig`, and of what `init`, `stopped`
+and `close` do for an `.attached` engine, broken against `zig build test-io-rotor`. Seven of them passed
 at first: SL5, SL6, SL8, SL9, SL10, SL13 and SL14. Two tests, and a check after each `close`, were
 written for them.
 

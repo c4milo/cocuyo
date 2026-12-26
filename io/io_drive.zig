@@ -104,7 +104,7 @@ fn report(self: anytype, index: usize, outcome: results_module.Outcome, now_ns: 
     self.reported[index] = true;
     tcp.release(self, index, now_ns);
     self.results.push(.{ .handle = self.handles[index], .outcome = outcome });
-    self.shared.announce();
+    self.attached.announce();
     return true;
 }
 

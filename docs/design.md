@@ -5531,17 +5531,18 @@ step until `zig build test` passes.
     to §17 question 127, by which an example alone showed it. Each program that put several libraries
     on one loop wrote its own code to hand each event to the right one, and to share the time.
 
-    - **What a consumer writes.** `Options.loop` is `.plain` or `.shared`. `.plain` is the engine as
-      it was, on a `*rotor.Loop`, and it is the default. For `.shared`, `init` takes a
-      `shared.SharedPlace` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
-      group, and a task of the program's.
+    - **What a consumer writes.** `Options.reactor` is `.hosted` or `.attached`. `.hosted` is the engine as
+      it was, on a `*rotor.Loop`, and it is the default. For `.attached`, `init` takes a
+      `attached.Place` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
+      group, and a task of the program's. The names are those of colibri's decision 207: they say who
+      owns the reactor. `.shared` lost, because it sounds like threads that share an engine.
     - **The events.** Each operation has a record of rotor's, so rotor calls the engine and no event
       reaches the program. The record keeps the event in a ring, and the engine's own task hands it to
       `apply`'s code. So the engine's work runs in its group, and the group's shares say how much time
-      it gets beside the other work. `apply` on a `.shared` engine does not compile.
+      it gets beside the other work. `apply` on an `.attached` engine does not compile.
     - **The order.** The events arrive at the engine one at a time and in rotor's order, with a drive
       after each, as a program with a plain loop hands them over. So the models of §19 step 14 hold.
-    - **One clock.** A `.shared` engine reads the reactor's clock at each call and each event, and it
+    - **One clock.** An `.attached` engine reads the reactor's clock at each call and each event, and it
       does not use the caller's `now_ns`. A lookup's time never goes back, so a second clock that is
       ahead would stop the program at an assertion. The reactor's clock is 0 until its first tick, so
       `init` comes after one, and a context's `monotonic_ns` is of the same clock.
@@ -5550,7 +5551,7 @@ step until `zig build test` passes.
       event that is neither carries nothing, and the record drops it. Rotor gives several events for
       one buffer only where the buffer can hold a coalesced datagram, and the engine's buffers are
       smaller, which the build checks.
-    - **One run takes 8 events at most,** `limits.shared_events_per_run_max`, and it pays one unit for
+    - **One run takes 8 events at most,** `limits.attached_events_per_run_max`, and it pays one unit for
       each. The number is chosen and not measured.
     - **The results.** The engine schedules the program's task when a result is ready, and the task
       calls `take` until it gives null. A result from the cache is ready inside `start`, and the task
@@ -5573,7 +5574,7 @@ step until `zig build test` passes.
     - A callback for each result. A task is what rotor already has for work that is ready, and the
       program chooses what else that task does.
     - The host interface of §26 first. That work is larger, and it changes the model. §26 keeps its
-      plan: a `.shared` engine is one more host of the driver.
+      plan: an `.attached` engine is one more host of the driver.
 
 ## 17. Questions for the owner
 
