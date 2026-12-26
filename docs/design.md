@@ -5532,10 +5532,12 @@ step until `zig build test` passes.
     on one loop wrote its own code to hand each event to the right one, and to share the time.
 
     - **What a consumer writes.** `Options.reactor` is `.hosted` or `.attached`. `.hosted` is the engine as
-      it was, on a `*rotor.Loop`, and it is the default. For `.attached`, `init` takes a
-      `attached.Place` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
-      group, and a task of the program's. The names are those of colibri's decision 207: they say who
-      owns the reactor. `.shared` lost, because it sounds like threads that share an engine.
+      it was, on a `*rotor.Loop`, and it is the default. For `.attached`, `init` takes an
+      `AttachedPlace` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
+      group, and a task of the program's. The names are those of colibri's decision 207, and
+      they say how the engine gets its events: the program hands them over, or the reactor gives them.
+      `.shared` lost, because it sounds like threads that share an engine. The `.hosted` engine of §26
+      is not built. It will take completions of any loop, and this one takes a `rotor.Loop`'s events.
     - **The events.** Each operation has a record of rotor's, so rotor calls the engine and no event
       reaches the program. The record keeps the event in a ring, and the engine's own task hands it to
       `apply`'s code. So the engine's work runs in its group, and the group's shares say how much time
