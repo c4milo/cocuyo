@@ -81,7 +81,7 @@ fn on_receive_event(self: anytype, id: OperationId, index: usize, event: rotor.E
 }
 
 /// Hands a datagram to the table, whatever its length, and its buffer back to the group. One
-/// longer than a buffer's room comes cut, and the kernel marks it: the table takes it as cut
+/// longer than a buffer's space comes cut, and the kernel marks it: the table takes it as cut
 /// (docs/design.md §19 step 13, the datagram's rule 6).
 fn deliver(self: anytype, event: rotor.Event, now_ns: u64) void {
     const delivery = self.loop.datagram(self.group.id, event);

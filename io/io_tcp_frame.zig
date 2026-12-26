@@ -20,12 +20,12 @@ pub fn take_chunk(self: anytype, at: u8, event: rotor.Event, count: u32, now_ns:
     const buffer = self.loop.provided_buffer(self.tcp_group.id, event.flags.buffer_id);
     const chunk = buffer[0..count];
     // Over TLS the chunk is records, which the session opens into the frame (§21, TLS rule 7).
-    if (tls_module.speaks(self)) {
+    if (tls_module.uses_tls(self)) {
         tls_module.take(self, at, chunk, now_ns);
         self.loop.give_back_buffer(self.tcp_group.id, event.flags.buffer_id);
         return;
     }
-    // The frame holds a partial message at most, and room for a chunk past it (rule 11). `deliver`
+    // The frame holds a partial message at most, and space for a chunk past it (rule 11). `deliver`
     // handed over every whole message, and failed a prefix that says more than `message_bytes`.
     assert(chunk.len <= limits.tcp_chunk_bytes_max);
     assert(connection.used + chunk.len <= connection.frame.len);
@@ -68,7 +68,7 @@ pub fn deliver(self: anytype, at: u8, now_ns: u64) bool {
 /// Ends a connection whose stream cannot be read past a message. In the clear it closes at once.
 /// Over TLS the peer is still there, so the session says `close_notify` first (§21, TLS rule 5).
 fn end(self: anytype, at: u8, now_ns: u64) void {
-    if (tls_module.speaks(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .closed, now_ns);
+    if (tls_module.uses_tls(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .closed, now_ns);
 }
 
 /// Whether the prefix at `start` in the frame says more than the connection assembles.

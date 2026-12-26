@@ -109,9 +109,9 @@ fn report(self: anytype, index: usize, outcome: results_module.Outcome, now_ns: 
 }
 
 /// What a drive does last, server by server (docs/design.md §19 step 13, the datagram's rules 1,
-/// 4 and 5). A draining socket nothing is owed on is closed, which makes room for a port that
+/// 4 and 5). A draining socket nothing is pending on is closed, which makes space for a port that
 /// has carried its share (`Config.udp_queries_per_port`, c-ares `udp_max_queries`) to be
-/// replaced at once, whoever waits on it: the old one drains. A port replaced with nothing owed
+/// replaced at once, whoever waits on it: the old one drains. A port replaced with nothing pending
 /// on it is closed at once. Then each socket with no receive is given one, since a refusal is not
 /// a reason to go deaf.
 fn tend_sockets(self: anytype) void {
@@ -126,14 +126,14 @@ fn tend_sockets(self: anytype) void {
 
 fn close_if_drained(self: anytype, server: u8) void {
     if (!self.sockets.draining[server].open) return;
-    if (drain_owed(self, server)) return;
+    if (is_drain_pending(self, server)) return;
     self.sockets.close_draining(self.loop, server);
 }
 
-/// Whether server `server`'s draining socket is still owed something: the answer to a query that
+/// Whether server `server`'s draining socket is still has something pending: the answer to a query that
 /// left from it for a lookup still waiting on that server or for an open try of one, or the end of
 /// a send from it that still holds a slot's buffer.
-fn drain_owed(self: anytype, server: u8) bool {
+fn is_drain_pending(self: anytype, server: u8) bool {
     const epoch = self.sockets.draining[server].epoch;
     for (self.slots[0..], 0..) |*slot, index| {
         const from = self.sent_from[index] orelse continue;
@@ -144,7 +144,7 @@ fn drain_owed(self: anytype, server: u8) bool {
         if (lookup.state == .awaiting_udp and lookup.server_slot() == server) return true;
     }
     // An open try that went out from it still waits for its answer (§16 decision 66).
-    return kept_module.owes(self, server, epoch);
+    return kept_module.has_open_try(self, server, epoch);
 }
 
 /// One rotor timer at the soonest of the table's deadline and each request connection's, moved

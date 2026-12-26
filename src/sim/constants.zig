@@ -16,7 +16,7 @@ pub const buffer_ring_alignment: usize = 64 * 1024;
 pub const buffer_ring_entry_bytes: usize = 16;
 pub const memory_alignment: usize = 64;
 
-/// The prefix rotor puts before a datagram's payload in a group buffer: a head, then room for
+/// The prefix rotor puts before a datagram's payload in a group buffer: a head, then space for
 /// the addresses and the control data. 16 + 32 + 144.
 pub const prefix_head_bytes: usize = 16;
 pub const name_reserve_default: usize = 32;
@@ -64,7 +64,7 @@ pub const dice_delay_shift: u6 = 32;
 /// for DNS over TLS alone.
 pub const server_tls_port = core.constants.port_dns_tls_default;
 
-/// The port a scripted server hears the twin's QUIC on over TCP, as a channel's TCP link writes it:
+/// The port a scripted server receives the twin's QUIC on over TCP, as a channel's TCP link writes it:
 /// TCP's 443, which is where a DoH template that names no port goes (RFC 9110 §4.2.2).
 pub const server_https_port: u16 = 443;
 

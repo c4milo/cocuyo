@@ -107,7 +107,7 @@ pub fn Resolver(comptime options: Options) type {
         held: [options.lookups]?send_module.Held,
         held_buffers: [options.lookups][cocuyo.limits.query_bytes_max]u8,
         /// The socket each slot's last datagram left from, which a draining socket stays open
-        /// for while the answer is owed (the datagram's rule 4). It outlives the lookup, since a
+        /// for while the answer is pending (the datagram's rule 4). It outlives the lookup, since a
         /// send in flight from a freed slot still needs its socket.
         sent_from: [options.lookups]?udp.SentFrom,
         /// Whether the slot's end was handed to `results` already.
@@ -183,7 +183,7 @@ pub fn Resolver(comptime options: Options) type {
 
         /// What `Loop.Options.operations` needs for this engine: the count of its places. The
         /// engine holds one operation at each place at most, so a loop of this size never refuses
-        /// one for want of room (docs/design.md §26, one operation for each place).
+        /// one for want of space (docs/design.md §26, one operation for each place).
         pub const loop_operations: u32 = Place.count;
 
         /// The place of the operation for `origin`, which is its slot in the table of operations.
@@ -299,7 +299,7 @@ pub fn Resolver(comptime options: Options) type {
 
         /// A TLS configuration needs an engine that speaks TLS: one without it would carry
         /// cleartext on port 853 (RFC 7858 §3.1). And it needs a connection slot for each of its
-        /// servers, since a TLS connection is never closed to make room (§21, TLS rule 6). A DoQ
+        /// servers, since a TLS connection is never closed to make space (§21, TLS rule 6). A DoQ
         /// configuration needs an engine with a request transport, and a DoH one an engine with a
         /// channel type (§24).
         pub fn assert_tls(config: *const cocuyo.Config) void {

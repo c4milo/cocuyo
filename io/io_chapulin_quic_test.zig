@@ -44,7 +44,7 @@ const transport_parameters = "\x01\x02\x75\x30";
 /// The handshake type of a ClientHello (RFC 9846 §4), the first octet of the Initial CRYPTO data.
 const client_hello: u8 = 1;
 
-/// Room for a ClientHello at its longest: a post-quantum key share, a ticket and a cookie.
+/// Space for a ClientHello at its longest: a post-quantum key share, a ticket and a cookie.
 const hello_bytes_max: usize = 4096;
 
 /// The octets of the pin the tests' servers are known by, which no key hashes to.
@@ -155,7 +155,7 @@ test "chapulin starts a QUIC session for a server of four pins, the most a confi
     finish(try started(&.{ .pins = &pins }, &context, null));
 }
 
-/// The Initial CRYPTO data a session over `seed` and the CPU of a case owes first: its ClientHello.
+/// The Initial CRYPTO data a session over `seed` and the CPU of a case has to send first: its ClientHello.
 const Hello = struct {
     bytes: [hello_bytes_max]u8 = undefined,
     len: usize = 0,

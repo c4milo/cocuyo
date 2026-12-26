@@ -94,21 +94,21 @@ test "a datagram to a scripted server comes back on the socket's receive, after 
     rig.loop.deinit();
 }
 
-/// A responder that echoes each datagram after `echo_delay_ns`, and counts the datagrams it heard
+/// A responder that echoes each datagram after `echo_delay_ns`, and counts the datagrams it received
 /// and the times it was woken at its one deadline.
 const Echo = struct {
     network: *sim.Network,
     due_ns: ?u64 = fixtures.echo_deadline_ns,
-    heard: usize = 0,
+    received: usize = 0,
     woken: usize = 0,
 
     fn responder(echo: *Echo) sim.Responder {
-        return .{ .context = echo, .hear = hear, .deadline = deadline, .expire = expire };
+        return .{ .context = echo, .on_receive = on_receive, .deadline = deadline, .expire = expire };
     }
 
-    fn hear(context: *anyopaque, socket: sim.Descriptor, bytes: []const u8, now_ns: u64) void {
+    fn on_receive(context: *anyopaque, socket: sim.Descriptor, bytes: []const u8, now_ns: u64) void {
         const echo: *Echo = @ptrCast(@alignCast(context));
-        echo.heard += 1;
+        echo.received += 1;
         _ = echo.network.reply(socket, 0, bytes, now_ns + fixtures.echo_delay_ns);
     }
 
@@ -125,7 +125,7 @@ const Echo = struct {
     }
 };
 
-test "a responder on a QUIC port hears what is sent there, answers, and is woken at its deadline" {
+test "a responder on a QUIC port receives what is sent there, answers, and is woken at its deadline" {
     var rig: Rig = .{};
     try rig.init(7, .{});
     var echo: Echo = .{ .network = rig.loop.network() };
@@ -138,7 +138,7 @@ test "a responder on a QUIC port hears what is sent there, answers, and is woken
     _ = rig.loop.submit(&.{send_to(&rig, socket)}, &.{});
     var events: [4]Event = undefined;
     try testing.expectEqual(@as(u32, 1), try rig.collect(&events, 0));
-    try testing.expectEqual(@as(usize, 1), echo.heard);
+    try testing.expectEqual(@as(usize, 1), echo.received);
     // The deadline comes first, and nothing is delivered at it.
     try testing.expectEqual(@as(u32, 0), try rig.collect(&events, 10_000));
     try testing.expectEqual(@as(u64, fixtures.echo_deadline_ns), rig.loop.now());
@@ -185,7 +185,7 @@ test "a timer cancelled before it fires ends with Canceled now, and one that fir
     try testing.expectError(error.Canceled, events[0].outcome());
     try testing.expectEqual(@as(u32, 0), rig.loop.in_flight());
     // Fired and not yet delivered: a filler due at the same instant and queued first takes the one
-    // event the tick has room for, so the timer's fire waits in the loop. (An empty `events` did
+    // event the tick has space for, so the timer's fire waits in the loop. (An empty `events` did
     // it in one call, and rotor halts on that since 0.4.0.) The cancel finds nothing, and the fire
     // is the final event.
     const filler: Operation = .{ .user_data = filler_tag, .kind = .{ .timer = .{ .after_ns = 5000 } } };
@@ -284,7 +284,7 @@ test "a send to a peer that stopped reading takes nothing, and ends only at its 
     const send: Operation = .{ .user_data = send_tag, .kind = .{ .send = .{ .socket = socket, .buffer = .{ .bytes = framed[0..framed_len] } } } };
     var handles: [1]sim.Handle = undefined;
     try testing.expectEqual(@as(u32, 1), rig.loop.submit(&.{send}, &handles));
-    // Nothing is due, so the wait moves the clock and ends with no event. The server heard nothing.
+    // Nothing is due, so the wait moves the clock and ends with no event. The server received nothing.
     try testing.expectEqual(@as(u32, 0), try rig.collect(&events, fixtures.stall_wait_ns));
     try testing.expectEqual(@as(u32, 1), rig.loop.in_flight());
     const connection = rig.loop.network().connection(rig.loop.network().socket(socket).connection.?);

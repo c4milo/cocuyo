@@ -36,7 +36,7 @@ would agree with the code by construction and prove nothing about it.
   - There too, `step_le`, `sent_lt` and `lexLt_wf`: no event raises a measure, every send lowers
     it, and its order is well-founded. So no sequence of answers makes a lookup send forever.
   - In `LookupProofs/Timeout.lean`, `refused_never_timeout`: a lookup that a server refused, its
-    connection, its handshake or its request failing, never ends in `timeout`, whatever it hears
+    connection, its handshake or its request failing, never ends in `timeout`, whatever it receives
     afterwards (design §16 decision 25). It is `Timeout`'s promise, that every try went
     unanswered, which nothing checked before the decision.
   - `tcpReady_expires`: the caller may deliver the deadline in `tcpReady`, and after it the lookup
@@ -301,7 +301,7 @@ event, and the channel's rules below:
 - After a drive nothing refused, every socket has its receive armed, and every connection that
   is up has its receive.
 - After such a drive, a port that has carried its share is replaced unless an older one still
-  drains, and a draining socket nothing is owed on is gone.
+  drains, and a draining socket nothing is pending on is gone.
 - A stream has one send in flight at most, and it is its queue's head's; no query waits in two
   queues or twice in one.
 - A query waits in a connection's queue only while its lookup is on that connection, or once it
@@ -325,7 +325,7 @@ event, and the channel's rules below:
   never both, and a connection holds only its server's requests.
 - A request has a stream only on a connection that is up, and waits only on one that is not.
 - Every request speaks for its lookup's attempt: one its lookup left is cancelled.
-- A closed connection holds nothing and owes nothing.
+- A closed connection holds nothing and has nothing to send.
 - A connection's datagram buffer is lent exactly when one send of it is in flight, whichever
   incarnation made it.
 - A connection is up only on its transport's protocol.
@@ -383,7 +383,7 @@ ticket among them. Unsorted, three operations and none was 3,463,580 states and 
 Before the sorting, four and one ran an hour without finishing; the row above took 6.6 GB, on a
 machine busy with other work. These counts are what TLC's had to equal.
 
-A request connection is what colibri tells the engine: that it owes a datagram, that the
+A request connection is what colibri tells the engine: that it has to send a datagram, that the
 handshake ended on the transport's protocol or on another or failed, that a stream was answered
 or reset, that the server closed, that a ticket came, and that its QUIC timer fired, to resend or
 to give up. An answer stands for a DoQ message, and a reset for a reset stream. DoH went over these
@@ -449,7 +449,7 @@ ticket, and an answer or a reset on the slot's stream. The model has no timer, s
 a connection's QUIC timer due at the instant the walk reaches its `qtime`, and fires the engine's
 one timer there. Writing the replay moved request rule 8: a datagram the loop refuses stays in the
 buffer and goes at the next drive, before whatever colibri makes after it, and the model keeps it
-apart from what colibri owes.
+apart from what colibri has to send.
 
 The TLS configurations are walked and replayed like the others. The engine drives the twin's
 session (`src/sim/sim_tls.zig`), whose records carry their plaintext unsealed and whose handshake
@@ -513,11 +513,11 @@ A lookup keeps a try open when its deadline moves it on: the position its query 
 transport. A message on a connection it stays on, or on the socket a datagram try went out from,
 is a reply to that try (`earlier`). A slot keeps the connections and the sockets of its open tries,
 and a connection counts its keepers apart from its users. A connection the engine closes to make
-room, or at a last leave, tells its keepers `local`, which is no server's failure. Checks "kept for
+space, or at a last leave, tells its keepers `local`, which is no server's failure. Checks "kept for
 its try" and "kept from open" hold each, and "users counted" counts the keepers too. Since
 2026-11-05 the requests over DoH and DoQ are one pool of `Pool` slots, one more than the lookups so
 that a walk fills it (§24, request rule 3). An earlier try's request keeps its slot while the try is
-open. A full pool cancels the oldest earlier request, and its lookup hears `local`. Checks "requests
+open. A full pool cancels the oldest earlier request, and its lookup receives `local`. Checks "requests
 open" and "pool kept" hold both. "Waiting kept" lets a request that waits on a closing connection go
 when an event on another connection closed its try, and only then. The checks found one
 fault of the design, which both now avoid: a reply to an earlier try offered a lookup whose send
@@ -611,7 +611,7 @@ connections: a request configuration has none, and a request connection for each
 | Request | 2 | 1 | 0 | 3, 1 | 5,305,638 | 2,897,539 |
 
 The channel configurations hold the same states as before, 1,672,552 and 14,986,512, since a
-lookup on a channel hears answers and failures alone (above). TCP with one lookup held 22,684
+lookup on a channel receives answers and failures alone (above). TCP with one lookup held 22,684
 states before the change, where its header still gave the Lean walker's 19,767, and two lookups
 on one connection held 834,131, where the table above has 758,374, and two lookups on two
 connections held 223,428, where it has 223,480. Some change after 2026-09-24 moved the three

@@ -16,7 +16,7 @@
 const std = @import("std");
 
 /// A question's name in text, lower-cased and without its trailing dot: at most 253 octets
-/// (RFC 1035 §2.3.4), with room for the dots.
+/// (RFC 1035 §2.3.4), with space for the dots.
 const name_text_bytes_max = 256;
 /// Past the 512 octets of RFC 1035 §4.2.1 that a query without EDNS may use.
 const datagram_bytes_max = 4096;

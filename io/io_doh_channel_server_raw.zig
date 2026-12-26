@@ -1,4 +1,4 @@
-//! A DoH server over HTTP/1.1 that writes its own octets, for `cocuyo_doh`'s tests of the room
+//! A DoH server over HTTP/1.1 that writes its own octets, for `cocuyo_doh`'s tests of the space
 //! colibri keeps for a partial head or trailer section (docs/design.md §16 decision 41;
 //! c4milo/cocuyo#44). It runs colibri's TLS record server under the test identity, and selects
 //! `http/1.1`. Once the GETs it waits for have come, it answers with the octets a test gives. It
@@ -42,9 +42,9 @@ pub const RawServer = struct {
     request_len: usize = 0,
     /// The response's plaintext, its head then its content, before the server seals it.
     response: [limits.server_response_bytes_max]u8 = undefined,
-    /// The octets the server owes the client: the handshake's flight, then the response's records.
-    owed: [limits.server_response_bytes_max]u8 = undefined,
-    owed_len: usize = 0,
+    /// The octets the server has to send the client: the handshake's flight, then the response's records.
+    unsent: [limits.server_response_bytes_max]u8 = undefined,
+    unsent_len: usize = 0,
     /// The heads of requests the server waits for before it answers, which `init` takes. Then
     /// that many heads arrived whole, and the server answered them.
     heads_wanted: usize = 1,
@@ -73,10 +73,10 @@ pub const RawServer = struct {
     }
 
     fn handshake(self: *RawServer) !void {
-        const room = self.owed[self.owed_len..];
-        assert(room.len >= server.constants.limits.flight_len_max);
-        const progress = try self.session.handshake(self.input[0..self.input_len], room);
-        self.owed_len += progress.written;
+        const space = self.unsent[self.unsent_len..];
+        assert(space.len >= server.constants.limits.flight_len_max);
+        const progress = try self.session.handshake(self.input[0..self.input_len], space);
+        self.unsent_len += progress.written;
         self.take(progress.consumed);
         if (progress.complete) self.records = self.session.provider();
     }
@@ -86,8 +86,8 @@ pub const RawServer = struct {
         const records = self.records.?;
         // Bounded: each pass takes a whole record, or stops.
         for (0..self.input.len + 1) |_| {
-            const room = self.request[self.request_len..];
-            const opened = try records.vtable.decrypt_record(records.context, self.input[0..self.input_len], room);
+            const space = self.request[self.request_len..];
+            const opened = try records.vtable.decrypt_record(records.context, self.input[0..self.input_len], space);
             if (opened.consumed == 0) return;
             self.take(opened.consumed);
             self.request_len += opened.plaintext_len;
@@ -116,20 +116,20 @@ pub const RawServer = struct {
         for (0..total) |index| {
             if (at == total) break;
             const length = @min(lengths[@min(index, lengths.len - 1)], total - at);
-            const written = try records.vtable.encrypt_parts(records.context, plaintext[at..][0..length], &.{}, self.owed[self.owed_len..]);
+            const written = try records.vtable.encrypt_parts(records.context, plaintext[at..][0..length], &.{}, self.unsent[self.unsent_len..]);
             at += length;
-            self.owed_len += written;
+            self.unsent_len += written;
         }
         assert(at == total);
         self.answered = true;
     }
 
-    /// Writes what the server owes into `out`, as much as it holds.
+    /// Writes what the server has to send into `out`, as much as it holds.
     pub fn send(self: *RawServer, out: []u8) usize {
-        const written = @min(out.len, self.owed_len);
-        @memcpy(out[0..written], self.owed[0..written]);
-        std.mem.copyForwards(u8, self.owed[0 .. self.owed_len - written], self.owed[written..self.owed_len]);
-        self.owed_len -= written;
+        const written = @min(out.len, self.unsent_len);
+        @memcpy(out[0..written], self.unsent[0..written]);
+        std.mem.copyForwards(u8, self.unsent[0 .. self.unsent_len - written], self.unsent[written..self.unsent_len]);
+        self.unsent_len -= written;
         return written;
     }
 };

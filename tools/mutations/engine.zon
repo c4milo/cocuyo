@@ -77,9 +77,9 @@
     .{
         .section = "The engine over TLS",
         .id = "ET1",
-        .what = "lookups hear the connection is up before the handshake",
+        .what = "lookups receive the connection is up before the handshake",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "            receive_again(self, @intCast(at));\n            return tls_module.begin(self, @intCast(at), now_ns);", .new = "            receive_again(self, @intCast(at));\n            tls_module.begin(self, @intCast(at), now_ns);\n            return tell_all(self, @intCast(at), now_ns, null);" },
+            .{ .file = "io/io_tcp.zig", .old = "            receive_again(self, @intCast(at));\n            return tls_module.begin(self, @intCast(at), now_ns);", .new = "            receive_again(self, @intCast(at));\n            tls_module.begin(self, @intCast(at), now_ns);\n            return notify_all(self, @intCast(at), now_ns, null);" },
         },
         .caught_by = .short_walks,
     },
@@ -125,7 +125,7 @@
         .id = "ET6",
         .what = "an idle TLS connection closes without close_notify",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "        if (connection.state == .up and tls_module.speaks(self)) {", .new = "        if (false and connection.state == .up and tls_module.speaks(self)) {" },
+            .{ .file = "io/io_tcp.zig", .old = "        if (connection.state == .up and tls_module.uses_tls(self)) {", .new = "        if (false and connection.state == .up and tls_module.uses_tls(self)) {" },
         },
         .caught_by = .picked_walks,
     },
@@ -141,9 +141,9 @@
     .{
         .section = "The engine over TLS",
         .id = "ET8",
-        .what = "a TLS connection is closed to make room",
+        .what = "a TLS connection is closed to make space",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "    if (tls_module.speaks(self)) return null;\n    for (self.connections[0..], 0..) |*connection, at| {", .new = "    for (self.connections[0..], 0..) |*connection, at| {" },
+            .{ .file = "io/io_tcp.zig", .old = "    if (tls_module.uses_tls(self)) return null;\n    for (self.connections[0..], 0..) |*connection, at| {", .new = "    for (self.connections[0..], 0..) |*connection, at| {" },
         },
         .caught_by = .picked_walks,
     },
@@ -382,7 +382,7 @@
         .id = "W3",
         .what = "a draining socket is never closed",
         .edits = .{
-            .{ .file = "io/io_drive.zig", .old = "    if (drain_owed(self, server)) return;\n", .new = "    if (drain_owed(self, server) or server < 255) return;\n" },
+            .{ .file = "io/io_drive.zig", .old = "    if (is_drain_pending(self, server)) return;\n", .new = "    if (is_drain_pending(self, server) or server < 255) return;\n" },
         },
         .caught_by = .short_walks,
     },
@@ -512,7 +512,7 @@
         .id = "RW4",
         .what = "a datagram is sent while the buffer is lent to the one before",
         .edits = .{
-            .{ .file = "io/io_request_connection_tend.zig", .old = "    if (slot.lent) return;\n", .new = "" },
+            .{ .file = "io/io_request_connection_tend.zig", .old = "    if (slot.is_borrowed) return;\n", .new = "" },
         },
         .caught_by = .short_walks,
     },
@@ -521,7 +521,7 @@
         .id = "RW5",
         .what = "a connection that closes forgets its buffer is lent",
         .edits = .{
-            .{ .file = "io/io_request_connection.zig", .old = "    if (connection.descriptor) |descriptor| rotor.sync.close_now(descriptor);\n    connection.restart();\n}", .new = "    if (connection.descriptor) |descriptor| rotor.sync.close_now(descriptor);\n    connection.restart();\n    self.quic.sends[server].lent = false;\n}" },
+            .{ .file = "io/io_request_connection.zig", .old = "    if (connection.descriptor) |descriptor| rotor.sync.close_now(descriptor);\n    connection.restart();\n}", .new = "    if (connection.descriptor) |descriptor| rotor.sync.close_now(descriptor);\n    connection.restart();\n    self.quic.sends[server].is_borrowed = false;\n}" },
         },
         .caught_by = .short_walks,
     },
@@ -575,7 +575,7 @@
         .id = "RW11",
         .what = "a datagram the loop refused is dropped",
         .edits = .{
-            .{ .file = "io/io_request_connection_tend.zig", .old = "    if (operations.submit(self, connection_module.origin_of(self, .quic_send, server), operation) == null) return;\n    slot.lent = true;", .new = "    if (operations.submit(self, connection_module.origin_of(self, .quic_send, server), operation) == null) {\n        connection.made = 0;\n        return;\n    }\n    slot.lent = true;" },
+            .{ .file = "io/io_request_connection_tend.zig", .old = "    if (operations.submit(self, connection_module.origin_of(self, .quic_send, server), operation) == null) return;\n    slot.is_borrowed = true;", .new = "    if (operations.submit(self, connection_module.origin_of(self, .quic_send, server), operation) == null) {\n        connection.made = 0;\n        return;\n    }\n    slot.is_borrowed = true;" },
         },
         .caught_by = .short_walks,
     },
@@ -593,7 +593,7 @@
         .id = "TR4",
         .what = "a cancelled DoQ stream frees its slot before its answer or reset is read",
         .edits = .{
-            .{ .file = "io/io_quic_streams.zig", .old = "    if (slot.told and slot.sent) slot.live = false;", .new = "    if ((slot.told or slot.cancelled) and slot.sent) slot.live = false;" },
+            .{ .file = "io/io_quic_streams.zig", .old = "    if (slot.reported and slot.sent) slot.live = false;", .new = "    if ((slot.reported or slot.cancelled) and slot.sent) slot.live = false;" },
         },
         .caught_by = .{ .step = "test-cocuyo_quic" },
     },
@@ -628,7 +628,7 @@
     .{
         .section = "The engine's DoH over a channel",
         .id = "CE4",
-        .what = "an exchange's end gives its room to no request that waits",
+        .what = "an exchange's end gives its space to no request that waits",
         .edits = .{
             .{ .file = "io/io_channel.zig", .old = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n}\n", .new = "}\n" },
         },
@@ -648,7 +648,7 @@
         .id = "CE6",
         .what = "a request taken while its channel shuts down goes on it as an exchange",
         .edits = .{
-            .{ .file = "io/io_channel.zig", .old = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n    hear(", .new = "    give_waiting(self, server, now_ns);\n    hear(" },
+            .{ .file = "io/io_channel.zig", .old = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n    read_events(", .new = "    give_waiting(self, server, now_ns);\n    read_events(" },
             .{ .file = "io/io_channel.zig", .old = "    assert(slot.state == .open);\n    while (slot.queue_len > 0) {", .new = "    while (slot.queue_len > 0) {" },
         },
         .caught_by = .short_walks,
@@ -731,7 +731,7 @@
         .id = "CE15",
         .what = "a link's send end reads nothing of the channel",
         .edits = .{
-            .{ .file = "io/io_channel_link.zig", .old = "    channel_module.hear(self, link.server, now_ns);\n}\n", .new = "}\n" },
+            .{ .file = "io/io_channel_link.zig", .old = "    channel_module.read_events(self, link.server, now_ns);\n}\n", .new = "}\n" },
         },
         .caught_by = .picked_walks,
     },
@@ -740,7 +740,7 @@
         .id = "CE16",
         .what = "a link's socket that ends is told to the channel, which is not read",
         .edits = .{
-            .{ .file = "io/io_channel_link.zig", .old = "    self.doh.slots[server].channel.link_ended(@enumFromInt(at));\n    channel_module.hear(self, server, now_ns);\n", .new = "    self.doh.slots[server].channel.link_ended(@enumFromInt(at));\n    _ = now_ns;\n" },
+            .{ .file = "io/io_channel_link.zig", .old = "    self.doh.slots[server].channel.link_ended(@enumFromInt(at));\n    channel_module.read_events(self, server, now_ns);\n", .new = "    self.doh.slots[server].channel.link_ended(@enumFromInt(at));\n    _ = now_ns;\n" },
         },
         .caught_by = .short_walks,
     },
@@ -756,7 +756,7 @@
     .{
         .section = "The engine's DoH over a channel",
         .id = "CE18",
-        .what = "a request goes on its channel whether the channel had room or not",
+        .what = "a request goes on its channel whether the channel had space or not",
         .edits = .{
             .{ .file = "io/io_channel.zig", .old = "        if (!slot.channel.request(index, request.bytes[0..request.len], now_ns)) return;\n", .new = "        _ = slot.channel.request(index, request.bytes[0..request.len], now_ns);\n" },
         },
@@ -767,7 +767,7 @@
         .id = "CE19",
         .what = "a request put on its channel leaves the channel unread",
         .edits = .{
-            .{ .file = "io/io_channel.zig", .old = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n    hear(self, server, now_ns);\n}\n", .new = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n}\n" },
+            .{ .file = "io/io_channel.zig", .old = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n    read_events(self, server, now_ns);\n}\n", .new = "    if (slot.state == .open) give_waiting(self, server, now_ns);\n}\n" },
         },
         .caught_by = .picked_walks,
     },
@@ -903,7 +903,7 @@
         .id = "DC13",
         .what = "an exchange that ended without a whole response is read as a response",
         .edits = .{
-            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (outcome != .response) return .{ .failed = reason_of(outcome, slot.up, slot.heard) };\n", .new = "" },
+            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (outcome != .response) return .{ .failed = reason_of(outcome, slot.up, slot.responded) };\n", .new = "" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -1074,16 +1074,16 @@
     .{
         .section = "Sums at the most their operands reach",
         .id = "QO10",
-        .what = "a connection's frame has no room for the prefix beside the longest message",
+        .what = "a connection's frame has no space for the prefix beside the longest message",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "        pub const frame_bytes: usize = core.constants.tcp_prefix_bytes + message_bytes + room_bytes;", .new = "        pub const frame_bytes: usize = message_bytes + room_bytes;" },
+            .{ .file = "io/io_tcp.zig", .old = "        pub const frame_bytes: usize = core.constants.tcp_prefix_bytes + message_bytes + space_bytes;", .new = "        pub const frame_bytes: usize = message_bytes + space_bytes;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
     .{
         .section = "Sums at the most their operands reach",
         .id = "QO11",
-        .what = "the DoQ answer buffer holds tcp_message_bytes, with no room for the prefix beside the longest message",
+        .what = "the DoQ answer buffer holds tcp_message_bytes, with no space for the prefix beside the longest message",
         .edits = .{
             .{ .file = "io/io.zig", .old = "    const answer_bytes = sizes.with_requests(options, core.constants.tcp_prefix_bytes + options.tcp_message_bytes);", .new = "    const answer_bytes = sizes.with_requests(options, options.tcp_message_bytes);" },
         },
@@ -1103,7 +1103,7 @@
         .id = "QO13",
         .what = "the plain session sums a handshake message's length and its frame in the 24 bits the length reads as",
         .edits = .{
-            .{ .file = "io/io_quic_plain.zig", .old = "        const body_len: usize = std.mem.readInt(u24, heard[1..][0..length_bytes], .big);", .new = "        const body_len = std.mem.readInt(u24, heard[1..][0..length_bytes], .big);" },
+            .{ .file = "io/io_quic_plain.zig", .old = "        const body_len: usize = std.mem.readInt(u24, received[1..][0..length_bytes], .big);", .new = "        const body_len = std.mem.readInt(u24, received[1..][0..length_bytes], .big);" },
         },
         .caught_by = .{ .step = "test-cocuyo_quic" },
     },
@@ -1142,7 +1142,7 @@
     .{
         .section = "Sums at the most their operands reach",
         .id = "QO17",
-        .what = "a client of the plain session takes a second Finished, and owes another of its own",
+        .what = "a client of the plain session takes a second Finished, and has to send another of its own",
         .edits = .{
             .{ .file = "io/io_quic_plain.zig", .old = "                if (keys_available(session, .application, .read)) return session.fail(.unexpected_message);\n", .new = "" },
         },
@@ -1151,7 +1151,7 @@
     .{
         .section = "Sums at the most their operands reach",
         .id = "QO18",
-        .what = "a server of the plain session takes a second ClientHello, and owes another flight",
+        .what = "a server of the plain session takes a second ClientHello, and has to send another flight",
         .edits = .{
             .{ .file = "io/io_quic_plain.zig", .old = "                if (session.selected_len != null) return session.fail(.unexpected_message);\n", .new = "" },
         },
@@ -1618,7 +1618,7 @@
         .id = "SB2",
         .what = "a frame in the clear holds the longest message and its prefix, and no chunk past them",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "        const room_bytes = if (Tls.enabled) limits.tls_frame_room_bytes_max else limits.tcp_frame_room_bytes_max;", .new = "        const room_bytes = if (Tls.enabled) limits.tls_frame_room_bytes_max else 0;" },
+            .{ .file = "io/io_tcp.zig", .old = "        const space_bytes = if (Tls.enabled) limits.tls_frame_space_bytes_max else limits.tcp_frame_space_bytes_max;", .new = "        const space_bytes = if (Tls.enabled) limits.tls_frame_space_bytes_max else 0;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1627,7 +1627,7 @@
         .id = "SB3",
         .what = "a frame over TLS holds a chunk past its partial message, and not a record's body",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "        const room_bytes = if (Tls.enabled) limits.tls_frame_room_bytes_max else limits.tcp_frame_room_bytes_max;", .new = "        const room_bytes = limits.tcp_frame_room_bytes_max;" },
+            .{ .file = "io/io_tcp.zig", .old = "        const space_bytes = if (Tls.enabled) limits.tls_frame_space_bytes_max else limits.tcp_frame_space_bytes_max;", .new = "        const space_bytes = limits.tcp_frame_space_bytes_max;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1728,14 +1728,14 @@
         .id = "SB14",
         .what = "a record the session refuses ends the loop, and the rest of its chunk stays in the buffer",
         .edits = .{
-            .{ .file = "io/io_tls.zig", .old = "        if (!hear(self, at, state.record_in[start..][0..whole], now_ns) and connection.state != .closing) return;", .new = "        if (!hear(self, at, state.record_in[start..][0..whole], now_ns)) return;" },
+            .{ .file = "io/io_tls.zig", .old = "        if (!read_record(self, at, state.record_in[start..][0..whole], now_ns) and connection.state != .closing) return;", .new = "        if (!read_record(self, at, state.record_in[start..][0..whole], now_ns)) return;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
     .{
         .section = "What a survey of the named limits found",
         .id = "SB15",
-        .what = "a record whose message fails the connection is taken as heard, and the loop reads on",
+        .what = "a record whose message fails the connection is taken as received, and the loop reads on",
         .edits = .{
             .{ .file = "io/io_tls.zig", .old = "            if (!frame_module.deliver(self, at, now_ns)) return false;", .new = "            _ = frame_module.deliver(self, at, now_ns);" },
         },
@@ -1800,7 +1800,7 @@
         .id = "SB27",
         .what = "a prefix too long over TLS closes the connection at once, its close_notify unsaid",
         .edits = .{
-            .{ .file = "io/io_tcp_frame.zig", .old = "    if (tls_module.speaks(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .closed, now_ns);", .new = "    tcp.fail(self, at, .closed, now_ns);" },
+            .{ .file = "io/io_tcp_frame.zig", .old = "    if (tls_module.uses_tls(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .closed, now_ns);", .new = "    tcp.fail(self, at, .closed, now_ns);" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1820,7 +1820,7 @@
         .id = "LM29",
         .what = "the records buffer refuses a session that asks for all of it",
         .edits = .{
-            .{ .file = "io/io_tls.zig", .old = "    if (room.len < Session.out_bytes_max) return null;", .new = "    if (room.len <= Session.out_bytes_max) return null;" },
+            .{ .file = "io/io_tls.zig", .old = "    if (space.len < Session.out_bytes_max) return null;", .new = "    if (space.len <= Session.out_bytes_max) return null;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -1829,7 +1829,7 @@
         .id = "LM30",
         .what = "the records buffer takes a session that asks for more than it holds",
         .edits = .{
-            .{ .file = "io/io_tls.zig", .old = "    if (room.len < Session.out_bytes_max) return null;", .new = "    if (false and room.len < Session.out_bytes_max) return null;" },
+            .{ .file = "io/io_tls.zig", .old = "    if (space.len < Session.out_bytes_max) return null;", .new = "    if (false and space.len < Session.out_bytes_max) return null;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -2450,7 +2450,7 @@
     .{
         .section = "A payload that the engine cannot receive",
         .id = "PL5",
-        .what = "the check takes one octet past the room",
+        .what = "the check takes one octet past the space",
         .edits = .{
             .{ .file = "io/io_lifecycle.zig", .old = "    if (config.udp_payload_bytes > limits.udp_payload_bytes_max) return error.UdpPayloadTooLarge;", .new = "    if (config.udp_payload_bytes > limits.udp_payload_bytes_max + 1) return error.UdpPayloadTooLarge;" },
         },
@@ -2459,7 +2459,7 @@
     .{
         .section = "A payload that the engine cannot receive",
         .id = "PL6",
-        .what = "the check refuses the room",
+        .what = "the check refuses the space",
         .edits = .{
             .{ .file = "io/io_lifecycle.zig", .old = "    if (config.udp_payload_bytes > limits.udp_payload_bytes_max) return error.UdpPayloadTooLarge;", .new = "    if (config.udp_payload_bytes >= limits.udp_payload_bytes_max) return error.UdpPayloadTooLarge;" },
         },
@@ -2571,7 +2571,7 @@
         .id = "LC20",
         .what = "a connect that failed tells its lookups the connection is up first",
         .edits = .{
-            .{ .file = "io/io_tcp.zig", .old = "    } else |_| {\n        fail(self, @intCast(at), .connect, now_ns);\n    }", .new = "    } else |_| {\n        tell_all(self, @intCast(at), now_ns, null);\n        fail(self, @intCast(at), .connect, now_ns);\n    }" },
+            .{ .file = "io/io_tcp.zig", .old = "    } else |_| {\n        fail(self, @intCast(at), .connect, now_ns);\n    }", .new = "    } else |_| {\n        notify_all(self, @intCast(at), now_ns, null);\n        fail(self, @intCast(at), .connect, now_ns);\n    }" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -2581,7 +2581,7 @@
         .id = "LC21",
         .what = "a TLS connection tells its lookups it is up when its handshake starts",
         .edits = .{
-            .{ .file = "io/io_tls.zig", .old = "    }) catch return tcp.fail(self, at, .local, now_ns);\n    _ = make_records(self, at, now_ns);\n}", .new = "    }) catch return tcp.fail(self, at, .local, now_ns);\n    tcp.tell_all(self, at, now_ns, null);\n    _ = make_records(self, at, now_ns);\n}" },
+            .{ .file = "io/io_tls.zig", .old = "    }) catch return tcp.fail(self, at, .local, now_ns);\n    _ = make_records(self, at, now_ns);\n}", .new = "    }) catch return tcp.fail(self, at, .local, now_ns);\n    tcp.notify_all(self, at, now_ns, null);\n    _ = make_records(self, at, now_ns);\n}" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -2748,7 +2748,7 @@
         .id = "TB1",
         .what = "a query's send over TLS marks no records buffer, as until 2026-10-18",
         .edits = .{
-            .{ .file = "io/io_tcp_queue.zig", .old = "    if (tls.speaks(self)) connection.records_send = head.slot;\n", .new = "    if (tls.speaks(self) and !head.is_query()) connection.records_send = head.slot;\n" },
+            .{ .file = "io/io_tcp_queue.zig", .old = "    if (tls.uses_tls(self)) connection.records_send = head.slot;\n", .new = "    if (tls.uses_tls(self) and !head.is_query()) connection.records_send = head.slot;\n" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -2824,7 +2824,7 @@
         .id = "TB11",
         .what = "a query's send event looks for its mark only over TLS",
         .edits = .{
-            .{ .file = "io/io_tcp_queue.zig", .old = "    assert(slot < self.slots.len);\n    var lender: ?u8 = null;", .new = "    assert(slot < self.slots.len);\n    if (!tls.speaks(self)) return null;\n    var lender: ?u8 = null;" },
+            .{ .file = "io/io_tcp_queue.zig", .old = "    assert(slot < self.slots.len);\n    var lender: ?u8 = null;", .new = "    assert(slot < self.slots.len);\n    if (!tls.uses_tls(self)) return null;\n    var lender: ?u8 = null;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -2959,7 +2959,7 @@
     .{
         .section = "colibri v0.8.0",
         .id = "CB15",
-        .what = "a record's protection adds one octet more than RFC 9846 allows, past colibri's room",
+        .what = "a record's protection adds one octet more than RFC 9846 allows, past colibri's space",
         .edits = .{
             .{ .file = "io/io_doh_channel_limits.zig", .old = "pub const record_expansion_bytes_max: usize = 256;", .new = "pub const record_expansion_bytes_max: usize = 257;" },
         },
@@ -3462,7 +3462,7 @@
         .id = "RS32",
         .what = "a prefix that says more than the connection assembles gives the reason local in the clear",
         .edits = .{
-            .{ .file = "io/io_tcp_frame.zig", .old = "    if (tls_module.speaks(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .closed, now_ns);", .new = "    if (tls_module.speaks(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .local, now_ns);" },
+            .{ .file = "io/io_tcp_frame.zig", .old = "    if (tls_module.uses_tls(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .closed, now_ns);", .new = "    if (tls_module.uses_tls(self)) tls_module.quit(self, at, now_ns) else tcp.fail(self, at, .local, now_ns);" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -3523,7 +3523,7 @@
     .{
         .section = "A cause with its server and its reason",
         .id = "RS39",
-        .what = "a records buffer with no room during the handshake gives the reason handshake",
+        .what = "a records buffer with no space during the handshake gives the reason handshake",
         .edits = .{
             .{ .file = "io/io_tls.zig", .old = "    const end = take_out(self, at) orelse {\n        tcp.fail(self, at, tcp.reason_of(self, at, .local), now_ns);", .new = "    const end = take_out(self, at) orelse {\n        tcp.fail(self, at, tcp.reason_of(self, at, .handshake), now_ns);" },
         },
@@ -3770,7 +3770,7 @@
         .id = "RS99",
         .what = "an exchange that ends with no connection up has the reason of colibri's outcome alone",
         .edits = .{
-            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (!up and (outcome == .refused or outcome == .closed)) return if (heard) .handshake else .connect;\n", .new = "    _ = heard;\n" },
+            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (!up and (outcome == .refused or outcome == .closed)) return if (responded) .handshake else .connect;\n", .new = "    _ = responded;\n" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3779,7 +3779,7 @@
         .id = "RS100",
         .what = "an exchange that ends with no connection up is a handshake, whether a server took part or not",
         .edits = .{
-            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (!up and (outcome == .refused or outcome == .closed)) return if (heard) .handshake else .connect;\n", .new = "    _ = heard;\n    if (!up and (outcome == .refused or outcome == .closed)) return .handshake;\n" },
+            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (!up and (outcome == .refused or outcome == .closed)) return if (responded) .handshake else .connect;\n", .new = "    _ = responded;\n    if (!up and (outcome == .refused or outcome == .closed)) return .handshake;\n" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3788,7 +3788,7 @@
         .id = "RS101",
         .what = "an exchange that ends with no connection up is a connect, whether a server took part or not",
         .edits = .{
-            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (!up and (outcome == .refused or outcome == .closed)) return if (heard) .handshake else .connect;\n", .new = "    _ = heard;\n    if (!up and (outcome == .refused or outcome == .closed)) return .connect;\n" },
+            .{ .file = "io/io_doh_channel_exchange.zig", .old = "    if (!up and (outcome == .refused or outcome == .closed)) return if (responded) .handshake else .connect;\n", .new = "    _ = responded;\n    if (!up and (outcome == .refused or outcome == .closed)) return .connect;\n" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3797,7 +3797,7 @@
         .id = "RS102",
         .what = "a new exchange starts as if no server took part in a connection",
         .edits = .{
-            .{ .file = "io/io_doh_channel_read.zig", .old = "    slot.heard = slot.up or self.heard[@intFromEnum(Link.quic)] or self.heard[@intFromEnum(Link.tcp)];", .new = "    slot.heard = slot.up;" },
+            .{ .file = "io/io_doh_channel_read.zig", .old = "    slot.responded = slot.up or self.responded[@intFromEnum(Link.quic)] or self.responded[@intFromEnum(Link.tcp)];", .new = "    slot.responded = slot.up;" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3815,7 +3815,7 @@
         .id = "RS104",
         .what = "a QUIC datagram from the server tells nothing of a server that took part",
         .edits = .{
-            .{ .file = "io/io_doh_channel_read.zig", .old = "            self.inbound_len = bytes.len;\n            heard_from(self, .quic);\n", .new = "            self.inbound_len = bytes.len;\n" },
+            .{ .file = "io/io_doh_channel_read.zig", .old = "            self.inbound_len = bytes.len;\n            note_response(self, .quic);\n", .new = "            self.inbound_len = bytes.len;\n" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3824,7 +3824,7 @@
         .id = "RS105",
         .what = "a TCP link that connected and started tells nothing of a server that took part",
         .edits = .{
-            .{ .file = "io/io_doh_channel_start.zig", .old = "    if (link == .tcp) read_module.heard_from(self, .tcp);\n", .new = "" },
+            .{ .file = "io/io_doh_channel_start.zig", .old = "    if (link == .tcp) read_module.note_response(self, .tcp);\n", .new = "" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3833,7 +3833,7 @@
         .id = "RS106",
         .what = "a server that took part tells no live exchange",
         .edits = .{
-            .{ .file = "io/io_doh_channel_read.zig", .old = "        if (slot.live) slot.heard = true;\n", .new = "        _ = slot;\n" },
+            .{ .file = "io/io_doh_channel_read.zig", .old = "        if (slot.live) slot.responded = true;\n", .new = "        _ = slot;\n" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3842,7 +3842,7 @@
         .id = "RS107",
         .what = "a connection that came up tells no live exchange",
         .edits = .{
-            .{ .file = "io/io_doh_channel_read.zig", .old = "        slot.up = true;\n        slot.heard = true;\n", .new = "        slot.heard = true;\n" },
+            .{ .file = "io/io_doh_channel_read.zig", .old = "        slot.up = true;\n        slot.responded = true;\n", .new = "        slot.responded = true;\n" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3860,7 +3860,7 @@
         .id = "RS109",
         .what = "a link whose connection is over keeps what it told of a server that took part",
         .edits = .{
-            .{ .file = "io/io_doh_channel_read.zig", .old = "    self.heard[@intFromEnum(link)] = false;\n", .new = "" },
+            .{ .file = "io/io_doh_channel_read.zig", .old = "    self.responded[@intFromEnum(link)] = false;\n", .new = "" },
         },
         .caught_by = .{ .step = "test-cocuyo_doh" },
     },
@@ -3959,7 +3959,7 @@
     .{
         .section = "The assertions of question 66",
         .id = "AS1",
-        .what = "a lookup hears that its connection is up while it still connects",
+        .what = "a lookup learns that its connection is up while it still connects",
         .edits = .{
             .{ .file = "io/io_tcp.zig", .old = "    if (self.connections[at].state == .up) self.resolver.on_tcp_connected(handle, now_ns);", .new = "    if (self.connections[at].state != .closed) self.resolver.on_tcp_connected(handle, now_ns);" },
         },
@@ -3979,7 +3979,7 @@
         .id = "AS3",
         .what = "a sent head leaves its records in the records buffer",
         .edits = .{
-            .{ .file = "io/io_tcp_queue.zig", .old = "    if (tls.speaks(self)) tls.sent_through(self, at, head.end);\n", .new = "    _ = head;\n" },
+            .{ .file = "io/io_tcp_queue.zig", .old = "    if (tls.uses_tls(self)) tls.sent_through(self, at, head.end);\n", .new = "    _ = head;\n" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -4185,7 +4185,7 @@
         .id = "NJ10",
         .what = "over TLS the last leave of a marked connection whose send ended shuts it, with no close_notify",
         .edits = .{
-            .{ .file = "io/io_tcp_mark.zig", .old = "    if (tls_module.speaks(self)) return tls_module.say_close_notify(self, at, now_ns);\n", .new = "    _ = now_ns;\n" },
+            .{ .file = "io/io_tcp_mark.zig", .old = "    if (tls_module.uses_tls(self)) return tls_module.say_close_notify(self, at, now_ns);\n", .new = "    _ = now_ns;\n" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -4314,7 +4314,7 @@
         .id = "DL9",
         .what = "the shut at the bound reads no channel",
         .edits = .{
-            .{ .file = "io/io_channel_link.zig", .old = "            channel_module.hear(self, server, now_ns);\n", .new = "" },
+            .{ .file = "io/io_channel_link.zig", .old = "            channel_module.read_events(self, server, now_ns);\n", .new = "" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -4341,7 +4341,7 @@
         .id = "DL12",
         .what = "as DL9, against the walks",
         .edits = .{
-            .{ .file = "io/io_channel_link.zig", .old = "            channel_module.hear(self, server, now_ns);\n", .new = "" },
+            .{ .file = "io/io_channel_link.zig", .old = "            channel_module.read_events(self, server, now_ns);\n", .new = "" },
         },
         .caught_by = .picked_walks,
     },
@@ -4603,7 +4603,7 @@
         .id = "RA4",
         .what = "a NOERROR the lookup collects is no message it acted on",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    security.acted_on(self, accepted.authentic_data());\n    heard(self, accepted.cookie, null, now_ns);\n    // A name the chain", .new = "    heard(self, accepted.cookie, null, now_ns);\n    // A name the chain" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    security.acted_on(self, accepted.authentic_data());\n    record_response(self, accepted.cookie, null, now_ns);\n    // A name the chain", .new = "    record_response(self, accepted.cookie, null, now_ns);\n    // A name the chain" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -4612,7 +4612,7 @@
         .id = "RA5",
         .what = "a chain too long is no message the lookup acted on",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "            security.acted_on(self, accepted.authentic_data());\n            heard(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);", .new = "            heard(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "            security.acted_on(self, accepted.authentic_data());\n            record_response(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);", .new = "            record_response(self, accepted.cookie, null, now_ns);\n            self.fail(core.Error.ChainTooLong);" },
         },
         .caught_by = .{ .step = "test-tools" },
     },
@@ -4808,7 +4808,7 @@
     .{
         .section = "The extended error of a failure",
         .id = "EE5",
-        .what = "a lookup starts as one that heard a code",
+        .what = "a lookup starts as one that received a code",
         .edits = .{
             .{ .file = "src/resolver/lookup_init.zig", .old = "        .has_extended_error = false,", .new = "        .has_extended_error = true," },
         },
@@ -6987,7 +6987,7 @@
     .{
         .section = "The table's walks for keys",
         .id = "TW3",
-        .what = "a walk's lookup does not hear its answer",
+        .what = "a walk's lookup does not receive its answer",
         .edits = .{
             .{ .file = "src/resolver/table_walks.zig", .old = "    if (slot.lookup.conjunctions.for_walk) {\n        if (!slot.lookup.is_settled()) return;", .new = "    if (false) {\n        if (!slot.lookup.is_settled()) return;" },
         },
@@ -7428,7 +7428,7 @@
     .{
         .section = "The anchors from text",
         .id = "AF10",
-        .what = "the parser takes as many anchors as the caller has room for",
+        .what = "the parser takes as many anchors as the caller has space for",
         .edits = .{
             .{ .file = "src/dnssec/dnssec_anchors.zig", .old = "        if (count == @min(anchors.len, limits.anchors_max)) return Error.TooManyAnchors;", .new = "        if (count == anchors.len) return Error.TooManyAnchors;" },
         },
@@ -7835,9 +7835,9 @@
     .{
         .section = "The engine keeps each try of a name open",
         .id = "KP2",
-        .what = "a draining socket is never owed to an open datagram try",
+        .what = "a draining socket is never pending to an open datagram try",
         .edits = .{
-            .{ .file = "io/io_drive.zig", .old = "    return kept_module.owes(self, server, epoch);", .new = "    return false;" },
+            .{ .file = "io/io_drive.zig", .old = "    return kept_module.has_open_try(self, server, epoch);", .new = "    return false;" },
         },
         .caught_by = .{ .step = "test-io" },
     },
@@ -7871,7 +7871,7 @@
     .{
         .section = "The engine keeps each try of a name open",
         .id = "KP7",
-        .what = "a full pool cancels the oldest earlier request, and its lookup hears nothing",
+        .what = "a full pool cancels the oldest earlier request, and its lookup learns nothing",
         .edits = .{
             .{ .file = "io/io_request.zig", .old = "    if (open(self, oldest)) self.resolver.on_request_failed(request.handle, request.transaction, .local, now_ns);\n", .new = "    _ = request;\n" },
         },
@@ -7898,9 +7898,9 @@
     .{
         .section = "The engine keeps each try of a name open",
         .id = "KP10",
-        .what = "a keeper hears local where its connection failed, and no server takes the failure",
+        .what = "a keeper receives local where its connection failed, and no server takes the failure",
         .edits = .{
-            .{ .file = "io/io_kept.zig", .old = "    const heard: cocuyo.Reason = if (reason == .local and !waits_here) .local else .closed;", .new = "    const heard: cocuyo.Reason = if (reason == .local and !waits_here) .local else .local;" },
+            .{ .file = "io/io_kept.zig", .old = "    const reported: cocuyo.Reason = if (reason == .local and !waits_here) .local else .closed;", .new = "    const reported: cocuyo.Reason = if (reason == .local and !waits_here) .local else .local;" },
         },
         .caught_by = .{ .step = "test-io" },
     },

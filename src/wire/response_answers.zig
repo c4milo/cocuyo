@@ -31,7 +31,7 @@ pub const Answers = struct {
     /// How many CNAMEs were followed, counting the ones followed before this message, so a lookup
     /// carries the bound across a chain that spans several responses.
     hops_used: u8,
-    /// Whether records may be missing: some were dropped for want of room, here or in the record
+    /// Whether records may be missing: some were dropped for want of space, here or in the record
     /// walk, or the lookup that collected them read a message with TC set, which it does over a
     /// stream and, under `Config.ignore_truncation`, over UDP. A cache keeps no answers marked so
     /// (RFC 1035 §7.4).

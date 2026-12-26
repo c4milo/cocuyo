@@ -32,7 +32,7 @@ const rfc_key_base64 = "AQOeiiR0GOMYkDshWoSKz9XzfwJr1AYtsmx3TGkJaNXVbfi/2pHm822a
     "ljwvFw==";
 const rfc_tag: u16 = 60485;
 
-/// Room for one anchor past the store's limit, so the limit and not the room refuses it.
+/// Space for one anchor past the store's limit, so the limit and not the space refuses it.
 const Rig = struct {
     anchors: [limits.anchors_max + 1]Anchor = undefined,
     rdata: [limits.anchors_max * core.limits.rdata_bytes_max]u8 = undefined,

@@ -38,7 +38,7 @@ pub const Exchange = struct {
     /// does not say which connection an exchange's end came from, so its reason rests on these
     /// (docs/design.md §5, The cause of a failure; §16 decision 51).
     up: bool = false,
-    heard: bool = false,
+    responded: bool = false,
     index: u16 = 0,
     id: client.RequestId = @enumFromInt(0),
     request: client.Request = undefined,
@@ -90,7 +90,7 @@ pub fn result_of(slot: *const Exchange) Result {
     const outcome = slot.response.result;
     // An exchange ends once, and colibri says how before it says that it ended.
     assert(outcome != .pending);
-    if (outcome != .response) return .{ .failed = reason_of(outcome, slot.up, slot.heard) };
+    if (outcome != .response) return .{ .failed = reason_of(outcome, slot.up, slot.responded) };
     // A whole response came over a connection that came up.
     assert(slot.up);
     const answer = answer_of(slot) orelse return .{ .failed = .status };
@@ -98,13 +98,13 @@ pub fn result_of(slot: *const Exchange) Result {
 }
 
 /// The reason of an end that is not a whole response (rule 22). `up` says whether a connection of
-/// the channel came up while the exchange was live, and `heard` whether a server took part in one.
-fn reason_of(outcome: client.Result, up: bool, heard: bool) cocuyo.Reason {
+/// the channel came up while the exchange was live, and `responded` whether a server took part in one.
+fn reason_of(outcome: client.Result, up: bool, responded: bool) cocuyo.Reason {
     // A reset, or a response that colibri refused, needs a stream on a connection that came up.
     assert(up or outcome == .refused or outcome == .closed or outcome == .invalid);
     // colibri gave up on it: no connection came up, and each one that the channel tried failed. A
     // server that took part refused the handshake, and with none the connect failed.
-    if (!up and (outcome == .refused or outcome == .closed)) return if (heard) .handshake else .connect;
+    if (!up and (outcome == .refused or outcome == .closed)) return if (responded) .handshake else .connect;
     return switch (outcome) {
         .pending, .response => unreachable,
         // The server processed none of the request: it refused the stream (RFC 9113 §8.7), a

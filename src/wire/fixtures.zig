@@ -171,7 +171,7 @@ pub const answer_cname_short_rdata = answer_header(1) ++ question_a ++ owner_poi
     0x00, 0x11, // rdlength 17, for an 18-octet name
 } ++ "\x04host\x07example\x03net\x00".*;
 
-/// One more A record than a lookup has room for: `addresses_max` is 16, so seventeen records for
+/// One more A record than a lookup has space for: `addresses_max` is 16, so seventeen records for
 /// one name is what sets `truncated`.
 pub const answer_a_seventeen = answer_header(core.limits.addresses_max + 1) ++ question_a ++
     (record_a ** (core.limits.addresses_max + 1));

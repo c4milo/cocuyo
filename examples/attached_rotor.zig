@@ -34,7 +34,7 @@ const Resolver = io.Resolver(.{
     .doh = io.channel.None,
 });
 const Reactor = rotor.Reactor(rotor.Loop);
-/// Room for the engine's operations and for the program's timer.
+/// Space for the engine's operations and for the program's timer.
 const options: Reactor.Options = .{ .loop = .{ .operations = Resolver.loop_operations + 1 } };
 
 var memory: [Reactor.memory_bytes(&options)]u8 align(rotor.memory_alignment) = undefined;

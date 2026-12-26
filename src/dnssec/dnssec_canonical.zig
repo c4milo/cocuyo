@@ -75,7 +75,7 @@ fn lower_name(bytes: []u8, at: usize) Error!usize {
     return after;
 }
 
-/// The room the canonical rdata of one record is written in, when its names are written out in
+/// The space the canonical rdata of one record is written in, when its names are written out in
 /// full or lowered.
 pub const Scratch = [constants.canonical_rdata_bytes]u8;
 
@@ -93,7 +93,7 @@ pub const Written = struct {
     }
 };
 
-/// The room `signed_data` writes in: the RRSIG's rdata with its signer lowered, and the three
+/// The space `signed_data` writes in: the RRSIG's rdata with its signer lowered, and the three
 /// records it compares at once. A validation holds it in the key store's scratch, so no
 /// verification fills it (docs/design.md §17 question 108).
 pub const Buffers = struct {

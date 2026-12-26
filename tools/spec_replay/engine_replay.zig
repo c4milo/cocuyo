@@ -38,7 +38,7 @@ pub const Error = world_module.Error || error{ Mismatch, Empty, OutOfMemory, Une
 /// The configurations the model walks: slots and connections. A request configuration has none
 /// of the latter: its connections are QUIC's. A channel configuration's engine carries DoH over the
 /// twin's channel, with one slot or two.
-const Which = enum { none, one_zero, two_zero, one_one, one_two, two_one, two_two, channel_one, channel_two };
+const SocketRole = enum { none, one_zero, two_zero, one_one, one_two, two_one, two_two, channel_one, channel_two };
 
 const ChannelWorld = world_module.WorldOver;
 const Channel = world_module.Channel;
@@ -52,7 +52,7 @@ pub const Replay = struct {
     two_two: *world_module.World(2, 2),
     channel_one: *ChannelWorld(1, 0, Channel),
     channel_two: *ChannelWorld(2, 0, Channel),
-    current: Which = .none,
+    current: SocketRole = .none,
     depth: usize = 0,
     lines: usize = 0,
     events: usize = 0,
@@ -161,8 +161,8 @@ pub const Replay = struct {
 };
 
 /// The world of `slots` slots and `conns` connections, when the replay has one.
-fn which_of(slots: []const u8, conns: []const u8) ?Which {
-    const pairs = [_]struct { slots: []const u8, conns: []const u8, which: Which }{
+fn which_of(slots: []const u8, conns: []const u8) ?SocketRole {
+    const pairs = [_]struct { slots: []const u8, conns: []const u8, which: SocketRole }{
         .{ .slots = "1", .conns = "0", .which = .one_zero },
         .{ .slots = "2", .conns = "0", .which = .two_zero },
         .{ .slots = "1", .conns = "1", .which = .one_one },

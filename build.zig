@@ -105,7 +105,7 @@ pub fn build(b: *std.Build) void {
 
     const install_step = b.getInstallStep();
     const test_step = b.step("test", "Run the lint and the graph check, then every unit test");
-    test_step.dependOn(lint.add(b, .{
+    const lint_step = lint.add(b, .{
         .source_directories = &source_directories,
         .rule_directories = &lint_rule_directories,
         .rule_files = &lint_rule_files,
@@ -119,7 +119,8 @@ pub fn build(b: *std.Build) void {
             .name = "lint",
             .root_module = tool_module(b, pepegrillo, "tools/lint/main.zig"),
         }),
-    }));
+    });
+    test_step.dependOn(lint_step);
 
     const unit_test_modules = [_]coverage.Tests{
         .{ .name = "core", .module = graph.core },
@@ -210,6 +211,10 @@ pub fn build(b: *std.Build) void {
     }).step;
     b.step("fmt", "Check formatting of every Zig source").dependOn(fmt);
     test_step.dependOn(fmt);
+
+    const pre_push = b.step("pre-push", "Run the quick checks that .githooks/pre-push runs");
+    pre_push.dependOn(fmt);
+    pre_push.dependOn(lint_step);
 }
 
 /// `zig build coverage`: every module's tests the gate runs, the model replays' among them,

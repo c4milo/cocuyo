@@ -103,7 +103,7 @@ comptime {
     // The shifts are `u6`. Each check adds in `comptime_int` and subtracts nothing, so a wrong
     // shift reaches its message and does not overflow first.
     if (@as(comptime_int, quic_incarnation_shift) + 32 > @bitSizeOf(u64)) {
-        @compileError("a QUIC connection's origin has no room for a thirty-two-bit incarnation");
+        @compileError("a QUIC connection's origin has no space for a thirty-two-bit incarnation");
     }
     if (limits.udp_payload_bytes_max < core.constants.udp_payload_bytes_default) {
         @compileError("a group buffer cannot hold the payload cocuyo advertises after rotor's prefix");
@@ -115,10 +115,10 @@ comptime {
     // first. So each buffer holds a chunk past its partial item (§19 step 13, the stream's rule
     // 11; §21, TLS rule 7).
     if (limits.tls_record_in_bytes_max < tls_record_header_bytes + limits.tls_record_body_bytes_max + limits.tcp_chunk_bytes_max) {
-        @compileError("a TLS connection's record buffer has no room for a chunk past a record");
+        @compileError("a TLS connection's record buffer has no space for a chunk past a record");
     }
-    if (limits.tcp_frame_room_bytes_max < limits.tcp_chunk_bytes_max or limits.tls_frame_room_bytes_max < limits.tls_record_body_bytes_max) {
-        @compileError("a frame has no room for what one take adds past its partial message");
+    if (limits.tcp_frame_space_bytes_max < limits.tcp_chunk_bytes_max or limits.tls_frame_space_bytes_max < limits.tls_record_body_bytes_max) {
+        @compileError("a frame has no space for what one take adds past its partial message");
     }
 }
 

@@ -12,7 +12,7 @@ const limits = @import("io_quic_limits.zig");
 pub const Stage = enum { idle, handshaking, up, failed, done };
 
 /// Begins a connection: its IDs, drawn from the context's stream, its transport parameters, and
-/// the session's first flight owed. The connection starts in the QUIC version the session started
+/// the session's first flight pending. The connection starts in the QUIC version the session started
 /// in, a resumed ticket's (docs/design.md §24, chapulin under colibri).
 pub fn start(self: anytype, context: anytype) error{Failed}!void {
     const Self = @TypeOf(self.*);
@@ -67,7 +67,7 @@ pub fn receive(self: anytype, bytes: []const u8, now_ns: u64) void {
         .{ .octets = self.inbound[0..bytes.len], .now_ns = now_ns, .ecn = .not_ect },
         &self.scratch,
     ) catch {
-        // colibri owes the CONNECTION_CLOSE for the error itself, and the next send writes it.
+        // colibri has to send the CONNECTION_CLOSE for the error itself, and the next send writes it.
         self.stage = .failed;
         return;
     };
@@ -89,7 +89,7 @@ pub fn next(self: anytype, out: []u8) ?@TypeOf(self.*).Next {
         return .closed;
     }
     if (self.stage == .handshaking and self.connection.handshake_complete) return up(self);
-    return said(self, out) orelse ticket(self);
+    return stream_result(self, out) orelse ticket(self);
 }
 
 /// The handshake ended, on the protocol the provider says.
@@ -99,9 +99,9 @@ fn up(self: anytype) @TypeOf(self.*).Next {
 }
 
 /// What a stream said, read off colibri's streams.
-fn said(self: anytype, out: []u8) ?@TypeOf(self.*).Next {
-    const told = self.streams.next(&self.connection, out) orelse return null;
-    return switch (told) {
+fn stream_result(self: anytype, out: []u8) ?@TypeOf(self.*).Next {
+    const result = self.streams.next(&self.connection, out) orelse return null;
+    return switch (result) {
         .answered => |answered| .{ .answered = .{ .stream = answered.stream, .len = answered.len } },
         .reset => |stream| .{ .reset = stream },
     };
@@ -122,7 +122,7 @@ fn ended(self: anytype) bool {
     return termination.reason != .closed_locally;
 }
 
-/// Opens a stream for `bytes`, then FIN (RFC 9250 §4.2), or null when there is no room for one
+/// Opens a stream for `bytes`, then FIN (RFC 9250 §4.2), or null when there is no space for one
 /// yet.
 pub fn request(self: anytype, bytes: []const u8) error{Failed}!?u64 {
     assert(self.stage == .up);
@@ -137,7 +137,7 @@ pub fn cancel(self: anytype, stream: u64) void {
     read_deadline(self);
 }
 
-/// The next datagram the connection owes, or nothing. A send colibri refuses closes the
+/// The next datagram the connection has to send, or nothing. A send colibri refuses closes the
 /// connection, and `next` says so.
 pub fn datagram(self: anytype, out: []u8, now_ns: u64) usize {
     if (self.stage == .idle or self.stage == .done) return 0;
@@ -151,7 +151,7 @@ pub fn datagram(self: anytype, out: []u8, now_ns: u64) usize {
         out,
         now_ns,
     ) catch {
-        // colibri owes the CONNECTION_CLOSE for the error itself, and the next send writes it.
+        // colibri has to send the CONNECTION_CLOSE for the error itself, and the next send writes it.
         self.stage = .failed;
         return 0;
     };

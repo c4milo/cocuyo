@@ -49,14 +49,14 @@ pub const Name = extern struct {
         return self.len == 1 and self.bytes[0] == root_label;
     }
 
-    /// Appends one label, leaving room for the terminating root octet. The label is not validated
+    /// Appends one label, leaving space for the terminating root octet. The label is not validated
     /// here: `parse` validates what a caller spelled, and the codec appends bytes a server
     /// sent, which may be anything a length octet can describe.
     pub fn append_label(self: *Name, label: []const u8) Error!void {
         if (label.len == 0) return Error.MalformedName;
         if (label.len > limits.label_bytes_max) return Error.LabelTooLong;
         const length: usize = self.len;
-        // The root octet is counted here: a label that fits only by leaving no room to terminate
+        // The root octet is counted here: a label that fits only by leaving no space to terminate
         // the name does not fit.
         if (length + 1 + label.len + 1 > limits.name_bytes_max) return Error.NameTooLong;
         assert(length + 1 + label.len < limits.name_bytes_max);
@@ -456,7 +456,7 @@ test "a name at the limit refuses one more label and one more octet" {
     try testing.expectEqual(@as(u8, 255), builder.len);
 }
 
-test "a label that fits only by leaving no room for the root does not fit" {
+test "a label that fits only by leaving no space for the root does not fit" {
     // 63 + 63 + 63 + 60 label octets and their four length octets are 253, so one more label needs
     // two octets and the root needs a third. The reservation in append_label is what makes this an
     // error here rather than a name that cannot be terminated.

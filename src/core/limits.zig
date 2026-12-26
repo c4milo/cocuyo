@@ -82,12 +82,12 @@ pub const ptr_names_max: usize = 1;
 /// in practice, with `truncated` set past it (docs/design.md §19 step 9).
 pub const records_kept_max: usize = 32;
 
-/// The rdata buffer of one lookup: one UDP payload of `udp_payload_bytes_default` with room for
+/// The rdata buffer of one lookup: one UDP payload of `udp_payload_bytes_default` with space for
 /// the names written out in full on the way in, each of which can grow from a two-octet pointer
 /// to `name_bytes_max`. A TCP answer that does not fit sets `truncated` (docs/design.md §19).
 pub const rdata_bytes_max: usize = 2048;
 
-/// The most servers a configuration may name. glibc's MAXNS is 3; 8 leaves room and still bounds
+/// The most servers a configuration may name. glibc's MAXNS is 3; 8 leaves space and still bounds
 /// every loop over the list.
 pub const servers_max: usize = 8;
 
@@ -153,7 +153,7 @@ pub const port_ephemeral_min: u16 = 49152;
 pub const port_ephemeral_max: u16 = 65535;
 
 /// The pins one TLS server may carry: a primary pin and the backup RFC 7858 §4.2 asks to deploy
-/// with it, each with room to rotate. It is also chapulin's own bound (docs/design.md §21).
+/// with it, each with space to rotate. It is also chapulin's own bound (docs/design.md §21).
 pub const spki_pins_max: usize = 4;
 
 /// An address in text (`address_text.zig`): the decimal digits one octet of the dotted quad may

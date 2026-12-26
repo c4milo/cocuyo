@@ -59,18 +59,18 @@ pub fn identity_values(tickets: bool, source: *std.Random.ChaCha) tls.Server {
 }
 
 /// A field's value a request carried, kept for a test to read.
-pub const Heard = struct {
-    value: [limits.server_heard_bytes_max]u8 = undefined,
+pub const CapturedField = struct {
+    value: [limits.server_captured_bytes_max]u8 = undefined,
     len: usize = 0,
 
-    fn keep(heard: *Heard, field: ?server.Header) void {
+    fn keep(captured: *CapturedField, field: ?server.Header) void {
         const value = if (field) |line| line.value else "";
-        heard.len = @min(value.len, heard.value.len);
-        @memcpy(heard.value[0..heard.len], value[0..heard.len]);
+        captured.len = @min(value.len, captured.value.len);
+        @memcpy(captured.value[0..captured.len], value[0..captured.len]);
     }
 
-    pub fn text(heard: *const Heard) []const u8 {
-        return heard.value[0..heard.len];
+    pub fn text(captured: *const CapturedField) []const u8 {
+        return captured.value[0..captured.len];
     }
 };
 
@@ -90,14 +90,14 @@ pub const Server = struct {
     /// The connection the endpoint accepted, which each call names.
     connection: server.ConnectionHandle = undefined,
     stream: std.Random.ChaCha = std.Random.ChaCha.init(@splat(stream_octet)),
-    /// The room of the connection's TLS session, which the endpoint takes it from (colibri's
+    /// The space of the connection's TLS session, which the endpoint takes it from (colibri's
     /// decision 167).
     tls_buffer: [server.Config.tls_buffer_len(1)]u8 = undefined,
     /// The records the client sent and the server has not read.
     input: [limits.stream_bytes_max]u8 = undefined,
     input_len: usize = 0,
-    owed: [limits.server_owed_max]Owed = @splat(.{}),
-    /// What it heard, which a test reads: the queries it answered, the requests it holds, the last
+    pending: [limits.server_pending_max]PendingResponse = @splat(.{}),
+    /// What it received, which a test reads: the queries it answered, the requests it holds, the last
     /// query it read, the version of its request, and what its `accept` and `accept-encoding` asked
     /// for. A program reads a request's version from the request (colibri's decision 121).
     answered: usize = 0,
@@ -105,8 +105,8 @@ pub const Server = struct {
     query: [core.limits.message_bytes_max]u8 = undefined,
     query_len: usize = 0,
     version: ?server.Version = null,
-    accept: Heard = .{},
-    accept_encoding: Heard = .{},
+    accept: CapturedField = .{},
+    accept_encoding: CapturedField = .{},
 
     pub fn init(self: *Server, script: Script, unix_seconds: u64, now_ns: u64) !void {
         self.* = .{ .script = script };
@@ -127,9 +127,9 @@ pub const Server = struct {
     }
 
     /// Writes what the answers still owe of their content, reads what that changed, then writes
-    /// what the connection owes.
+    /// what the connection has to send.
     pub fn send(self: *Server, out: []u8, answerer: Answerer, now_ns: u64) usize {
-        self.write_owed();
+        self.write_pending();
         self.read(answerer, now_ns);
         return self.endpoint.send_stream(self.connection, out, now_ns);
     }
@@ -151,7 +151,7 @@ pub const Server = struct {
     fn take(self: *Server, event: server.Event, answerer: Answerer) void {
         switch (event) {
             .request => |request| self.answer(request, answerer),
-            .writable => self.write_owed(),
+            .writable => self.write_pending(),
             // The server reads each request whole before it answers, so colibri closes no
             // write side early (its decision 160), and memory has no socket to shut down.
             .body, .trailers, .finished, .send, .half_close, .close, .ended, .closed => {},
@@ -167,36 +167,36 @@ pub const Server = struct {
             self.held += 1;
             return;
         }
-        const owed = for (&self.owed) |*slot| {
+        const pending = for (&self.pending) |*slot| {
             if (!slot.live) break slot;
         } else return;
-        const len = answerer.answer(answerer.context, query, &owed.content) orelse return;
+        const len = answerer.answer(answerer.context, query, &pending.content) orelse return;
         if (!respond_head(&self.endpoint, request.id, self.script, len)) return;
-        owed.live = true;
-        owed.id = request.id;
-        owed.len = len;
-        owed.written = 0;
-        self.write_owed();
+        pending.live = true;
+        pending.id = request.id;
+        pending.len = len;
+        pending.written = 0;
+        self.write_pending();
     }
 
     /// Writes as much of each answer's content as the connection takes. An answer whose content
     /// has all gone is answered.
-    fn write_owed(self: *Server) void {
-        for (&self.owed) |*owed| {
-            if (!owed.live) continue;
-            owed.written += write_content(&self.endpoint, owed.id, owed.content[owed.written..owed.len]) orelse {
-                owed.live = false;
+    fn write_pending(self: *Server) void {
+        for (&self.pending) |*pending| {
+            if (!pending.live) continue;
+            pending.written += write_content(&self.endpoint, pending.id, pending.content[pending.written..pending.len]) orelse {
+                pending.live = false;
                 continue;
             };
-            if (owed.written < owed.len) continue;
-            owed.live = false;
+            if (pending.written < pending.len) continue;
+            pending.live = false;
             self.answered += 1;
         }
     }
 };
 
-/// An answer whose head has gone, and the content that it still owes.
-const Owed = struct {
+/// An answer whose head has gone, and the content that it still has to send.
+const PendingResponse = struct {
     live: bool = false,
     id: server.RequestId = undefined,
     content: [core.limits.message_bytes_max]u8 = undefined,
@@ -211,7 +211,7 @@ fn write_content(endpoint: anytype, id: server.RequestId, content: []const u8) ?
     // Bounded: each pass writes an octet of the content, or stops.
     for (0..content.len + 1) |_| {
         written += endpoint.write_body(id, .{ .bytes = content[written..], .end = true }) catch |failure| switch (failure) {
-            // No room in the output, or no window (RFC 9113 §6.9): the request's `writable` says
+            // No space in the output, or no window (RFC 9113 §6.9): the request's `writable` says
             // when to write again.
             error.Blocked, error.NoSpaceLeft => return written,
             else => return null,
@@ -235,7 +235,7 @@ fn served(path: []const u8) bool {
 }
 
 /// Reads a request's query out of its target's `dns` parameter (RFC 8484 §4.1) into `record`, a
-/// server that keeps what it heard, and what the request's `accept` and `accept-encoding` asked for.
+/// server that keeps what it received, and what the request's `accept` and `accept-encoding` asked for.
 /// A request that the server does not serve gets its status from `endpoint`, and null; so does one
 /// whose target carries no query, with nothing.
 pub fn read_request(record: anytype, endpoint: anytype, request: server.Request) ?[]const u8 {

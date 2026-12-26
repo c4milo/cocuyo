@@ -52,7 +52,7 @@ pub const AddressInfo = struct {
     /// the search list itself (docs/design.md §5, §19 step 14).
     ttl_seconds: u32,
     /// Whether addresses may be missing: a family's answer was marked `truncated`, or the
-    /// addresses, or the hosts table's, filled the room.
+    /// addresses, or the hosts table's, filled the space.
     truncated: bool,
     /// One family answered and the other failed with this; null when both ended as asked.
     partial: ?core.Error,

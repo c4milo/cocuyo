@@ -27,7 +27,7 @@ const State = struct {
     /// The thread that sends. A callback that runs on it ran inside `ares_query_dnsrec`.
     sender: std.Thread.Id,
     done: std.atomic.Value(u32) = .init(0),
-    /// Whether the sender sleeps on `done` for room, so that a callback wakes it.
+    /// Whether the sender sleeps on `done` for space, so that a callback wakes it.
     sender_waits: std.atomic.Value(bool) = .init(false),
     failures: std.atomic.Value(u32) = .init(0),
     hits: std.atomic.Value(u32) = .init(0),
@@ -79,14 +79,14 @@ pub fn run(port: u16, schedule: Schedule, total: u32, record: Record, names: Nam
     };
 }
 
-/// Sends every lookup of the row when it is due and there is room for it, and returns the most
+/// Sends every lookup of the row when it is due and there is space for it, and returns the most
 /// that were out at once.
 fn send_row(channel: ?*c.ares_channel_t) error{CaresStalled}!u32 {
     var in_flight_peak: u32 = 0;
     for (0..state.total) |at| {
         const index: u32 = @intCast(at);
         const deadline = harness.now_ns() + @as(u64, constants.cares_wait_ms_max) * constants.ns_per_ms;
-        wait_for_room(index, deadline) catch |err| {
+        wait_for_space(index, deadline) catch |err| {
             std.debug.print("c-ares stalled: {d} of {d} answered, {d} sent\n", .{ state.done.load(.acquire), state.total, index });
             return err;
         };
@@ -114,9 +114,9 @@ fn wait_empty(channel: ?*c.ares_channel_t) error{CaresStalled}!void {
 /// it (docs/design.md §11), so the wait ends at `deadline_ns` like the queue's, and the row gives
 /// up. It sleeps on `done` until a callback wakes it. A spin took the CPU of c-ares's own thread
 /// when the two shared a core, as they do in the rivals' comparison (bench/rivals/README.md).
-fn wait_for_room(index: u32, deadline_ns: u64) error{CaresStalled}!void {
+fn wait_for_space(index: u32, deadline_ns: u64) error{CaresStalled}!void {
     const io = std.Io.Threaded.global_single_threaded.io();
-    // Bounded by `deadline_ns`: each pass either finds room, ends the row, or sleeps until then.
+    // Bounded by `deadline_ns`: each pass either finds space, ends the row, or sleeps until then.
     while (true) {
         state.sender_waits.store(true, .seq_cst);
         const done = state.done.load(.seq_cst);
@@ -186,10 +186,10 @@ fn on_answer(arg: ?*anyopaque, status: c.ares_status_t, timeouts: usize, record:
 
 const testing = std.testing;
 
-test "a lookup waits for room while the most are out, and the row gives up at the deadline" {
+test "a lookup waits for space while the most are out, and the row gives up at the deadline" {
     state = .{ .schedule = .{ .period_ns = 0, .in_flight = 1 }, .begin_ns = 0, .total = 2, .record = undefined, .names = .distinct, .sender = std.Thread.getCurrentId() };
-    // Nothing out: there is room at once, whatever the deadline.
-    try wait_for_room(0, 0);
-    // One out and none ended: no room, and a deadline already passed ends the wait.
-    try testing.expectError(error.CaresStalled, wait_for_room(1, harness.now_ns()));
+    // Nothing out: there is space at once, whatever the deadline.
+    try wait_for_space(0, 0);
+    // One out and none ended: no space, and a deadline already passed ends the wait.
+    try testing.expectError(error.CaresStalled, wait_for_space(1, harness.now_ns()));
 }

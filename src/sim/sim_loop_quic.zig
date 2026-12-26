@@ -1,5 +1,5 @@
 //! What a scripted server does with a datagram of the twin's QUIC (docs/design.md §24): each item
-//! it carries is heard by the server's side of the connection, and what the server says goes back
+//! it carries is received by the server's side of the connection, and what the server says goes back
 //! as datagrams to the socket the datagram came from. Over TCP, as the twin's channel writes a TCP
 //! link's items, they come in frames on a connection to the server's HTTPS port, and go back as
 //! frames on it (sim_quic_stream.zig). Split from `sim_loop_perform.zig`, which routes a datagram
@@ -29,22 +29,22 @@ const quic_address = Network.server_quic_address;
 /// there, and otherwise the twin's QUIC. A server that is down says nothing, and neither does one
 /// whose table of connections is full.
 pub fn answer(loop: *Loop, socket: types.Descriptor, index: u8, bytes: []const u8) void {
-    if (network().responders[index]) |responder| return responder.hear(responder.context, socket, bytes, loop.now_ns);
+    if (network().responders[index]) |responder| return responder.on_receive(responder.context, socket, bytes, loop.now_ns);
     const script = &network().scripts[index];
     if (script.down) return;
     const entry = network().quic_peer(socket, index) orelse return;
-    hear_items(loop, .{ .entry = entry }, script, bytes);
+    receive_items(loop, .{ .entry = entry }, script, bytes);
 }
 
 /// The first whole frame of a client's TCP connection to the server's HTTPS port: its items
-/// heard as a datagram's are, and what the server says gone back as frames on the connection.
+/// received as a datagram's are, and what the server says gone back as frames on the connection.
 /// False when no whole frame is there yet.
 pub fn answer_stream(loop: *Loop, connection: *network_module.Connection) bool {
     const whole = quic_stream.unframe(connection.partial[0..connection.partial_len]) orelse return false;
     const script = &network().scripts[connection.server];
     if (!script.down) {
         if (network().quic_peer(connection.socket, connection.server)) |entry| {
-            hear_items(loop, .{ .entry = entry, .connection = connection }, script, whole.items);
+            receive_items(loop, .{ .entry = entry, .connection = connection }, script, whole.items);
         }
     }
     const rest = connection.partial_len - whole.len;
@@ -60,7 +60,7 @@ const Reply = struct {
     connection: ?*network_module.Connection = null,
 };
 
-/// Room for the items of one datagram or one frame, due at `due_ns`, and where it goes.
+/// Space for the items of one datagram or one frame, due at `due_ns`, and where it goes.
 const Out = struct {
     bytes: []u8,
     pending: ?*network_module.PendingDatagram,
@@ -68,15 +68,15 @@ const Out = struct {
     due_ns: u64,
 };
 
-/// Each item of `bytes`, heard by the server's side of the connection, and what it says said.
-fn hear_items(loop: *Loop, reply: Reply, script: *const server.Script, bytes: []const u8) void {
+/// Each item of `bytes`, received by the server's side of the connection, and what it says said.
+fn receive_items(loop: *Loop, reply: Reply, script: *const server.Script, bytes: []const u8) void {
     const entry = reply.entry;
     var at: usize = 0;
     var items: usize = 0;
     while (items < limits.quic_items_per_datagram_max and at < bytes.len) : (items += 1) {
         const read = quic.read_item(bytes[at..]) orelse return;
         at += read.len;
-        switch (entry.peer.hear(&script.quic, read.item)) {
+        switch (entry.peer.receive(&script.quic, read.item)) {
             .steps => |steps| say_steps(loop, reply, script, steps.first, steps.second),
             .request => |request| answer_request(loop, reply, script, request.stream, request.bytes),
             .nothing => {},
@@ -90,7 +90,7 @@ fn say_steps(loop: *Loop, reply: Reply, script: *const server.Script, first: qui
     const out = queue(reply, loop.now_ns + script.delay_ns_min) orelse return;
     var len = write_step(reply.entry, script, first, out.bytes);
     if (second) |kind| len += write_step(reply.entry, script, kind, out.bytes[len..]);
-    said(out, len);
+    append(out, len);
 }
 
 /// One step as an item: the handshake's end names the protocol it ends on.
@@ -108,7 +108,7 @@ fn answer_request(loop: *Loop, reply: Reply, script: *const server.Script, strea
         .reset, .close => {
             const kind: quic.Kind = if (script.quic.instead == .reset) .reset else .closed;
             const out = queue(reply, loop.now_ns + script.delay_ns_min) orelse return;
-            said(out, quic.write_item(.{ .kind = kind, .stream = stream }, out.bytes));
+            append(out, quic.write_item(.{ .kind = kind, .stream = stream }, out.bytes));
             return;
         },
     }
@@ -116,13 +116,13 @@ fn answer_request(loop: *Loop, reply: Reply, script: *const server.Script, strea
     // A request carries one message after its prefix (RFC 9250 §4.2); the twin answers no other.
     if (bytes.len < prefix or wire.message_len(bytes[0..prefix]) != bytes.len - prefix) return;
     var message: [limits.quic_datagram_bytes_max]u8 = undefined;
-    const room = message[prefix .. message.len - constants.quic_item_header_bytes];
+    const space = message[prefix .. message.len - constants.quic_item_header_bytes];
     const from = quic_address(entry.server);
-    const answered = server.respond(script, &from, bytes[prefix..], true, perform.draw(loop), room) orelse return;
+    const answered = server.respond(script, &from, bytes[prefix..], true, perform.draw(loop), space) orelse return;
     const len = prefix + answered.len;
     malform(script, message[0..len]);
     const out = queue(reply, loop.now_ns + answered.delay_ns) orelse return;
-    said(out, quic.write_item(.{ .kind = .answer, .stream = stream, .bytes = message[0..len] }, out.bytes));
+    append(out, quic.write_item(.{ .kind = .answer, .stream = stream, .bytes = message[0..len] }, out.bytes));
 }
 
 /// Writes the prefix, and breaks the answer as the script says: a prefix one octet short of the
@@ -140,15 +140,15 @@ fn malform(script: *const server.Script, message: []u8) void {
     }
 }
 
-/// Room for what the server says next, due at `due_ns`: a datagram to the connection's socket, or
+/// Space for what the server says next, due at `due_ns`: a datagram to the connection's socket, or
 /// a frame on its TCP connection. Null when the network holds as many datagrams as it can, or the
 /// connection as many octets, which is a drop.
 fn queue(reply: Reply, due_ns: u64) ?Out {
     if (reply.connection) |connection| {
         const prefix = quic_stream.prefix_bytes;
         if (connection.inbound.len - connection.inbound_len < limits.quic_frame_bytes_max) return null;
-        const room = connection.inbound[connection.inbound_len + prefix ..][0..limits.quic_datagram_bytes_max];
-        return .{ .bytes = room, .pending = null, .connection = connection, .due_ns = due_ns };
+        const space = connection.inbound[connection.inbound_len + prefix ..][0..limits.quic_datagram_bytes_max];
+        return .{ .bytes = space, .pending = null, .connection = connection, .due_ns = due_ns };
     }
     const pending = network().queue_datagram() orelse return null;
     pending.socket = reply.entry.socket;
@@ -161,7 +161,7 @@ fn queue(reply: Reply, due_ns: u64) ?Out {
 
 /// `len` octets of items were written into `out`: the datagram holds them, or the frame is
 /// written on the connection, readable once its delay has passed.
-fn said(out: Out, len: usize) void {
+fn append(out: Out, len: usize) void {
     assert(len <= out.bytes.len);
     if (out.pending) |pending| {
         pending.len = @intCast(len);

@@ -83,7 +83,7 @@ const skipped_prefix = "debug.";
 const probe_prefix = "fill_probe.";
 
 /// The most assembly one target's probe compiles to. Stripped of debug information, one target's
-/// ran to a few megabytes; this is room for a library ten times the size.
+/// ran to a few megabytes; this is space for a library ten times the size.
 const assembly_bytes_max: std.Io.Limit = .limited(256 * 1024 * 1024);
 
 const Function = struct {

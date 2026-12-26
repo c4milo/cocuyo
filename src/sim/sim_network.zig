@@ -87,7 +87,7 @@ pub const QuicPeer = struct {
 /// on nothing, so a test in `io/` brings colibri's server this way.
 pub const Responder = struct {
     context: *anyopaque,
-    hear: *const fn (context: *anyopaque, socket: Descriptor, bytes: []const u8, now_ns: u64) void,
+    on_receive: *const fn (context: *anyopaque, socket: Descriptor, bytes: []const u8, now_ns: u64) void,
     deadline: *const fn (context: *anyopaque) ?u64,
     expire: *const fn (context: *anyopaque, now_ns: u64) void,
 };
@@ -99,7 +99,7 @@ pub const Responder = struct {
 pub const StreamResponder = struct {
     context: *anyopaque,
     opened: *const fn (context: *anyopaque, socket: Descriptor) void,
-    hear: *const fn (context: *anyopaque, socket: Descriptor, bytes: []const u8, now_ns: u64) void,
+    on_receive: *const fn (context: *anyopaque, socket: Descriptor, bytes: []const u8, now_ns: u64) void,
 };
 
 pub const Network = struct {
@@ -121,8 +121,8 @@ pub const Network = struct {
     /// bytes and says no more. rotor's io_uring backend can end one this way, after 32 datagrams,
     /// as rotor's maintainers said and cocuyo did not measure. A test sets it to drive that end.
     multishot_deliveries_max: ?u32 = null,
-    /// The fatal alerts each scripted server heard from a client over TLS, which a test reads.
-    alerts_heard: [limits.servers_max]u32 = @splat(0),
+    /// The fatal alerts each scripted server received from a client over TLS, which a test reads.
+    alerts_received: [limits.servers_max]u32 = @splat(0),
 
     pub fn reset(self: *Network) void {
         self.* = .{};

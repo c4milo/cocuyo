@@ -35,7 +35,7 @@ pub const lossy_scripts = [servers]rotor.server.Script{
 pub const lossy_timeout_ns: u64 = 200_000_000;
 pub const lossy_step_ns: u64 = 1_000_000_000;
 
-/// Room for a scenario's generated names, and how a result folds into the trace: the address's
+/// Space for a scenario's generated names, and how a result folds into the trace: the address's
 /// last octet, shifted above the handle's index.
 pub const name_text_bytes: usize = 24;
 pub const trace_code_shift: u6 = 32;
@@ -140,7 +140,7 @@ pub const channel_read_ns: u64 = 1_000_000;
 pub const quic_servers_per_side: usize = 2;
 pub const quic_pump_max: usize = 64;
 
-/// The client's datagrams a colibri server drops before it hears any: its first Initial and the
+/// The client's datagrams a colibri server drops before it receives any: its first Initial and the
 /// one colibri sends again after its first probe timeout.
 pub const quic_datagrams_lost: usize = 2;
 

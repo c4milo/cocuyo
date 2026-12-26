@@ -34,7 +34,7 @@ pub const datagram_bytes_max: usize = 2048;
 pub const header_section_bytes_max: usize = 2048;
 
 /// The passes `next` takes at most: each takes octets of what the links read or says something, and
-/// what colibri says that the engine does not hear comes a bounded number of times, then one pass
+/// what colibri says that the engine does not receive comes a bounded number of times, then one pass
 /// says nothing. That is the version each of the two connections speaks, once for each, and the
 /// TCP connection's debt, once between two of the engine's sends (colibri's decision 125).
 pub const unheard_per_next_max: usize = 3;
@@ -61,9 +61,9 @@ pub const server_response_fields_max: usize = 4;
 /// The digits of a length the test server writes, at most: those of the largest `u64`.
 pub const server_length_digits_max: usize = 20;
 
-/// The longest value the test server keeps of what it heard (`io_doh_channel_server.zig`).
+/// The longest value the test server keeps of what it received (`io_doh_channel_server.zig`).
 /// Chosen, not measured.
-pub const server_heard_bytes_max: usize = 64;
+pub const server_captured_bytes_max: usize = 64;
 
 /// The events the test server reads for one input at most (`io_doh_channel_server.zig`): each
 /// takes octets of the input, or reports one of a request's events or the connection's.
@@ -71,7 +71,7 @@ pub const server_events_per_input_max: usize = stream_bytes_max + 1;
 
 /// The answers that the test server holds at once while their content goes out
 /// (`io_doh_channel_server.zig`): one for each request that a test has in flight.
-pub const server_owed_max: usize = 2;
+pub const server_pending_max: usize = 2;
 
 /// The connections the test server over QUIC holds at once (`io_doh_channel_server_quic.zig`): a
 /// test's channel, and the one after it.
@@ -89,7 +89,7 @@ pub const server_response_bytes_max: usize = 131_072;
 /// (`io_doh_channel_server_raw.zig`).
 pub const server_request_bytes_max: usize = 4096;
 
-/// Room for a ClientHello at its longest: a post-quantum key share, a ticket and a cookie.
+/// Space for a ClientHello at its longest: a post-quantum key share, a ticket and a cookie.
 pub const hello_bytes_max: usize = 4096;
 
 // A constant with no type is a `comptime_int`, which takes the type of a narrow runtime value it

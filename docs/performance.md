@@ -63,7 +63,7 @@ runs from when it was due to its result. A row reports:
 - the median, the 99th and the 99.9th percentile, and the slowest lookup, from 20,000 a row, which
   put the 99.9th percentile at the twentieth slowest;
 - how late the 99th percentile of lookups went out: the driver's part of the latency, from the
-  timer that woke it or a wait for room;
+  timer that woke it or a wait for space;
 - the most out at once, and the failures;
 - the system calls and context switches of the stack's process per lookup, which the responder's
   own process keeps out of. macOS counts both. Linux counts system calls only for a tracer, which

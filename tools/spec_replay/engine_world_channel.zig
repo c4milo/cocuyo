@@ -23,7 +23,7 @@ pub fn step(self: anytype, parts: *std.mem.SplitIterator(u8, .scalar)) Error!voi
         .answer = std.mem.eql(u8, parts.next() orelse "", "answer"),
     };
     const link: world_module.Channel.Link = if (named % 2 == 0) .quic else .tcp;
-    const said: rotor.channel.Step = if (std.mem.eql(u8, name, "open"))
+    const channel_step: rotor.channel.Step = if (std.mem.eql(u8, name, "open"))
         .{ .open = link }
     else if (std.mem.eql(u8, name, "close"))
         .{ .close = link }
@@ -39,11 +39,11 @@ pub fn step(self: anytype, parts: *std.mem.SplitIterator(u8, .scalar)) Error!voi
         .closed
     else
         return error.Malformed;
-    const server = switch (said) {
+    const server = switch (channel_step) {
         .open, .close, .octets, .ticket => named / 2,
         else => named,
     };
-    self.engine.doh.slots[server].channel.say(said, self.now_ns);
+    self.engine.doh.slots[server].channel.say(channel_step, self.now_ns);
     try world_module.fire_timer(self);
 }
 

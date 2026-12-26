@@ -19,7 +19,7 @@ const validation = @import("validation");
 /// a build that names this module fails to compile, as it did over colibri's `dnssec`.
 const chapulin = crypto.dnssec;
 
-/// The room `Hash.final` writes into: the longest digest chapulin computes.
+/// The space `Hash.final` writes into: the longest digest chapulin computes.
 const digest_bytes_max: usize = crypto.tls.c.CH_DNSSEC_DIGEST_MAX;
 
 pub const Chapulin = struct {

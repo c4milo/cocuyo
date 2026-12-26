@@ -120,7 +120,7 @@ pub fn Pool(comptime slots: usize) type {
 
 /// Whether the engine's lookups go as requests: every server is DoQ or DoH (docs/design.md §22,
 /// §23).
-pub fn speaks(self: anytype) bool {
+pub fn sends_requests(self: anytype) bool {
     return self.config.sends_requests();
 }
 
@@ -136,7 +136,7 @@ pub fn take(self: anytype, index: usize, send: anytype, now_ns: u64) void {
 }
 
 /// A free slot of the pool: the free list's top, after the oldest earlier request is cancelled by
-/// `cancel` when none is free (request rule 3). Its lookup hears `local` if its try is open, so no
+/// `cancel` when none is free (request rule 3). Its lookup receives `local` if its try is open, so no
 /// server failed. The pool holds a slot for each lookup at least, so an earlier request is there.
 pub fn claim(self: anytype, comptime cancel: anytype, now_ns: u64) u16 {
     if (self.request_pool.pop()) |at| return at;
@@ -213,7 +213,7 @@ pub fn free(self: anytype, at: usize) void {
 }
 
 /// Slot `index`'s request leaves its connection: out of the queue if it waits, and its stream
-/// cancelled if it has one, which the transport owes the server STOP_SENDING and a reset for
+/// cancelled if it has one, which the transport has to send the server STOP_SENDING and a reset for
 /// (request rule 6). The slot's bytes are free from here.
 pub fn drop(self: anytype, index: usize, now_ns: u64) void {
     const request = &self.requests[index];
@@ -232,7 +232,7 @@ pub fn drop(self: anytype, index: usize, now_ns: u64) void {
 }
 
 /// Every request whose try closed is cancelled: its lookup ended, moved to another name, was
-/// cancelled or released, or heard that try answered or failed. A deadline alone leaves the
+/// cancelled or released, or received that try answered or failed. A deadline alone leaves the
 /// request (request rule 6). The drive does this last, after every poll, so a lookup that asked
 /// again within the drive keeps its new request.
 pub fn cancel_left(self: anytype, now_ns: u64) void {
@@ -242,7 +242,7 @@ pub fn cancel_left(self: anytype, now_ns: u64) void {
     }
 }
 
-/// Request `index` failed, for `reason`: its lookup hears so if its try is open, once, since the
+/// Request `index` failed, for `reason`: its lookup learns it if its try is open, once, since the
 /// slot is free before anyone else could tell it (request rule 7).
 fn fail_one(self: anytype, index: usize, reason: cocuyo.Reason, now_ns: u64) void {
     const request = &self.requests[index];

@@ -116,7 +116,7 @@ pub fn on_request_failed(self: *Lookup, transaction: u16, reason: Reason, now_ns
 
 /// The connection to `server`, which the lookup is no longer on, failed: it closes each stream try
 /// open on it, and its server is the cause (`earlierFailed`). Such a connection was up, since a
-/// try went out on it, so it can only have closed. A driver that closed it itself, to make room
+/// try went out on it, so it can only have closed. A driver that closed it itself, to make space
 /// or at the last leave of a query's send, says `local`: no server took part, so no server failed
 /// and the cause stays (docs/design.md §19 step 13, the stream's rule 5).
 pub fn on_connection_failed(self: *Lookup, server: u8, reason: Reason, now_ns: u64) void {

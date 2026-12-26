@@ -309,7 +309,7 @@ fn run_match_rotating() void {
     doNotOptimizeAway(resolver.on_datagram(reply, servers[0].endpoint, now_ns));
 }
 
-// One whole lookup, minus the network: made, its query built, the send heard, the answer read.
+// One whole lookup, minus the network: made, its query built, the send received, the answer read.
 
 var round_question: cocuyo.Question = undefined;
 var lookup: Lookup = undefined;

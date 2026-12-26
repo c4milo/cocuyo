@@ -3,7 +3,7 @@
 const std = @import("std");
 const core_limits = @import("core").limits;
 
-/// The earlier tries one lookup keeps open for one name: each query it sent and has not heard back
+/// The earlier tries one lookup keeps open for one name: each query it sent and has no answer to yet
 /// from, after its deadline passed (docs/design.md §5, Tries kept open; §16 decision 66). A lookup
 /// sends one name at most `queries_per_transport_max` queries for each server and each of the two
 /// transports (RFC 9520 §3.1), so it never has more open than that.

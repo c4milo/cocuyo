@@ -86,10 +86,10 @@ pub const Connection = struct {
     const State = enum { idle, handshaking, up, closing, dead };
 
     state: State = .idle,
-    /// The items it has to send, oldest first, and whether it owes the server a datagram.
+    /// The items it has to send, oldest first, and whether it has to send the server a datagram.
     pending: [limits.quic_pending_bytes_max]u8 = undefined,
     pending_len: usize = 0,
-    owes: bool = false,
+    has_pending: bool = false,
     /// The datagram last received, and how far `next` has read it.
     inbound: [output_bytes_max]u8 = undefined,
     inbound_len: usize = 0,
@@ -148,15 +148,15 @@ pub const Connection = struct {
                 return self.lost();
             };
             self.inbound_at += read.len;
-            if (self.hear(read.item, out)) |said| return said;
+            if (self.handle_item(read.item, out)) |response| return response;
         }
         return null;
     }
 
-    fn hear(self: *Connection, item: Item, out: []u8) ?Next {
+    fn handle_item(self: *Connection, item: Item, out: []u8) ?Next {
         switch (item.kind) {
             .flight => self.add(.{ .kind = .flight_answer }),
-            .ping => self.owes = true,
+            .ping => self.has_pending = true,
             .done => {
                 if (self.state != .handshaking) return self.lost();
                 self.state = .up;
@@ -168,17 +168,17 @@ pub const Connection = struct {
                 return .refused;
             },
             .ticket => {
-                self.owes = true;
+                self.has_pending = true;
                 return .{ .ticket = .{} };
             },
             .answer => {
-                self.owes = true;
+                self.has_pending = true;
                 const copied = @min(item.bytes.len, out.len);
                 @memcpy(out[0..copied], item.bytes[0..copied]);
                 return .{ .answered = .{ .stream = item.stream, .len = item.bytes.len } };
             },
             .reset => {
-                self.owes = true;
+                self.has_pending = true;
                 return .{ .reset = item.stream };
             },
             .closed => return self.lost(),
@@ -189,13 +189,13 @@ pub const Connection = struct {
     }
 
     /// Opens a stream carrying `bytes[0..len]`, then FIN. Null when the items it holds leave no
-    /// room, which the engine reads as the server's credit run out.
+    /// space, which the engine reads as the server's credit run out.
     pub fn request(self: *Connection, bytes: []u8, len: usize) Error!?u64 {
         assert(self.state == .up);
         assert(len <= bytes.len);
         if (self.refuses_requests) return self.fail();
-        const room = self.pending.len - self.pending_len;
-        if (room < header_bytes + len + limits.quic_pending_reserve_bytes_min) return null;
+        const space = self.pending.len - self.pending_len;
+        if (space < header_bytes + len + limits.quic_pending_reserve_bytes_min) return null;
         const stream = self.next_stream;
         self.next_stream += constants.quic_stream_step;
         self.add(.{ .kind = .request, .stream = @intCast(stream), .bytes = bytes[0..len] });
@@ -207,11 +207,11 @@ pub const Connection = struct {
         self.add(.{ .kind = .stop_sending, .stream = @intCast(stream) });
     }
 
-    /// The next datagram it owes, as many whole items as fit, or nothing. One owed with nothing
+    /// The next datagram it has to send, as many whole items as fit, or nothing. One pending with nothing
     /// staged carries an acknowledgement.
     pub fn output(self: *Connection, out: []u8, now_ns: u64) usize {
         _ = now_ns;
-        if (!self.owes) return 0;
+        if (!self.has_pending) return 0;
         if (self.pending_len == 0) self.add(.{ .kind = .ack });
         var len: usize = 0;
         var items: usize = 0;
@@ -224,7 +224,7 @@ pub const Connection = struct {
         @memcpy(out[0..len], self.pending[0..len]);
         std.mem.copyForwards(u8, self.pending[0 .. self.pending_len - len], self.pending[len..self.pending_len]);
         self.pending_len -= len;
-        self.owes = self.pending_len > 0;
+        self.has_pending = self.pending_len > 0;
         return len;
     }
 
@@ -236,7 +236,7 @@ pub const Connection = struct {
         _ = now_ns;
         self.due_ns = null;
         switch (self.expiry) {
-            .retransmit => self.owes = true,
+            .retransmit => self.has_pending = true,
             .timeout => self.timed_out = true,
         }
     }
@@ -260,7 +260,7 @@ pub const Connection = struct {
     fn add(self: *Connection, item: Item) void {
         assert(self.pending_len + header_bytes + item.bytes.len <= self.pending.len);
         self.pending_len += write_item(item, self.pending[self.pending_len..]);
-        self.owes = true;
+        self.has_pending = true;
     }
 
     fn lost(self: *Connection) Next {
@@ -320,13 +320,13 @@ test "a hello, a flight, and the handshake's end on the offered protocol, then a
     var peer: Peer = .{};
     const behaviour: Behaviour = .{ .flights = 1, .tickets = true };
     const hello = read_item(out[0..client.output(&out, 0)]).?.item;
-    try testing.expectEqual(Kind.flight, peer.hear(&behaviour, hello).steps.first);
+    try testing.expectEqual(Kind.flight, peer.receive(&behaviour, hello).steps.first);
     var scratch: [Connection.output_bytes_max]u8 = undefined;
     try client.receive(datagram_of(&.{.{ .kind = .flight }}, &scratch), 0);
     try testing.expectEqual(@as(?Connection.Next, null), client.next(&.{}));
-    const heard = peer.hear(&behaviour, read_item(out[0..client.output(&out, 0)]).?.item);
-    try testing.expectEqual(Kind.done, heard.steps.first);
-    try testing.expectEqual(@as(?Kind, .ticket), heard.steps.second);
+    const reaction = peer.receive(&behaviour, read_item(out[0..client.output(&out, 0)]).?.item);
+    try testing.expectEqual(Kind.done, reaction.steps.first);
+    try testing.expectEqual(@as(?Kind, .ticket), reaction.steps.second);
     try client.receive(datagram_of(&.{ .{ .kind = .done, .bytes = peer.negotiated(&behaviour) }, .{ .kind = .ticket } }, &scratch), 0);
     try testing.expectEqualStrings("doq", client.next(&.{}).?.up);
     try testing.expect(client.next(&.{}).? == .ticket);
@@ -342,8 +342,8 @@ test "a stream carries its request to the server, and its answer back by the str
     var out: [Connection.output_bytes_max]u8 = undefined;
     var peer: Peer = .{ .up = true };
     const sent = out[0..client.output(&out, 0)];
-    const heard = peer.hear(&.{}, read_item(sent).?.item);
-    try testing.expectEqualSlices(u8, &bytes, heard.request.bytes);
+    const reaction = peer.receive(&.{}, read_item(sent).?.item);
+    try testing.expectEqualSlices(u8, &bytes, reaction.request.bytes);
     var scratch: [Connection.output_bytes_max]u8 = undefined;
     try client.receive(datagram_of(&.{.{ .kind = .answer, .stream = 4, .bytes = "answer" }}, &scratch), 0);
     var answer: [3]u8 = undefined;

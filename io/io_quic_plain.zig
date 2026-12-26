@@ -50,11 +50,11 @@ pub const Session = struct {
     offered_len: usize = 0,
     selected: [limits.plain_alpn_bytes_max]u8 = undefined,
     selected_len: ?usize = null,
-    /// What each level owes the peer, and what it has read and not yet framed whole.
-    owed: [levels][limits.plain_level_bytes_max]u8 = undefined,
-    owed_len: [levels]usize = @splat(0),
-    heard: [levels][limits.plain_level_bytes_max]u8 = undefined,
-    heard_len: [levels]usize = @splat(0),
+    /// What each level has to send the peer, and what it has read and not yet framed whole.
+    unsent: [levels][limits.plain_level_bytes_max]u8 = undefined,
+    unsent_len: [levels]usize = @splat(0),
+    received: [levels][limits.plain_level_bytes_max]u8 = undefined,
+    received_len: [levels]usize = @splat(0),
     started: bool = false,
     complete: bool = false,
     alert: ?tls.Alert = null,
@@ -90,22 +90,22 @@ pub const Session = struct {
         return @ptrCast(@alignCast(context));
     }
 
-    fn owe(session: *Session, level: Level, message: Message, body: []const []const u8) void {
-        const owed = &session.owed[@intFromEnum(level)];
-        var at = session.owed_len[@intFromEnum(level)];
+    fn queue_message(session: *Session, level: Level, message: Message, body: []const []const u8) void {
+        const unsent = &session.unsent[@intFromEnum(level)];
+        var at = session.unsent_len[@intFromEnum(level)];
         var len: usize = 0;
         for (body) |part| len += part.len;
-        // A side owes each of its messages once, whatever the peer sends: `hear_as_client` and
-        // `hear_as_server` refuse the message that would owe one again.
-        assert(at + frame_bytes + len <= owed.len);
-        owed[at] = @intFromEnum(message);
-        std.mem.writeInt(u24, owed[at + 1 ..][0..length_bytes], @intCast(len), .big);
+        // A side has to send each of its messages once, whatever the peer sends: `receive_as_client` and
+        // `receive_as_server` refuse the message that would owe one again.
+        assert(at + frame_bytes + len <= unsent.len);
+        unsent[at] = @intFromEnum(message);
+        std.mem.writeInt(u24, unsent[at + 1 ..][0..length_bytes], @intCast(len), .big);
         at += frame_bytes;
         for (body) |part| {
-            @memcpy(owed[at..][0..part.len], part);
+            @memcpy(unsent[at..][0..part.len], part);
             at += part.len;
         }
-        session.owed_len[@intFromEnum(level)] = at;
+        session.unsent_len[@intFromEnum(level)] = at;
     }
 
     fn open_keys(session: *Session, level: Level) void {
@@ -118,14 +118,14 @@ pub const Session = struct {
     }
 
     /// One whole message at `level`, as this side's script reads it.
-    fn hear(session: *Session, level: Level, message: Message, body: []const u8) tls.quic_provider.ProvideError!void {
+    fn receive(session: *Session, level: Level, message: Message, body: []const u8) tls.quic_provider.ProvideError!void {
         switch (session.role) {
-            .client => try session.hear_as_client(level, message, body),
-            .server => try session.hear_as_server(level, message, body),
+            .client => try session.receive_as_client(level, message, body),
+            .server => try session.receive_as_server(level, message, body),
         }
     }
 
-    fn hear_as_client(session: *Session, level: Level, message: Message, body: []const u8) tls.quic_provider.ProvideError!void {
+    fn receive_as_client(session: *Session, level: Level, message: Message, body: []const u8) tls.quic_provider.ProvideError!void {
         switch (message) {
             .server_hello => {
                 if (level != .initial) return error.WrongLevel;
@@ -138,20 +138,20 @@ pub const Session = struct {
             .finished => {
                 if (level != .handshake or session.selected_len == null) return session.fail(.unexpected_message);
                 // RFC 9846 §4: a message out of its order ends the handshake with this alert. A
-                // second Finished is one, and each owes a Finished: the peer chooses how many come.
+                // second Finished is one, and each has to send a Finished: the peer chooses how many come.
                 if (keys_available(session, .application, .read)) return session.fail(.unexpected_message);
-                session.owe(.handshake, .finished, &.{});
+                session.queue_message(.handshake, .finished, &.{});
                 session.open_keys(.application);
             },
             .client_hello => return session.fail(.unexpected_message),
         }
     }
 
-    fn hear_as_server(session: *Session, level: Level, message: Message, body: []const u8) tls.quic_provider.ProvideError!void {
+    fn receive_as_server(session: *Session, level: Level, message: Message, body: []const u8) tls.quic_provider.ProvideError!void {
         switch (message) {
             .client_hello => {
                 if (level != .initial) return error.WrongLevel;
-                // RFC 9846 §4, as for a client's second Finished: each hello owes a whole flight.
+                // RFC 9846 §4, as for a client's second Finished: each hello has to send a whole flight.
                 if (session.selected_len != null) return session.fail(.unexpected_message);
                 try session.take_extensions(body);
                 if (session.other) {
@@ -159,11 +159,11 @@ pub const Session = struct {
                     session.selected_len = other_protocol.len;
                 }
                 const alpn = session.selected[0..session.selected_len.?];
-                session.owe(.initial, .server_hello, &.{});
+                session.queue_message(.initial, .server_hello, &.{});
                 session.open_keys(.handshake);
                 const alpn_len = [_]u8{@intCast(alpn.len)};
-                session.owe(.handshake, .encrypted_extensions, &.{ &alpn_len, alpn, session.params[0..session.params_len] });
-                session.owe(.handshake, .finished, &.{});
+                session.queue_message(.handshake, .encrypted_extensions, &.{ &alpn_len, alpn, session.params[0..session.params_len] });
+                session.queue_message(.handshake, .finished, &.{});
             },
             .finished => {
                 if (level != .handshake) return error.WrongLevel;
@@ -214,7 +214,7 @@ fn set_transport_params(context: *anyopaque, body: []const u8) tls.quic_provider
     session.started = true;
     if (session.role == .server) return;
     const alpn_len = [_]u8{@intCast(session.offered_len)};
-    session.owe(.initial, .client_hello, &.{ &alpn_len, session.offered[0..session.offered_len], body });
+    session.queue_message(.initial, .client_hello, &.{ &alpn_len, session.offered[0..session.offered_len], body });
 }
 
 fn peer_transport_params(context: *const anyopaque) ?[]const u8 {
@@ -225,32 +225,32 @@ fn peer_transport_params(context: *const anyopaque) ?[]const u8 {
 
 fn provide_handshake(context: *anyopaque, level: Level, data: []const u8) tls.quic_provider.ProvideError!void {
     const session = Session.of(context);
-    const heard = &session.heard[@intFromEnum(level)];
-    const len = &session.heard_len[@intFromEnum(level)];
-    if (len.* + data.len > heard.len) return error.NoSpaceLeft;
-    @memcpy(heard[len.*..][0..data.len], data);
+    const received = &session.received[@intFromEnum(level)];
+    const len = &session.received_len[@intFromEnum(level)];
+    if (len.* + data.len > received.len) return error.NoSpaceLeft;
+    @memcpy(received[len.*..][0..data.len], data);
     len.* += data.len;
     var messages: usize = 0;
     while (messages < limits.plain_level_bytes_max / frame_bytes and len.* >= frame_bytes) : (messages += 1) {
         // `usize`, not the `u24` the length is read as: with the frame's four octets a length of
         // 2^24 - 4 or more passes twenty-four bits.
-        const body_len: usize = std.mem.readInt(u24, heard[1..][0..length_bytes], .big);
+        const body_len: usize = std.mem.readInt(u24, received[1..][0..length_bytes], .big);
         if (len.* < frame_bytes + body_len) return;
-        const message = std.enums.fromInt(Message, heard[0]) orelse return session.fail(.unexpected_message);
-        try session.hear(level, message, heard[frame_bytes..][0..body_len]);
+        const message = std.enums.fromInt(Message, received[0]) orelse return session.fail(.unexpected_message);
+        try session.receive(level, message, received[frame_bytes..][0..body_len]);
         const whole = frame_bytes + body_len;
-        std.mem.copyForwards(u8, heard[0 .. len.* - whole], heard[whole..len.*]);
+        std.mem.copyForwards(u8, received[0 .. len.* - whole], received[whole..len.*]);
         len.* -= whole;
     }
 }
 
 fn write_handshake(context: *anyopaque, level: Level, output: []u8) tls.quic_provider.WriteError!usize {
     const session = Session.of(context);
-    const owed = &session.owed[@intFromEnum(level)];
-    const len = &session.owed_len[@intFromEnum(level)];
+    const unsent = &session.unsent[@intFromEnum(level)];
+    const len = &session.unsent_len[@intFromEnum(level)];
     const written = @min(len.*, output.len);
-    @memcpy(output[0..written], owed[0..written]);
-    std.mem.copyForwards(u8, owed[0 .. len.* - written], owed[written..len.*]);
+    @memcpy(output[0..written], unsent[0..written]);
+    std.mem.copyForwards(u8, unsent[0 .. len.* - written], unsent[written..len.*]);
     len.* -= written;
     // A client's handshake completes when it has sent its Finished, having read the server's
     // (RFC 9001 §4.1.1).
@@ -439,7 +439,7 @@ test "a message as long as three octets can say is waited for, and nothing is re
         frame[0] = @intFromEnum(Message.server_hello);
         std.mem.writeInt(u24, frame[1..][0..length_bytes], body_len, .big);
         try session.provider().provide_handshake(.initial, &frame);
-        try testing.expectEqual(@as(usize, frame_bytes), session.heard_len[@intFromEnum(Level.initial)]);
+        try testing.expectEqual(@as(usize, frame_bytes), session.received_len[@intFromEnum(Level.initial)]);
         try testing.expectEqual(@as(?tls.Alert, null), session.alert);
         try testing.expect(!keys_available(&session, .handshake, .read));
     }
@@ -448,16 +448,16 @@ test "a message as long as three octets can say is waited for, and nothing is re
 /// A Finished, which has no body.
 const finished = [_]u8{ @intFromEnum(Message.finished), 0, 0, 0 };
 
-test "a client refuses a second Finished, and owes one of its own" {
-    // Each Finished a client hears owes one, and the peer chooses how many come.
+test "a client refuses a second Finished, and has to send one of its own" {
+    // Each Finished a client receives has to send one, and the peer chooses how many come.
     var session = try started_client();
     const extensions = [_]u8{ @intFromEnum(Message.encrypted_extensions), 0, 0, 4, 3, 'd', 'o', 'q' };
     try session.provider().provide_handshake(.handshake, &(extensions ++ finished));
-    const owed = session.owed_len[@intFromEnum(Level.handshake)];
-    try testing.expectEqual(@as(usize, frame_bytes), owed);
+    const unsent = session.unsent_len[@intFromEnum(Level.handshake)];
+    try testing.expectEqual(@as(usize, frame_bytes), unsent);
     try testing.expectError(error.TlsFailed, session.provider().provide_handshake(.handshake, &finished));
     try testing.expectEqual(@as(?tls.Alert, .unexpected_message), session.alert);
-    try testing.expectEqual(owed, session.owed_len[@intFromEnum(Level.handshake)]);
+    try testing.expectEqual(unsent, session.unsent_len[@intFromEnum(Level.handshake)]);
 }
 
 test "a server refuses a second ClientHello, and its flight at its longest fits a level" {
@@ -471,11 +471,11 @@ test "a server refuses a second ClientHello, and its flight at its longest fits 
     hello[frame_bytes] = limits.plain_alpn_bytes_max;
     try session.provider().provide_handshake(.initial, &hello);
     // EncryptedExtensions as long as the hello, and a Finished.
-    const owed = session.owed_len;
-    try testing.expectEqual(@as(usize, hello.len + frame_bytes), owed[@intFromEnum(Level.handshake)]);
+    const unsent = session.unsent_len;
+    try testing.expectEqual(@as(usize, hello.len + frame_bytes), unsent[@intFromEnum(Level.handshake)]);
     try testing.expectError(error.TlsFailed, session.provider().provide_handshake(.initial, &hello));
     try testing.expectEqual(@as(?tls.Alert, .unexpected_message), session.alert);
-    try testing.expectEqual(owed, session.owed_len);
+    try testing.expectEqual(unsent, session.unsent_len);
 }
 
 test "the plain suite refuses a switch to QUIC version 2, so colibri drops a packet that asks for one" {

@@ -218,7 +218,7 @@ fn rdata_check(message: []const u8, record: *const record_codec.Record) ?[]const
 }
 
 /// The copy of docs/design.md §19 step 9 against the typed views: the copy never writes past the
-/// room it was given, and every view is run over what it wrote. A record of a type whose layout
+/// space it was given, and every view is run over what it wrote. A record of a type whose layout
 /// has no `rest` must read back through its view, because the two walk the same segments. The
 /// copy takes a `rest` as it is, so a view may refuse it, as long as it refuses within the rdata.
 fn copy_check(message: []const u8, record: *const record_codec.Record) ?[]const u8 {
@@ -319,7 +319,7 @@ fn records_check(message: []const u8, kind: core.Kind) ?[]const u8 {
     var collected: response_codec.Answers = undefined;
     var aliases: core.Aliases = .{};
     const outcome = response_codec.collect(message, &chain, kind, 0, &aliases, &collected) catch return null;
-    if (collected.count > core.limits.records_kept_max) return "more records were kept than there is room for";
+    if (collected.count > core.limits.records_kept_max) return "more records were kept than there is space for";
     if ((outcome == .answered) != (collected.count > 0)) return "an answer and a count disagree";
     if (collected.records().used > core.limits.rdata_bytes_max) return "the rdata buffer overflowed";
     var index: usize = 0;
@@ -346,7 +346,7 @@ fn response_check(message: []const u8) ?[]const u8 {
     var collected: response_codec.Answers = response_codec.Answers.init(.a);
     var aliases: core.Aliases = .{};
     const outcome = response_codec.collect(message, &chain, .a, 0, &aliases, &collected) catch return null;
-    if (collected.count > core.limits.addresses_max) return "more addresses were collected than there is room for";
+    if (collected.count > core.limits.addresses_max) return "more addresses were collected than there is space for";
     if (outcome == .answered and collected.count == 0) return "an answer was reported with nothing collected";
     if (outcome != .answered and collected.count != 0) return "records were collected without an answer";
     if (chain.len < 1) return "the chain name is not a name";

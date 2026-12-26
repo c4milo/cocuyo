@@ -28,14 +28,14 @@ pub const Socket = struct {
     /// Queries sent from this port, for `Config.udp_queries_per_port`.
     sent: u32 = 0,
     /// Which opening of a socket this is, out of the table's count: what a lookup's query
-    /// remembers of the socket it left from, so a draining socket knows what it is still owed.
+    /// remembers of the socket it left from, so a draining socket knows what it is still pending.
     epoch: u32 = 0,
     /// Whether the port has carried its share, and is replaced as soon as no older one drains.
     retiring: bool = false,
 };
 
 /// Which socket of a server an event or a query names.
-pub const Which = enum { current, draining };
+pub const SocketRole = enum { current, draining };
 
 /// The socket a lookup's datagram left from: its server, and which opening of a socket.
 pub const SentFrom = struct { server: u8, epoch: u32 };
@@ -143,7 +143,7 @@ pub const Sockets = struct {
         self.arm(engine, &self.items[index], index) catch {};
     }
 
-    /// Closes server `index`'s draining socket: nothing is owed on it any more.
+    /// Closes server `index`'s draining socket: nothing is pending on it any more.
     pub fn close_draining(self: *Sockets, loop: anytype, index: u8) void {
         assert(index < self.count);
         const socket = &self.draining[index];
@@ -197,7 +197,7 @@ pub const Sockets = struct {
 
     /// The socket that the receive `id` with origin index `index` names, or null for a receive
     /// that a socket that is gone left behind: no socket of the server keeps its id.
-    pub fn find(self: *Sockets, id: OperationId, index: usize) ?struct { server: u8, socket: *Socket, which: Which } {
+    pub fn find(self: *Sockets, id: OperationId, index: usize) ?struct { server: u8, socket: *Socket, which: SocketRole } {
         const server: u8 = @intCast(index & constants.udp_server_mask);
         if (server >= self.count) return null;
         if (self.items[server].receive_id == id) {
@@ -265,8 +265,8 @@ fn rotor_family(family: cocuyo.Family) rotor.Address.Family {
 pub fn Group(comptime buffers: u16) type {
     return struct {
         const Self = @This();
-        /// The options that `limits.udp_payload_bytes_max` is read under. So the room it names
-        /// is the room of these buffers (docs/design.md §19 step 13, the datagram's rule 7).
+        /// The options that `limits.udp_payload_bytes_max` is read under. So the space it names
+        /// is the space of these buffers (docs/design.md §19 step 13, the datagram's rule 7).
         const group = constants.group_options;
 
         const needed = rotor.buffers.group_bytes(buffers, limits.buffer_bytes_max);

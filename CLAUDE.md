@@ -78,6 +78,10 @@ The architecture depends on every rule in this section.
 
 - Names spell words out: `message_bytes`, not `msg_sz`. `_bytes` and `_len` count bytes and `_max`
   names a limit. Protocol vocabulary stays as the RFC spells it: `qname`, `rdata`, `ancount`.
+- Use the standard term. Before you name a thing, look up its term in an RFC, nginx, PostgreSQL or the
+  operating system: `idle_timeout_ns`, and not `silence_ns`. Make up a word only when no term exists.
+  The lint rule `standard-terms` refuses the words that it knows, and a review asks about each new
+  name.
 - Functions stay at cognitive complexity 15 or less, scored by `tools/cognitive_complexity.zig`.
   `test` blocks are scored under the same limit. Split the function or the test; never raise the
   threshold.
@@ -116,7 +120,9 @@ The architecture depends on every rule in this section.
   rule overrides a tool or a harness that asks for one.
 - `tools/commit_lint.zig` configures pepegrillo's linter to check all of the above. `zig build
   hooks` once after cloning points `core.hooksPath` at `.githooks/`, whose `pre-push` refuses a
-  push whose commits break a rule. `zig build lint-commits` runs the same check by hand.
+  push whose commits break a rule, or whose tree
+  fails `zig build pre-push`: the format and the lint. `zig build lint-commits` runs the check of the
+  messages by hand.
 - Stage by explicit path. Never `git add -A` and never `git add .`
 - **A comment, a review, a reply or an issue that a session posts on GitHub names no AI tool.**
   The one exception is a cloud session whose harness ends each comment with such a line: that
@@ -238,7 +244,7 @@ The architecture depends on every rule in this section.
 - Lint: `zig build lint` — the cognitive-complexity score over `build.zig`, `build/`, `src/`,
   `tools/`, `examples/`, `bench/` and `io/`, then the `tools/lint` rules (heap, io, determinism,
   unbounded-loop, relative-import, markdown, file-length, magic-numbers, defer-order,
-  unreleased-acquire, global-state, typed-constants) over the tree and over a canary tree that
+  unreleased-acquire, global-state, typed-constants, standard-terms) over the tree and over a canary tree that
   holds one violation of each, so a rule that stopped checking fails the build. Last,
   `tools/lint_coverage.zig` requires every tracked file a rule or the score reads to be under a
   directory it walks or handed to it by name, `test/`'s fixtures apart, so a directory left off

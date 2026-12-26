@@ -33,7 +33,7 @@ const Side = struct {
     network: *rotor.Network,
     entries: [fixtures.quic_servers_per_side]Entry = @splat(.{}),
     draws: u64 = 0,
-    /// Datagrams from the client dropped before any is heard, and what each connection's server
+    /// Datagrams from the client dropped before any is received, and what each connection's server
     /// does as its script says.
     drop_first: usize = 0,
     script: @FieldType(Server, "script") = .{},
@@ -43,11 +43,11 @@ const Side = struct {
     acks_lost: usize = 0,
 
     fn responder(side: *Side) rotor.Responder {
-        return .{ .context = side, .hear = hear, .deadline = deadline, .expire = expire };
+        return .{ .context = side, .on_receive = on_receive, .deadline = deadline, .expire = expire };
     }
 
-    fn hear(context: *anyopaque, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
-        side_hear(@as(*Side, @ptrCast(@alignCast(context))), socket, bytes, now_ns);
+    fn on_receive(context: *anyopaque, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
+        side_receive(@as(*Side, @ptrCast(@alignCast(context))), socket, bytes, now_ns);
     }
 
     fn deadline(context: *anyopaque) ?u64 {
@@ -63,7 +63,7 @@ const Side = struct {
     }
 };
 
-fn side_hear(side: *Side, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
+fn side_receive(side: *Side, socket: rotor.Descriptor, bytes: []const u8, now_ns: u64) void {
     if (side.drop_first > 0) {
         side.drop_first -= 1;
         return;
@@ -76,7 +76,7 @@ fn side_hear(side: *Side, socket: rotor.Descriptor, bytes: []const u8, now_ns: u
     pump(side, entry, now_ns, lose_acks);
 }
 
-/// The connection from `socket`, or a new one for a socket the side has not heard from.
+/// The connection from `socket`, or a new one for a socket the side has not received from.
 fn entry_of(side: *Side, socket: rotor.Descriptor) ?*Side.Entry {
     for (&side.entries) |*entry| {
         if (entry.socket == socket) return entry;
@@ -90,7 +90,7 @@ fn entry_of(side: *Side, socket: rotor.Descriptor) ?*Side.Entry {
     return null;
 }
 
-/// Sends what the server owes, each datagram after the scripted server's delay, and loses their
+/// Sends what the server has to send, each datagram after the scripted server's delay, and loses their
 /// ACK frames when `lose_acks` says so.
 fn pump(side: *Side, entry: *Side.Entry, now_ns: u64, lose_acks: bool) void {
     var datagram: [cocuyo_quic.limits.datagram_receive_bytes_max]u8 = undefined;
@@ -259,7 +259,7 @@ test "colibri resends the client's first datagrams when they are lost, through t
     try world.rig.deinit();
 }
 
-test "an idle connection to colibri's server closes with CONNECTION_CLOSE, which the server hears" {
+test "an idle connection to colibri's server closes with CONNECTION_CLOSE, which the server receives" {
     const world = try World.create(95, .{ .{}, .{} });
     defer world.free();
     _ = try world.rig.engine.start(&question("example.com."), world.rig.loop.now());
@@ -373,7 +373,7 @@ test "a request taken while an idle close is held back reopens the connection, t
 test "a request's bytes outlive its answer, and colibri sends them again until the server has them" {
     // The server's acknowledgement of the first query is lost and its answer arrives. colibri
     // sends the query again at its probe timeout (RFC 9000 §13.3, RFC 9002 §6.2.4), reading the
-    // bytes the answer has not freed. Freed, they would leave the range owed ahead of every
+    // bytes the answer has not freed. Freed, they would leave the range pending ahead of every
     // other stream's octets, and the second query would never go.
     const world = try World.create(99, .{ .{}, .{} });
     defer world.free();

@@ -28,6 +28,7 @@ const canary_rules = [_][]const u8{
     "unreleased-acquire",
     "global-state",
     "typed-constants",
+    "standard-terms",
 };
 
 /// The findings the canary must see beside each rule's name, where one rule checks more than one
@@ -52,6 +53,7 @@ const canary_source =
     \\const other = @import("/canary/other.zig");
     \\const canary_slots_max: usize = 4;
     \\var shared: u32 = 0;
+    \\threadlocal var silence_ns: u64 = 0;
     \\pub fn canary(allocator: std.mem.Allocator) !void {
     \\    _ = allocator;
     \\    _ = std.posix;

@@ -37,13 +37,13 @@ pub const QuicServer = struct {
     /// The datagram being read: the suite opens it in place.
     inbound: [limits.datagram_bytes_max]u8 = undefined,
     responses: [limits.server_responses_max]Response = @splat(.{}),
-    /// What it heard, which a test reads, as the TCP server keeps it.
+    /// What it received, which a test reads, as the TCP server keeps it.
     answered: usize = 0,
     held: usize = 0,
     query: [core.limits.message_bytes_max]u8 = undefined,
     query_len: usize = 0,
-    accept: tcp_server.Heard = .{},
-    accept_encoding: tcp_server.Heard = .{},
+    accept: tcp_server.CapturedField = .{},
+    accept_encoding: tcp_server.CapturedField = .{},
 
     pub fn init(self: *QuicServer, script: tcp_server.Script, unix_seconds: u64, now_ns: u64) !void {
         self.* = .{ .script = script };
@@ -59,7 +59,7 @@ pub const QuicServer = struct {
         self.read(.{ .datagram = .{ .bytes = self.inbound[0..bytes.len], .from = from } }, answerer, now_ns);
     }
 
-    /// The next datagram the server owes, written into `out`.
+    /// The next datagram the server has to send, written into `out`.
     pub fn send(self: *QuicServer, out: []u8, now_ns: u64) ?[]const u8 {
         const sent = self.endpoint.send_datagram(out, now_ns) orelse return null;
         return sent.bytes;

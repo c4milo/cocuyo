@@ -46,7 +46,7 @@ pub const Kept = response_answers.Kept;
 /// bound holds across a chain that spans several responses. `aliases`, when the caller keeps the
 /// chain, holds those CNAMEs' links, one for each hop, and gains a link for each CNAME this
 /// message moves the chain by (docs/design.md §5, The chain a lookup keeps). A link it has no
-/// room for is a chain past `cname_hops_max`, which is `ChainTooLong`. A caller that keeps no
+/// space for is a chain past `cname_hops_max`, which is `ChainTooLong`. A caller that keeps no
 /// chain passes null, and the loop's own bound holds the chain to the same length.
 pub fn collect(
     message: []const u8,
@@ -321,7 +321,7 @@ test "a response whose question count is not one is malformed" {
     try testing.expectError(Error.MalformedMessage, collect_from(&chaos, .a, &collected));
 }
 
-test "more records than there is room for are truncated, not dropped silently" {
+test "more records than there is space for are truncated, not dropped silently" {
     var collected: Answers = undefined;
     const outcome = try collect_from(&fixtures.answer_a_seventeen, .a, &collected);
     try testing.expectEqual(Outcome.answered, outcome);

@@ -50,7 +50,7 @@ fn consult_file(self: *AddressLookup) bool {
     const count = hosts.find(&self.question.name, if (mapping(self)) null else self.family, &found);
     if (count == 0) return false;
     for (found[0..count]) |address| keep(self, address);
-    // A table that fills the room may hold more: said the way an answer says it.
+    // A table that fills the space may hold more: said the way an answer says it.
     if (count == found.len) self.truncated = true;
     select_families(self);
     order_kept(self);
@@ -195,12 +195,12 @@ pub fn end_candidate(self: *AddressLookup) void {
     assert(self.a.ended and self.aaaa.ended);
     if (self.cancelled) return end_failed(self, core.Error.Canceled);
     if (self.a.answered or self.aaaa.answered) return finish_answered(self);
-    if (said_not_found(&self.a) or said_not_found(&self.aaaa)) return next_candidate(self);
+    if (is_not_found(&self.a) or is_not_found(&self.aaaa)) return next_candidate(self);
     if (hard_failure(self)) |failure| return end_failed_with(self, failure);
     next_candidate(self);
 }
 
-fn said_not_found(pending: *const Pending) bool {
+fn is_not_found(pending: *const Pending) bool {
     const failure = pending.failure orelse return false;
     return failure.err == core.Error.NameNotFound;
 }

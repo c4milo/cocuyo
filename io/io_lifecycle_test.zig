@@ -186,7 +186,7 @@ test "a source port that has carried its share is replaced at once, and the old 
     const result = try rig.until_result();
     try testing.expect(result.outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
-    // Nothing is owed on the old socket any more, so it is gone.
+    // Nothing is pending on the old socket any more, so it is gone.
     try testing.expect(!rig.engine.sockets.draining[0].open);
     // The new port answers as the old one did.
     _ = try rig.engine.start(&question("other.example."), rig.loop.now());
@@ -300,14 +300,14 @@ fn stream_of(engine: anytype) Stream {
     };
 }
 
-test "init takes a payload at the room of a datagram buffer, and refuses one octet more" {
+test "init takes a payload at the space of a datagram buffer, and refuses one octet more" {
     // "The requestor SHOULD place a value in this field that it can actually receive" (RFC 6891
     // §6.2.3). The engine receives into a buffer of its datagram group (docs/design.md §19 step
     // 13, the datagram's rule 7).
-    const room = io.limits.udp_payload_bytes_max;
+    const space = io.limits.udp_payload_bytes_max;
     var refused: Rig = .{};
     @memset(std.mem.asBytes(&refused.engine), fixtures.memory_mark);
-    const past: cocuyo.Config = .{ .servers = &.{}, .udp_payload_bytes = @intCast(room + 1) };
+    const past: cocuyo.Config = .{ .servers = &.{}, .udp_payload_bytes = @intCast(space + 1) };
     try testing.expectError(error.UdpPayloadTooLarge, refused.init(51, .{ .{}, .{} }, past));
     // The check came first: the engine's memory is as it was, and no group, buffer or socket is
     // taken.
@@ -317,18 +317,18 @@ test "init takes a payload at the room of a datagram buffer, and refuses one oct
     refused.loop.deinit();
 
     var rig: Rig = .{};
-    try rig.init(52, .{ .{}, .{} }, .{ .servers = &.{}, .udp_payload_bytes = @intCast(room) });
-    // The room is what a buffer of the loop's group holds, under the options the engine gave it.
+    try rig.init(52, .{ .{}, .{} }, .{ .servers = &.{}, .udp_payload_bytes = @intCast(space) });
+    // The space is what a buffer of the loop's group holds, under the options the engine gave it.
     const holds = rotor.datagram.payload_capacity(io.limits.buffer_bytes_max, rig.loop.group_options);
-    try testing.expectEqual(room, holds);
+    try testing.expectEqual(space, holds);
     const handle = try rig.engine.start(&question("example.com."), rig.loop.now());
-    try testing.expectEqual(@as(u16, @intCast(room)), try advertised(&rig.engine, handle));
+    try testing.expectEqual(@as(u16, @intCast(space)), try advertised(&rig.engine, handle));
     try testing.expect((try rig.until_result()).outcome == .answer);
     _ = rig.engine.take(rig.loop.now());
     try rig.deinit();
 }
 
-test "reinit refuses a payload one octet past the room, and the engine keeps what it held" {
+test "reinit refuses a payload one octet past the space, and the engine keeps what it held" {
     // The first server cuts each answer over UDP, so the lookup asks it again over a stream (RFC
     // 7766 §5). Then the stream stays up and idle beside the socket.
     var rig: Rig = .{};
@@ -363,7 +363,7 @@ test "reinit refuses a payload one octet past the room, and the engine keeps wha
     try testing.expectEqual(hit, rig.engine.take(rig.loop.now()).?.handle);
     _ = rig.engine.take(rig.loop.now());
 
-    // At the room the reinit takes the configuration, and its queries advertise the room.
+    // At the space the reinit takes the configuration, and its queries advertise the space.
     const at = advertising(&rig, io.limits.udp_payload_bytes_max);
     try rig.engine.reinit(&at, &rig.cache_memory, 55, rig.loop.now());
     try testing.expectEqual(at.udp_payload_bytes, rig.engine.config.udp_payload_bytes);
@@ -399,9 +399,9 @@ fn expect_reinit_waits(tls: bool, seed: u64) !void {
     const first = try rig.engine.start(&question("example.com."), rig.loop.now());
     const connection = &rig.engine.connections[0];
     try failing_test.until_query_in_flight(&rig);
-    const lent = io.tls.pending(&rig.engine, 0, connection.queue.first().?.end);
+    const borrowed = io.tls.pending(&rig.engine, 0, connection.queue.first().?.end);
     var sealed: [io.limits.tls_records_out_bytes_max]u8 = undefined;
-    @memcpy(sealed[0..lent.len], lent);
+    @memcpy(sealed[0..borrowed.len], borrowed);
     rig.engine.cancel_all(rig.loop.now());
     const cancelled = rig.engine.take(rig.loop.now()) orelse return error.NoResult;
     try testing.expectEqual(cocuyo.Error.Canceled, cancelled.outcome.failure.err);
@@ -422,7 +422,7 @@ fn expect_reinit_waits(tls: bool, seed: u64) !void {
     }
     // The octets the loop may still read are the ones it was lent, and the lookup still waits.
     try testing.expect(held != null and connection.state == .closed);
-    try testing.expectEqualSlices(u8, sealed[0..lent.len], lent);
+    try testing.expectEqualSlices(u8, sealed[0..borrowed.len], borrowed);
     try testing.expectEqual(@as(u16, 1), rig.engine.tcp_waiters);
     _ = rig.engine.apply(held.?, rig.loop.now());
     try testing.expect(connection.state == .connecting and connection.records_send == null);

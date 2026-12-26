@@ -82,9 +82,9 @@ test "a refused handshake says its alert, fails the connection, and the next ser
     try testing.expectEqual(@as(usize, 1), result.outcome.answer.addresses.len);
     try testing.expectEqual(@as(u8, 1), rig.engine.resolver.servers.failures(0));
     // The session's fatal alert reached the server that refused (RFC 9846 §6.2, TLS rule 4), and
-    // the next server heard none.
-    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_heard[0]);
-    try testing.expectEqual(@as(u32, 0), rig.loop.network().alerts_heard[1]);
+    // the next server received none.
+    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_received[0]);
+    try testing.expectEqual(@as(u32, 0), rig.loop.network().alerts_received[1]);
     // The refused connection freed its slot, which the next server's took.
     try testing.expect(up_to(&rig, 1));
     _ = rig.engine.take(rig.loop.now());
@@ -104,7 +104,7 @@ test "a lookup every server refused over TLS ends in AllServersFailed, not Timeo
 }
 
 test "a refused handshake is the handshake's cause, and names the server that refused it" {
-    // The lookup hears that a TLS connection is up only at the handshake's end (TLS rule 1), and a
+    // The lookup learns that a TLS connection is up only at the handshake's end (TLS rule 1), and a
     // refusal is the handshake's (docs/design.md §5, The cause of a failure). One pass, so the last
     // failure is the second server's own refusal, on a connection slot of its own.
     var rig: Rig = .{};
@@ -116,9 +116,9 @@ test "a refused handshake is the handshake's cause, and names the server that re
     const result = try rig.until_result();
     try testing.expectEqual(cocuyo.Error.AllServersFailed, result.outcome.failure.err);
     try testing.expectEqual(@as(?cocuyo.Cause, .{ .server_index = 1, .what = .{ .reason = .handshake } }), result.outcome.failure.cause);
-    // Both servers heard the session's fatal alert, so each refused a handshake of its own.
-    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_heard[0]);
-    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_heard[1]);
+    // Both servers received the session's fatal alert, so each refused a handshake of its own.
+    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_received[0]);
+    try testing.expectEqual(@as(u32, 1), rig.loop.network().alerts_received[1]);
     _ = rig.engine.take(rig.loop.now());
     try rig.deinit();
 }
@@ -240,7 +240,7 @@ test "a chunk that ends a record and starts the next keeps the connection up" {
     }
 }
 
-test "a record the session refuses leaves the rest of its chunk unread, and room for the next" {
+test "a record the session refuses leaves the rest of its chunk unread, and space for the next" {
     // The twin's session refuses a handshake record once up, and stages its alert. The connection
     // closes once the alert has gone, and reads nothing more meanwhile (TLS rules 4 and 5). The
     // rest of the chunk that ended the record leaves the buffer with it.
@@ -282,7 +282,7 @@ test "a record opens into the frame after a partial message at its longest" {
 
 test "a prefix in a record that says more than the connection assembles ends it after close_notify" {
     // That message is never whole, and the stream cannot be read past it (the stream's rule 11).
-    // The server drops every query, so the lookup waits until then, and hears the failure at once.
+    // The server drops every query, so the lookup waits until then, and receives the failure at once.
     // The peer is still there, so the session says close_notify, and the connection closes once
     // that has gone (TLS rule 5). It reads nothing more, so the record after it is not read. A
     // send the loop refuses fails the connection at once, and the rest of the chunk is not its.
@@ -410,7 +410,7 @@ test "a ticket is kept and spent, and a declined one is answered in full, counti
     _ = try rig.step(fixtures.wait_ns);
     try testing.expect(rig.engine.connections[0].state == .closed);
     // The next connection resumes, spending the ticket; the server declines it, and the
-    // connection opens again in full before the lookup hears anything (TLS rule 8).
+    // connection opens again in full before the lookup receives anything (TLS rule 8).
     _ = try rig.engine.start(&question("two.example."), rig.loop.now());
     try testing.expect(rig.engine.tls_tickets[0] == null);
     const result = try rig.until_result();

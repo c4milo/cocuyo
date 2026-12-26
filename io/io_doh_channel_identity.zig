@@ -33,7 +33,7 @@ pub const chain = [_][]const u8{@embedFile("testdata/identity.leaf.der")};
 pub const public_key: *const [tls.constants.protocol.p256_public_key_len]u8 = @embedFile("testdata/identity.pub");
 pub const private_key: *const [tls.constants.protocol.p256_private_key_len]u8 = @embedFile("testdata/identity.priv");
 /// The leaf's key as a server holds it: the scheme, then the scalar and the point, each at the
-/// start of its room (colibri's `tls.Key`).
+/// start of its space (colibri's `tls.Key`).
 pub const key: tls.Key = p256_key: {
     var filled: tls.Key = .{ .scheme = .ecdsa_secp256r1_sha256 };
     @memcpy(filled.private_key[0..private_key.len], private_key);

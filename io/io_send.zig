@@ -84,7 +84,7 @@ fn send_datagram(self: anytype, index: usize, server: cocuyo.Endpoint, bytes: []
         } },
     };
     if (operations.submit(self, .{ .kind = .udp_send, .index = index }, operation) != null) {
-        lend(self, index);
+        note_send_in_flight(self, index);
         self.sent_from[index] = .{ .server = slot, .epoch = self.sockets.epoch_of(slot) };
         kept_module.note_sent(self, index, slot, self.sockets.epoch_of(slot));
         _ = self.sockets.count_sent(slot, self.config.udp_queries_per_port);
@@ -94,7 +94,7 @@ fn send_datagram(self: anytype, index: usize, server: cocuyo.Endpoint, bytes: []
 }
 
 /// The send just submitted has the buffer until its final event, and speaks for this attempt.
-pub fn lend(self: anytype, index: usize) void {
+pub fn note_send_in_flight(self: anytype, index: usize) void {
     assert(!self.send_in_flight[index]);
     self.send_in_flight[index] = true;
     self.send_owner[index] = owner_of(self, index);
@@ -121,7 +121,7 @@ pub fn on_event(self: anytype, index: usize, event: rotor.Event, now_ns: u64) vo
     finish(self, index, went, now_ns);
 }
 
-/// The buffer comes back: the attempt that made the send hears whether it went, if `went` says
+/// The buffer comes back: the attempt that made the send learns whether it went, if `went` says
 /// and the attempt is still the lookup's, and a held send goes out if its attempt still is.
 pub fn finish(self: anytype, index: usize, went: ?bool, now_ns: u64) void {
     // Every send the engine submits lends the buffer, and only its end returns it.

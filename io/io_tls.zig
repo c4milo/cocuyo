@@ -88,7 +88,7 @@ pub fn Kept(comptime Session: type) type {
 }
 
 /// Whether the engine's connections speak TLS: every server does, or none (§21).
-pub fn speaks(self: anytype) bool {
+pub fn uses_tls(self: anytype) bool {
     return self.config.uses_tls();
 }
 
@@ -147,7 +147,7 @@ pub fn begin(self: anytype, at: u8, now_ns: u64) void {
 pub fn take(self: anytype, at: u8, bytes: []const u8, now_ns: u64) void {
     const connection = &self.connections[at];
     const state = &connection.tls;
-    // The buffer holds a partial record at most, and room for a chunk past it. Every whole record
+    // The buffer holds a partial record at most, and space for a chunk past it. Every whole record
     // left with the chunk that made it whole, and `record_len` refused a longer record.
     assert(bytes.len <= limits.tcp_chunk_bytes_max);
     assert(state.record_in_used + bytes.len <= state.record_in.len);
@@ -160,7 +160,7 @@ pub fn take(self: anytype, at: u8, bytes: []const u8, now_ns: u64) void {
         if (whole == 0) break;
         // A connection that failed, or opens again, keeps nothing of this opening's (rule 8). One
         // that refused the record is closing, and passes the rest over unread (rules 4 and 5).
-        if (!hear(self, at, state.record_in[start..][0..whole], now_ns) and connection.state != .closing) return;
+        if (!read_record(self, at, state.record_in[start..][0..whole], now_ns) and connection.state != .closing) return;
         start += whole;
     }
     // Each record is at least its header, so the bound never leaves a whole record behind.
@@ -205,7 +205,7 @@ fn record_len(bytes: []const u8) error{Overflow}!usize {
 
 /// One whole record, as the connection's stage reads it. False when the connection is no longer
 /// the one that read it, and the rest of the chunk is not its to read.
-fn hear(self: anytype, at: u8, record: []u8, now_ns: u64) bool {
+fn read_record(self: anytype, at: u8, record: []u8, now_ns: u64) bool {
     return switch (self.connections[at].state) {
         .handshaking => shake(self, at, record, now_ns),
         .up => open(self, at, record, now_ns),
@@ -224,7 +224,7 @@ fn shake(self: anytype, at: u8, record: []u8, now_ns: u64) bool {
     if (!make_records(self, at, now_ns)) return false;
     if (step == .done) {
         connection.state = .up;
-        tcp.tell_all(self, at, now_ns, null);
+        tcp.notify_all(self, at, now_ns, null);
     }
     return true;
 }
@@ -236,7 +236,7 @@ fn shake(self: anytype, at: u8, record: []u8, now_ns: u64) bool {
 /// fatal error condition, it SHOULD send an appropriate fatal alert" (RFC 9846 §6.2). A session
 /// that staged no alert closes the connection once what is sealed has gone, or at once. `quit`
 /// ends a connection the same way, its session's `close_notify` staged in place of an alert. The
-/// lookups hear `reason`: `handshake`, or `closed` once up.
+/// lookups receive `reason`: `handshake`, or `closed` once up.
 fn refuse(self: anytype, at: u8, reason: cocuyo.Reason, now_ns: u64) void {
     const connection = &self.connections[at];
     assert(connection.state == .handshaking or connection.state == .up);
@@ -268,8 +268,8 @@ pub fn quit(self: anytype, at: u8, now_ns: u64) void {
 /// the session refuses fails the connection.
 fn open(self: anytype, at: u8, record: []u8, now_ns: u64) bool {
     const connection = &self.connections[at];
-    // The frame holds a partial message at most, and room for a record's body past it (the
-    // stream's rule 11). The session needs no more room than the body.
+    // The frame holds a partial message at most, and space for a record's body past it (the
+    // stream's rule 11). The session needs no more space than the body.
     assert(connection.used + record.len - constants.tls_record_header_bytes <= connection.frame.len);
     const opened = connection.tls.session.open(record, connection.frame[connection.used..]) catch {
         // "If the decryption fails, the receiver MUST terminate the connection" (RFC 9846 §5.2),
@@ -297,7 +297,7 @@ fn open(self: anytype, at: u8, record: []u8, now_ns: u64) bool {
 
 /// Collects what the session made as one entry of its own records, sealed now: after what is
 /// sealed already and ahead of every query that is not (rule 2). False when the connection
-/// failed: no room was left, or the loop refused the send.
+/// failed: no space was left, or the loop refused the send.
 pub fn make_records(self: anytype, at: u8, now_ns: u64) bool {
     const connection = &self.connections[at];
     const end = take_out(self, at) orelse {
@@ -321,14 +321,14 @@ pub fn make_records(self: anytype, at: u8, now_ns: u64) bool {
 /// Seals the head's query as it goes (rule 2). False when the connection failed: the session
 /// refused to seal.
 ///
-/// The records buffer has room for what the session made, and an assertion holds it
+/// The records buffer has space for what the session made, and an assertion holds it
 /// (docs/design.md §17 question 66):
 ///
 /// - `pump` seals a query only when nothing is sealed and no send is in flight. Every record in
 ///   the buffer belongs to an entry that is sealed, so the buffer holds none, and all of it is
-///   room.
+///   space.
 /// - The handshake's first records went into the same empty buffer, and `take_out` asked for the
-///   same room then. A connection whose session asks for more fails before it is up.
+///   same space then. A connection whose session asks for more fails before it is up.
 pub fn seal(self: anytype, at: u8, slot: u16, now_ns: u64) bool {
     const connection = &self.connections[at];
     assert(connection.queue.sealed == 0 and !connection.sending);
@@ -350,7 +350,7 @@ pub fn seal(self: anytype, at: u8, slot: u16, now_ns: u64) bool {
 }
 
 /// Moves what the session made to the end of the records buffer, and returns where it ends.
-/// Null when it could not fit: sealed bytes the loop holds are never moved (rule 3), so the room
+/// Null when it could not fit: sealed bytes the loop holds are never moved (rule 3), so the space
 /// is what is left behind them, or the whole buffer once nothing is in flight.
 fn take_out(self: anytype, at: u8) ?u16 {
     const Session = @TypeOf(self.*).Tls;
@@ -370,11 +370,11 @@ fn take_out(self: anytype, at: u8) ?u16 {
     }
     // The head's send reads records in front of `out_tail`, and the write goes behind them.
     if (connection.sending) assert(connection.queue.first().?.end <= state.out_tail);
-    const room = state.out[state.out_tail..];
-    if (room.len < Session.out_bytes_max) return null;
-    const made = state.session.take_out(room);
-    // The session writes inside the room it is given, so the end is inside the buffer.
-    assert(made <= room.len);
+    const space = state.out[state.out_tail..];
+    if (space.len < Session.out_bytes_max) return null;
+    const made = state.session.take_out(space);
+    // The session writes inside the space it is given, so the end is inside the buffer.
+    assert(made <= space.len);
     return state.out_tail + @as(u16, @intCast(made));
 }
 

@@ -74,7 +74,7 @@ pub fn Server(comptime streams: u16) type {
             receive_datagram(self, bytes, now_ns, answerer);
         }
 
-        /// The next datagram the server owes, or nothing.
+        /// The next datagram the server has to send, or nothing.
         pub fn send(self: *Self, out: []u8, now_ns: u64) usize {
             return send_datagram(self, out, now_ns);
         }
@@ -124,7 +124,7 @@ pub fn take(self: anytype, bytes: []const u8, now_ns: u64, local: quic.transport
         .{ .octets = self.inbound[0..bytes.len], .now_ns = now_ns, .ecn = .not_ect },
         &self.scratch,
     ) catch {
-        // colibri owes the CONNECTION_CLOSE for the error itself, and the next send writes it.
+        // colibri has to send the CONNECTION_CLOSE for the error itself, and the next send writes it.
         return false;
     };
     if (received.close) |close| self.close_code = close.error_code;
@@ -224,9 +224,9 @@ fn take_opened(self: anytype) void {
 /// Reads what has arrived of the query, and answers once the client's side ended. A query
 /// the answerer declines, or one the client reset, has its stream reset.
 fn read_query(self: anytype, request: *Request, answerer: Answerer) void {
-    const room = request.query[request.query_len..];
-    if (room.len == 0) return refuse(self, request);
-    const got = quic.Connection.read(&self.connection, request.id, room) catch {
+    const space = request.query[request.query_len..];
+    if (space.len == 0) return refuse(self, request);
+    const got = quic.Connection.read(&self.connection, request.id, space) catch {
         request.* = .{};
         return;
     };
@@ -264,7 +264,7 @@ fn send_datagram(self: anytype, out: []u8, now_ns: u64) usize {
     return send(self, out, now_ns, provider);
 }
 
-/// The next datagram the server owes, its streams read through `provider`, or nothing.
+/// The next datagram the server has to send, its streams read through `provider`, or nothing.
 pub fn send(self: anytype, out: []u8, now_ns: u64, provider: quic.StreamProvider) usize {
     if (!self.started) return 0;
     const sent = quic.Connection.send(

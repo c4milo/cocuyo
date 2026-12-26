@@ -80,7 +80,7 @@ test "requests taken while the handshake runs wait for its end, then each opens 
     try rig.deinit();
 }
 
-test "a lookup cancelled while its stream is open has the stream cancelled, and hears nothing" {
+test "a lookup cancelled while its stream is open has the stream cancelled, and learns nothing" {
     // The server never answers, so the stream is open when the caller cancels the lookup, which
     // takes no new request: the drive cancels the stream it left (request rule 6).
     var rig: Rig = .{};
@@ -176,7 +176,7 @@ test "a closing connection reads nothing more, and a close the loop refused goes
     const connection = &rig.engine.quic.connections[0];
     try testing.expect(connection.state == .closing);
     try testing.expect(connection.made > 0);
-    // A ticket the server sent before it heard the close arrives after it, and is not read
+    // A ticket the server sent before it received the close arrives after it, and is not read
     // (request rule 9).
     const pending = rig.loop.network().queue_datagram().?;
     pending.socket = connection.descriptor.?;
@@ -269,7 +269,7 @@ const Flooding = struct {
 
     twin: Twin = .{},
     flood: usize = 0,
-    said: usize = 0,
+    event_count: usize = 0,
 
     pub fn start(self: *Flooding, context: anytype) Error!void {
         return self.twin.start(context);
@@ -283,7 +283,7 @@ const Flooding = struct {
     pub fn next(self: *Flooding, out: []u8) ?Next {
         if (self.flood == 0) return self.twin.next(out);
         self.flood -= 1;
-        self.said += 1;
+        self.event_count += 1;
         return .{ .ticket = .{} };
     }
     pub fn request(self: *Flooding, bytes: []u8, len: usize) Error!?u64 {
@@ -336,9 +336,9 @@ test "one read of a connection takes an end for each request and 16 of its own, 
     const per_read = rig.engine.requests.len + io.limits.quic_connection_events_max;
     transport.flood = per_read + 1;
     request_events.expire_due(&rig.engine, rig.loop.now());
-    try testing.expectEqual(per_read, transport.said);
+    try testing.expectEqual(per_read, transport.event_count);
     request_events.expire_due(&rig.engine, rig.loop.now());
-    try testing.expectEqual(per_read + 1, transport.said);
+    try testing.expectEqual(per_read + 1, transport.event_count);
     try rig.deinit();
 }
 
@@ -372,7 +372,7 @@ const Tight = io.Resolver(.{
     .requests = fixtures.small_lookups,
 });
 
-test "a full request pool cancels the oldest earlier request, whose lookup hears local, no failure" {
+test "a full request pool cancels the oldest earlier request, whose lookup receives local, no failure" {
     var rig: sim_test.RigOf(Tight) = .{};
     const quic: cocuyo.Tls = .{ .name = try cocuyo.Name.parse("dns.example.") };
     for (&rig.servers) |*server| server.quic = quic;

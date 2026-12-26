@@ -3,7 +3,7 @@
 //! engine is not exported (step 13); the bench builds it privately against the real rotor.
 //!
 //! The loop is the consumer's: take the results, start every lookup that is due while there is
-//! room, tick until the next one is due or an event comes, hand every event to the engine, until
+//! space, tick until the next one is due or an event comes, hand every event to the engine, until
 //! `total` have ended. The engine answers from its cache inside `start` (`io.zig`), so a result
 //! is taken right after each start, and one taken there is a hit.
 const std = @import("std");
@@ -85,7 +85,7 @@ pub fn run_with_cache(port: u16, schedule: Schedule, total: u32, record: Record,
 /// Drives the loop until every lookup of `driver` has ended.
 fn run_row(loop: *rotor.Loop, events: []rotor.Event, driver: *Driver) !void {
     while (driver.done < driver.total) {
-        // Results first: `take` frees the room a due lookup needs, so it goes out on this pass.
+        // Results first: `take` frees the space a due lookup needs, so it goes out on this pass.
         // The wait below is read after both, so the other order costs a pass and never a wait.
         driver.take_results();
         try driver.start_due();
@@ -143,10 +143,10 @@ const Driver = struct {
     }
 
     /// How long the tick may wait: until the next lookup is due, or, with none left to start or
-    /// no room for it, until an event comes.
+    /// no space for it, until an event comes.
     fn wait_ns(self: *const Driver) u64 {
-        const room = self.started - self.done < self.schedule.in_flight;
-        if (self.started == self.total or !room) return constants.tick_wait_ns_max;
+        const space = self.started - self.done < self.schedule.in_flight;
+        if (self.started == self.total or !space) return constants.tick_wait_ns_max;
         const wait = self.schedule.wait_ns(self.begin_ns, self.started, harness.now_ns());
         return @min(wait, constants.tick_wait_ns_max);
     }

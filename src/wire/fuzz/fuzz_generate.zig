@@ -227,11 +227,11 @@ fn write_labels(generator: *Generator, writer: *Writer, area_bytes: usize) void 
     for (0..core.limits.labels_max) |_| {
         assert(rest >= limits.label_wire_bytes_min);
         // The most octets this label may hold and still leave the next label its own.
-        const room = rest -| (1 + limits.label_wire_bytes_min);
+        const space = rest -| (1 + limits.label_wire_bytes_min);
         const length = if (rest <= core.limits.label_bytes_max + 1)
             rest - 1
         else
-            1 + generator.below(@min(core.limits.label_bytes_max, room));
+            1 + generator.below(@min(core.limits.label_bytes_max, space));
         writer.octet(@intCast(length));
         writer.noise(generator, length);
         rest -= 1 + length;

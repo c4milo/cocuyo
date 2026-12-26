@@ -67,7 +67,7 @@ pub const Answer = struct {
     /// `ttl_seconds` in `records` is bounded by neither the chain nor the walk, so a cache that
     /// keeps the records one by one under the name as asked keeps none longer than this TTL.
     ttl_seconds: u32,
-    /// Whether records may be missing: the response held more than the lookup has room for, or
+    /// Whether records may be missing: the response held more than the lookup has space for, or
     /// it had TC set and was read all the same: over a stream, where there is no larger channel
     /// to ask over, or over UDP under `Config.ignore_truncation`. A cache keeps no answer marked
     /// so (RFC 1035 §7.4).

@@ -149,7 +149,7 @@ pub fn apply(self: *Lookup, message: []const u8, accepted: Accepted, now_ns: u64
     // (docs/design.md §5), as `ignore_truncation` has it read one over UDP, and `collect` marks
     // the answer it gives.
     if (accepted.truncated() and !over_stream(self) and !self.config.ignore_truncation) {
-        heard(self, accepted.cookie, null, now_ns);
+        record_response(self, accepted.cookie, null, now_ns);
         // An earlier try's TC=1 closes that try alone: its server answered, and the lookup waits
         // on its current try (docs/design.md §5, Tries kept open).
         if (!self.hearing_earlier) bound.to_stream(self, now_ns);
@@ -168,7 +168,7 @@ pub fn apply(self: *Lookup, message: []const u8, accepted: Accepted, now_ns: u64
     // Only a response that is not NOERROR is read for why (§16 decision 64).
     if (rcode != .no_error) failure_module.note_extended_error(self, message);
     // NOERROR is believed only once its answer section is read, so `collect` tells the server's
-    // state what it heard.
+    // state what it received.
     if (action == .collect) return collect(self, message, accepted, now_ns);
     if (action == .next_candidate) return name_error(self, message, accepted, rcode, now_ns);
     return failed_rcode(self, accepted, action, rcode, now_ns);
@@ -179,10 +179,10 @@ fn failed_rcode(self: *Lookup, accepted: Accepted, action: policy.RcodeAction, r
     // An earlier try's reply that would move the lookup on closes that try alone, and its rcode
     // is its server's failure (docs/design.md §5, Tries kept open; the model's `passed`).
     if (self.hearing_earlier and moves_on(action)) {
-        heard(self, accepted.cookie, .{ .rcode = rcode }, now_ns);
+        record_response(self, accepted.cookie, .{ .rcode = rcode }, now_ns);
         return .accepted;
     }
-    heard(self, accepted.cookie, cause_of(self, action, rcode), now_ns);
+    record_response(self, accepted.cookie, cause_of(self, action, rcode), now_ns);
     switch (action) {
         .collect, .next_candidate => unreachable,
         .next_server => self.next_server(now_ns),
@@ -206,7 +206,7 @@ fn failed_rcode(self: *Lookup, accepted: Accepted, action: policy.RcodeAction, r
 fn name_error(self: *Lookup, message: []const u8, accepted: Accepted, rcode: wire.Rcode, now_ns: u64) Verdict {
     // A lookup with no validator pays nothing for one (docs/performance.md).
     if (self.conjunctions.checked == .not_validating) return negative(self, message, accepted, true, std.math.maxInt(u32), now_ns);
-    switch (validate_module.weigh(self, message, rcode, heard_by(&accepted.cookie), now_ns)) {
+    switch (validate_module.weigh(self, message, rcode, recorder_of(&accepted.cookie), now_ns)) {
         .moved => return .accepted,
         .negative => |proved| return negative(self, message, accepted, proved.name_error, proved.ttl_seconds, now_ns),
         .act => return negative(self, message, accepted, true, std.math.maxInt(u32), now_ns),
@@ -219,7 +219,7 @@ fn name_error(self: *Lookup, message: []const u8, accepted: Accepted, rcode: wir
 /// SOA, or a malformed one, says nothing, and nothing is zero, which is not cached. The walk keeps
 /// the smallest of every candidate's.
 fn negative(self: *Lookup, message: []const u8, accepted: Accepted, is_name_error: bool, ttl_seconds: u32, now_ns: u64) Verdict {
-    heard(self, accepted.cookie, null, now_ns);
+    record_response(self, accepted.cookie, null, now_ns);
     security.acted_on(self, accepted.authentic_data());
     if (!is_name_error) self.flags.had_no_data = true;
     bound_walk(self, @min(ttl_seconds, negative_ttl(self, message, &self.current, accepted.age_seconds)));
@@ -251,14 +251,14 @@ fn follow_to_negative(self: *Lookup, message: []const u8) void {
     assert(self.aliases.count == self.cname_hops);
 }
 
-/// `heard`, for the validator's verdict to call with the response's cookie.
-fn heard_by(cookie: *const ?wire.CookieView) validate_module.Heard {
-    return .{ .context = cookie, .call = heard_called };
+/// `record_response`, for the validator's verdict to call with the response's cookie.
+fn recorder_of(cookie: *const ?wire.CookieView) validate_module.ResponseRecorder {
+    return .{ .context = cookie, .call = record_called };
 }
 
-fn heard_called(context: *const anyopaque, lookup: *Lookup, cause: ?Cause.What, now_ns: u64) void {
+fn record_called(context: *const anyopaque, lookup: *Lookup, cause: ?Cause.Kind, now_ns: u64) void {
     const cookie: *const ?wire.CookieView = @ptrCast(@alignCast(context));
-    heard(lookup, cookie.*, cause, now_ns);
+    record_response(lookup, cookie.*, cause, now_ns);
 }
 
 /// What an answer the lookup takes says of the server that sent it (docs/design.md §19 step 12).
@@ -269,7 +269,7 @@ fn heard_called(context: *const anyopaque, lookup: *Lookup, cause: ?Cause.What, 
 /// before the lookup moves on, while the current server and transaction are still the ones
 /// answered. A response the lookup ignores is taken as never received (§16 decision 10) and
 /// never comes here. Its server cookie was cached all the same, by `apply`.
-fn heard(self: *Lookup, cookie: ?wire.CookieView, cause: ?Cause.What, now_ns: u64) void {
+fn record_response(self: *Lookup, cookie: ?wire.CookieView, cause: ?Cause.Kind, now_ns: u64) void {
     assert(self.state == .awaiting_udp or self.state == .awaiting_tcp);
     const slot = self.server_slot();
     self.servers.record_latency(slot, now_ns - self.sent_at_ns, now_ns);
@@ -294,7 +294,7 @@ fn moves_on(action: policy.RcodeAction) bool {
 }
 
 /// The cause a response keeps, its rcode, when that rcode fails the server; null when it does not.
-fn cause_of(self: *const Lookup, action: policy.RcodeAction, rcode: wire.Rcode) ?Cause.What {
+fn cause_of(self: *const Lookup, action: policy.RcodeAction, rcode: wire.Rcode) ?Cause.Kind {
     if (!fails_server(self, action)) return null;
     // NOERROR is collected and NXDOMAIN moves to the next candidate: neither fails a server.
     assert(rcode != .no_error and rcode != .name_error);
@@ -384,7 +384,7 @@ fn collect(self: *Lookup, message: []const u8, accepted: Accepted, now_ns: u64) 
 /// A validating lookup's NOERROR: the validator's verdict first.
 fn collect_checked(self: *Lookup, message: []const u8, accepted: Accepted, now_ns: u64) Verdict {
     @branchHint(.cold);
-    const expected = switch (validate_module.weigh(self, message, .no_error, heard_by(&accepted.cookie), now_ns)) {
+    const expected = switch (validate_module.weigh(self, message, .no_error, recorder_of(&accepted.cookie), now_ns)) {
         .moved => return .accepted,
         // A proof of a negative under NOERROR, compact denial's name error among them (RFC 9824
         // §3.1), is acted on as the proof says.
@@ -415,7 +415,7 @@ inline fn collect_as(self: *Lookup, message: []const u8, accepted: Accepted, exp
         // the client (RFC 1034 §3.6.2, §5.2.2), and §5 names it.
         if (err == error.ChainTooLong) {
             security.acted_on(self, accepted.authentic_data());
-            heard(self, accepted.cookie, null, now_ns);
+            record_response(self, accepted.cookie, null, now_ns);
             self.fail(core.Error.ChainTooLong);
             return .accepted;
         }
@@ -426,11 +426,11 @@ inline fn collect_as(self: *Lookup, message: []const u8, accepted: Accepted, exp
     if (expected.ending) |ending| if (!agrees(outcome, ending)) {
         self.current = before;
         self.aliases.truncate(links_before);
-        validate_module.rejected(self, heard_by(&accepted.cookie), now_ns);
+        validate_module.rejected(self, recorder_of(&accepted.cookie), now_ns);
         return .accepted;
     };
     security.acted_on(self, accepted.authentic_data());
-    heard(self, accepted.cookie, null, now_ns);
+    record_response(self, accepted.cookie, null, now_ns);
     // A name the chain moved to came off the wire, and a server that compressed it to a pointer
     // into the question it echoed handed back cocuyo's own case randomisation. That case is noise
     // cocuyo made, not the server's spelling, so it is folded away before anyone reads it.

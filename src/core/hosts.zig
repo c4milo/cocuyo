@@ -165,7 +165,7 @@ test "a reverse lookup gives the official name of the first entry with the addre
     try testing.expectEqual(@as(?Name, null), hosts.reverse(&fixtures.unlisted_v4));
 }
 
-test "the room the caller gives bounds a find, and the empty table finds nothing" {
+test "the space the caller gives bounds a find, and the empty table finds nothing" {
     var fixture: Fixture = .{};
     try typical(&fixture);
     const hosts = fixture.table();

@@ -78,7 +78,7 @@ pub const Pool = struct {
         assert(self.free_count <= self.chunks.len);
     }
 
-    /// A free chunk, freed ones first. The caller made room for it before.
+    /// A free chunk, freed ones first. The caller made space for it before.
     fn take(self: *Pool) u32 {
         assert(self.free_count >= 1);
         self.free_count -= 1;

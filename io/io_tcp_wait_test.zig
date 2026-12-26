@@ -288,12 +288,12 @@ test "a second pass gets a slot whose alert never goes once the idle close's wai
     try until_waiting(&rig);
     const since = rig.loop.now();
     try expect_shut_after_wait(&rig, since);
-    // The server answers the second pass on a new connection, before its deadline. It heard no
+    // The server answers the second pass on a new connection, before its deadline. It received no
     // alert, since it had stopped reading.
     const result = try rig.until_result();
     try testing.expectEqual(@as(?cocuyo.Error, null), failure_of(result));
     try testing.expect(rig.loop.now() < since + rig.config.timeout_ns);
-    try testing.expectEqual(@as(u32, 0), rig.loop.network().alerts_heard[0]);
+    try testing.expectEqual(@as(u32, 0), rig.loop.network().alerts_received[0]);
     // A later lookup joins that connection, and the server answers it.
     _ = rig.engine.take(rig.loop.now());
     _ = try rig.engine.start(&question("example.net."), rig.loop.now());

@@ -29,7 +29,7 @@ pub fn pending(self: anytype) bool {
 /// is closed. Its connect is in flight then, and the close cancels it, as the idle close does. Its
 /// slot is pending until that connect's event (the stream's rules 4, 10 and 12).
 pub fn make_pending(self: anytype) void {
-    assert(!tls_module.speaks(self));
+    assert(!tls_module.uses_tls(self));
     if (pending(self)) return;
     for (self.connections[0..], 0..) |*connection, at| {
         if (connection.users != 0) continue;
@@ -75,8 +75,8 @@ pub fn admit(self: anytype, now_ns: u64) void {
         const at = tcp.attach(self, index, lookup.server_slot(), now_ns) catch continue;
         unwait(self, index);
         // At the drive before, its server had no connection that it could join. A connection that
-        // a drive opens is still connecting at the drive's end. So the lookup hears nothing here,
-        // and no poll is owed.
+        // a drive opens is still connecting at the drive's end. So the lookup learns nothing here,
+        // and no poll is pending.
         assert(self.connections[at].state != .up);
     }
 }

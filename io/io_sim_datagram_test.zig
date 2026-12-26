@@ -1,5 +1,5 @@
-//! A datagram at the room that a buffer of the engine's datagram group gives it (docs/design.md
-//! §19 step 13, the datagram's rules 3 and 6). That room is `buffer_bytes_max`, 2,048 octets, less
+//! A datagram at the space that a buffer of the engine's datagram group gives it (docs/design.md
+//! §19 step 13, the datagram's rules 3 and 6). That space is `buffer_bytes_max`, 2,048 octets, less
 //! rotor's prefix of 192 octets: 1,856 octets. The twin carries 1,232 octets at most, so each test
 //! writes the completion of a receive itself, into a buffer of the group, as the kernel writes one.
 //! Last, a receive that ends on the event that carries a datagram (rule 1). Split from
@@ -22,7 +22,7 @@ const integer = wire.integer;
 const u16_bytes = wire.constants.u16_bytes;
 
 /// The octets of a datagram that fill a buffer of the group after rotor's prefix.
-fn room(rig: anytype) usize {
+fn space(rig: anytype) usize {
     return rotor.datagram.payload_capacity(io.limits.buffer_bytes_max, rig.loop.group_options);
 }
 
@@ -47,7 +47,7 @@ fn padded_answer(rig: anytype, handle: cocuyo.Handle, total: usize, out: []u8) !
 }
 
 /// Hands the engine a completion of server `server`'s current receive, as the kernel writes one:
-/// the octets that fit the room of a buffer, and the truncated flag when the datagram was longer.
+/// the octets that fit the space of a buffer, and the truncated flag when the datagram was longer.
 fn deliver(rig: anytype, server: u8, datagram: []const u8) !void {
     try deliver_to(rig, server, rig.engine.sockets.items[server].receive_id.?, datagram);
 }
@@ -59,7 +59,7 @@ fn deliver_to(rig: anytype, server: u8, receive: io.OperationId, datagram: []con
     const id = group.take() orelse return error.NoBuffer;
     const buffer = rig.loop.provided_buffer(rig.engine.group.id, id);
     const peer = rotor.Network.server_address(server);
-    const kept = datagram[0..@min(datagram.len, room(rig))];
+    const kept = datagram[0..@min(datagram.len, space(rig))];
     const len = rotor.buffers.write_delivery(buffer, rig.loop.group_options, &peer, kept);
     const metadata = buffer[rotor.constants.prefix_head_bytes..][0..@sizeOf(rotor.datagram.Received)];
     const received: *rotor.datagram.Received = @ptrCast(@alignCast(metadata));
@@ -89,10 +89,10 @@ fn waiting_under(rig: anytype, seed: u64, config: cocuyo.Config) !cocuyo.Handle 
 test "a datagram that fills a buffer of the group to its last octet is read whole, and answers" {
     var rig: Rig = .{};
     const handle = try waiting(&rig, 31);
-    // 2,048 octets, less rotor's prefix: the room a datagram has.
-    try testing.expectEqual(@as(usize, 1856), room(&rig));
+    // 2,048 octets, less rotor's prefix: the space a datagram has.
+    try testing.expectEqual(@as(usize, 1856), space(&rig));
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, handle, room(&rig), &out);
+    const answer = try padded_answer(&rig, handle, space(&rig), &out);
     const free = rig.loop.groups[@intFromEnum(rig.engine.group.id)].free_count;
     try deliver(&rig, 0, answer);
     // The table read the datagram, and its buffer went back (rule 3).
@@ -104,7 +104,7 @@ test "a datagram that fills a buffer of the group to its last octet is read whol
     try rig.deinit();
 }
 
-test "a datagram one octet longer than the room is taken as truncated, and its lookup asks over TCP" {
+test "a datagram one octet longer than the space is taken as truncated, and its lookup asks over TCP" {
     // The kernel keeps the octets that fit, and says that the datagram was truncated. Its header
     // and question are whole and pass the checks of a cut datagram, so the lookup asks the same
     // server over TCP, as for an answer with TC set (docs/design.md §7, A datagram that the buffer
@@ -114,7 +114,7 @@ test "a datagram one octet longer than the room is taken as truncated, and its l
     // The UDP query went to a server that was down. It answers from now on, over TCP too.
     rig.loop.network().scripts[0] = .{};
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, handle, room(&rig) + 1, &out);
+    const answer = try padded_answer(&rig, handle, space(&rig) + 1, &out);
     const free = rig.loop.groups[@intFromEnum(rig.engine.group.id)].free_count;
     try deliver(&rig, 0, answer);
     try testing.expectEqual(free, rig.loop.groups[@intFromEnum(rig.engine.group.id)].free_count);
@@ -139,7 +139,7 @@ test "a cut datagram that fails a check of section 7 is ignored, and its lookup 
     var rig: Rig = .{};
     const handle = try waiting(&rig, 33);
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, handle, room(&rig) + 1, &out);
+    const answer = try padded_answer(&rig, handle, space(&rig) + 1, &out);
     const free = rig.loop.groups[@intFromEnum(rig.engine.group.id)].free_count;
     try deliver(&rig, 1, answer);
     try testing.expectEqual(free, rig.loop.groups[@intFromEnum(rig.engine.group.id)].free_count);
@@ -155,12 +155,12 @@ test "a cut datagram that fails a check of section 7 is ignored, and its lookup 
 test "a cut datagram on a draining socket moves its lookup to TCP, and the drive closes that socket" {
     // The query left a port that then carried its share, and that port drains (the datagram's
     // rule 4). The cut answer comes to that socket's receive. Its lookup moves to a stream, so
-    // nothing is owed on the socket any more, and the drive closes it (rules 4 and 6).
+    // nothing is pending on the socket any more, and the drive closes it (rules 4 and 6).
     var rig: Rig = .{};
     const handle = try waiting_under(&rig, 36, .{ .servers = &.{}, .udp_queries_per_port = 1 });
     try testing.expect(rig.engine.sockets.draining[0].open);
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, handle, room(&rig) + 1, &out);
+    const answer = try padded_answer(&rig, handle, space(&rig) + 1, &out);
     try deliver_to(&rig, 0, rig.engine.sockets.draining[0].receive_id.?, answer);
     try testing.expectEqual(resolver.State.connecting_tcp, rig.engine.resolver.lookup_of(handle).state);
     try testing.expect(!rig.engine.sockets.draining[0].open);
@@ -183,7 +183,7 @@ test "a port is replaced only once the receive that its closed draining socket l
     const current = rig.engine.sockets.items[0].epoch;
     try testing.expect(rig.engine.sockets.items[0].retiring);
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, first, room(&rig), &out);
+    const answer = try padded_answer(&rig, first, space(&rig), &out);
     try deliver_to(&rig, 0, rig.engine.sockets.draining[0].receive_id.?, answer);
     // The draining socket closed, and the end of its receive's cancel has not come: the port stays.
     try testing.expect(!rig.engine.sockets.draining[0].open);
@@ -215,7 +215,7 @@ test "on an engine of no TCP connection a cut datagram moves its lookup to the n
     // The second server answers from now on.
     rig.loop.network().scripts[1] = .{};
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, handle, room(&rig) + 1, &out);
+    const answer = try padded_answer(&rig, handle, space(&rig) + 1, &out);
     try deliver(&rig, 0, answer);
     try testing.expectEqual(@as(u8, 1), rig.engine.resolver.servers.failures(0));
     try testing.expectEqual(@as(u8, 1), rig.engine.resolver.lookup_of(handle).server_slot());
@@ -233,7 +233,7 @@ test "under ignore_truncation a cut datagram is ignored, and its lookup waits on
     var rig: Rig = .{};
     const handle = try waiting_under(&rig, 35, .{ .servers = &.{}, .ignore_truncation = true });
     var out: [io.limits.buffer_bytes_max]u8 = undefined;
-    const answer = try padded_answer(&rig, handle, room(&rig) + 1, &out);
+    const answer = try padded_answer(&rig, handle, space(&rig) + 1, &out);
     try deliver(&rig, 0, answer);
     try testing.expectEqual(resolver.State.awaiting_udp, rig.engine.resolver.lookup_of(handle).state);
     try testing.expect(rig.engine.connections[0].state == .closed);

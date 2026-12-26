@@ -53,15 +53,15 @@ const protocols: client.Protocols = .{ .h11 = true, .h2 = true, .h3 = true, .pre
 
 /// The least memory colibri v0.8.0 names for a TCP transport (its decision 124, ruling 5;
 /// docs/design.md §24, the interface). `stream_input_len_min` holds a whole head of HTTP/1.1,
-/// which cleartext needs. Over TLS colibri keeps the partial head in its own room beside one
+/// which cleartext needs. Over TLS colibri keeps the partial head in its own space beside one
 /// whole record. So the type's buffer holds a whole record and a chunk, and not
 /// `stream_input_len_min`. Each start asserts it, so a test that starts a channel reads it.
 fn assert_sizes() void {
     const record_body_bytes_max = limits.record_bytes_max - constants.record_header_bytes;
-    const room_least = client.constants.limits.stream_input_len_min - 1 + record_body_bytes_max;
-    assert(client.constants.limits.plaintext_in_len >= room_least);
+    const space_least = client.constants.limits.stream_input_len_min - 1 + record_body_bytes_max;
+    assert(client.constants.limits.plaintext_in_len >= space_least);
     assert(limits.stream_bytes_max >= limits.record_bytes_max + limits.engine_chunk_bytes_max);
-    // `send_stream` always writes a record it owes into an output this long.
+    // `send_stream` always writes a record it has to send into an output this long.
     assert(limits.output_bytes_max >= client.constants.limits.stream_output_len_min);
 }
 
@@ -119,7 +119,7 @@ pub fn start_link(self: anytype, link: read_module.Link, ticket: anytype, ticket
     }
     // A TCP link starts once its connect has finished, so a server took part (docs/design.md §16
     // decision 51). A QUIC link's server takes part when its first datagram comes.
-    if (link == .tcp) read_module.heard_from(self, .tcp);
+    if (link == .tcp) read_module.note_response(self, .tcp);
 }
 
 /// A link's socket ended: its connection is gone, and what the link read of it with it.

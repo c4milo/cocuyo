@@ -51,7 +51,7 @@ pub const Reply = enum {
     formerr,
     truncated,
     badcookie,
-    /// A datagram longer than a buffer's room, which the kernel cut to the room and marked: the
+    /// A datagram longer than a buffer's space, which the kernel cut to the space and marked: the
     /// engine model's reply alone (spec/tla/engine/EngineEvents.tla, `Replies`), which `build_cut`
     /// writes.
     cut,
@@ -158,21 +158,21 @@ pub fn build_with(lookup: *const Lookup, reply: Reply, authentic: bool, out: []u
 /// (RFC 6891 §6.1.2).
 const opt_rdlength_at = 9;
 
-/// The answer to what `lookup` is asking, grown to one octet past `room` by a Padding option of
-/// zeros in an OPT record (RFC 7830 §3), and the first `room` octets of it: what a buffer of that
-/// room keeps of the datagram. The cut takes the last octet of the padding.
-pub fn build_cut(lookup: *const Lookup, room: usize, out: []u8) []const u8 {
-    assert(out.len > room);
+/// The answer to what `lookup` is asking, grown to one octet past `space` by a Padding option of
+/// zeros in an OPT record (RFC 7830 §3), and the first `space` octets of it: what a buffer of that
+/// space keeps of the datagram. The cut takes the last octet of the padding.
+pub fn build_cut(lookup: *const Lookup, space: usize, out: []u8) []const u8 {
+    assert(out.len > space);
     const answer = build(lookup, .answer, out);
     var header = wire.header.parse(answer) catch unreachable;
     header.arcount = 1;
     wire.header.write(&header, out);
     const opt_at = answer.len;
     const options_at = opt_at + wire.edns.write(core.constants.udp_payload_bytes_default, null, out[opt_at..]);
-    const padding = room + 1 - options_at - core.constants.opt_option_header_bytes;
+    const padding = space + 1 - options_at - core.constants.opt_option_header_bytes;
     wire.integer.write_u16(out, options_at, wire.constants.padding_option_code);
     wire.integer.write_u16(out, options_at + 2, @intCast(padding));
     @memset(out[options_at + core.constants.opt_option_header_bytes ..][0..padding], 0);
     wire.integer.write_u16(out, opt_at + opt_rdlength_at, @intCast(core.constants.opt_option_header_bytes + padding));
-    return out[0..room];
+    return out[0..space];
 }

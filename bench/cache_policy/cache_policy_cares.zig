@@ -1,6 +1,6 @@
 //! c-ares's cache as docs/design.md §18 records it from `src/lib/ares_qcache.c`: no bound on the
 //! entry count, and a skip list ordered by expiry that every fetch drains of what has expired.
-//! Nothing is evicted to make room, so a name is a hit whenever it is asked inside its TTL. On a
+//! Nothing is evicted to make space, so a name is a hit whenever it is asked inside its TTL. On a
 //! given trace no cache with the same TTL rules hits more often; what the rule costs is the
 //! entries it holds, and `entries_peak` counts them.
 //!

@@ -33,7 +33,7 @@ test "an MX record is a preference and an exchange" {
     try testing.expect(mx.exchange.equal(&try Name.parse("mail.example.com")));
 }
 
-test "an MX record without room for its preference, or with octets after its name, is malformed" {
+test "an MX record without space for its preference, or with octets after its name, is malformed" {
     try testing.expectError(Error.MalformedMessage, Mx.parse(&fixtures.mx_short));
     try testing.expectError(Error.MalformedMessage, Mx.parse(&fixtures.mx_trailing));
 }

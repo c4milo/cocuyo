@@ -30,7 +30,7 @@ const answer_text = @import("answer_text");
 const server_text = @import("server_text");
 const trust_text = @import("trust_text");
 
-/// The lookup a query asks, and room for the walks for its keys.
+/// The lookup a query asks, and space for the walks for its keys.
 const Resolver = io.Resolver(.{ .lookups = lookups_max });
 const lookups_max = 8;
 
@@ -354,9 +354,9 @@ const Writer = struct {
 fn write_reply(query: *const Query, bytes: []const u8, result: Resolver.Result, over_tcp: bool, out: []u8) []const u8 {
     const security, const rcode = end_of(result);
     const payload: usize = if (over_tcp) out.len else if (query.opt) |opt| @max(opt.payload, udp_bytes_classic) else udp_bytes_classic;
-    const room = out[0..@min(payload, out.len)];
-    @memcpy(room[0..query.question_end], bytes[0..query.question_end]);
-    var writer: Writer = .{ .out = room, .at = query.question_end };
+    const space = out[0..@min(payload, out.len)];
+    @memcpy(space[0..query.question_end], bytes[0..query.question_end]);
+    var writer: Writer = .{ .out = space, .at = query.question_end };
     var truncated = false;
     const written = switch (result.outcome) {
         .answer => |found| answers(&writer, query, &found),
@@ -365,7 +365,7 @@ fn write_reply(query: *const Query, bytes: []const u8, result: Resolver.Result, 
     };
     written catch {
         truncated = true;
-        writer = .{ .out = room, .at = query.question_end };
+        writer = .{ .out = space, .at = query.question_end };
     };
     const additional: u16 = if (query.opt) |opt| write_opt(&writer, opt, 0) else 0;
     // "validating resolvers SHOULD only set the AD bit when a response both meets the conditions
@@ -374,11 +374,11 @@ fn write_reply(query: *const Query, bytes: []const u8, result: Resolver.Result, 
     const asked = query.flags & flag_authentic_data != 0 or (query.opt != null and query.opt.?.dnssec_ok);
     var flags = reply_flags(query.flags, security == .secure and asked) | rcode;
     if (truncated) flags |= flag_truncated;
-    std.mem.writeInt(u16, room[u16_bytes..][0..u16_bytes], flags, .big);
-    std.mem.writeInt(u16, room[6..8], writer.count, .big);
-    std.mem.writeInt(u16, room[8..10], 0, .big);
-    std.mem.writeInt(u16, room[10..12], additional, .big);
-    return room[0..writer.at];
+    std.mem.writeInt(u16, space[u16_bytes..][0..u16_bytes], flags, .big);
+    std.mem.writeInt(u16, space[6..8], writer.count, .big);
+    std.mem.writeInt(u16, space[8..10], 0, .big);
+    std.mem.writeInt(u16, space[10..12], additional, .big);
+    return space[0..writer.at];
 }
 
 /// Logs the query and its end, as `<name>/<TYPE>` and the lines `examples/answer_text.zig` writes.
@@ -410,7 +410,7 @@ fn end_of(result: Resolver.Result) struct { core.Security, u16 } {
 }
 
 /// An OPT record of version 0 that echoes the query's DO bit (RFC 3225 §3), with the high octet
-/// of an extended rcode, or none when the reply has no room left. Returns the records it wrote.
+/// of an extended rcode, or none when the reply has no space left. Returns the records it wrote.
 fn write_opt(writer: *Writer, opt: Opt, rcode_high: u8) u16 {
     if (writer.at + 1 + record_fixed_bytes > writer.out.len) return 0;
     writer.bytes(&.{0});

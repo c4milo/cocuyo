@@ -71,7 +71,7 @@ pub fn Channel(comptime options: Options) type {
         path: []const u8 = "",
         exchanges: [options.answers]exchange_module.Exchange = @splat(.{}),
         /// What a link read and the channel has not taken: one datagram, from where the QUIC link
-        /// went, and the stream's octets. A stream that ran past its buffer owes the TCP link's close.
+        /// went, and the stream's octets. A stream that ran past its buffer has to send the TCP link's close.
         inbound: [limits.datagram_bytes_max]u8 = undefined,
         inbound_len: usize = 0,
         quic_to: client.Address = .{},
@@ -88,7 +88,7 @@ pub fn Channel(comptime options: Options) type {
         /// that connected, or a QUIC datagram that came. A new exchange starts from them, and each
         /// live exchange learns what changes (docs/design.md §16 decision 51).
         up: ?Link = null,
-        heard: [@typeInfo(Link).@"enum".fields.len]bool = @splat(false),
+        responded: [@typeInfo(Link).@"enum".fields.len]bool = @splat(false),
         started: bool = false,
 
         pub fn start(self: *Self, context: anytype) Error!void {

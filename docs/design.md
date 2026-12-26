@@ -335,7 +335,7 @@ pub const Answer = struct {
     ttl_seconds: u32,             // the minimum TTL over the records used, bounded by the chain and
                                   // the search walk's negatives (§5); on a hit, what is left; each
                                   // record's own TTL is bounded by neither
-    truncated: bool,              // records may be missing: no room for them, or TC set
+    truncated: bool,              // records may be missing: no space for them, or TC set
 };
 
 /// One kept record: the type as the octets said it, the TTL, and self-contained rdata with every
@@ -946,7 +946,7 @@ The engine gives each reason for these failures:
     alone, when each slot holds a lookup;
   - a socket that the system refused, and a connect that the loop refused;
   - over TLS, a session that could not start;
-  - over TLS, a records buffer with no room, or a send that the loop refused, while the handshake
+  - over TLS, a records buffer with no space, or a send that the loop refused, while the handshake
     ran;
   - over DoQ, a connection that could not open: the system refused its socket, or its transport
     could not start;
@@ -980,7 +980,7 @@ came. An exchange can move to a second connection after its first one came up. I
 reason of a connection that came up (§16 decision 51).
 
 Two paths that no drive reaches give no cause. Each is an assertion since 2026-10-24: a lookup
-ready to send on a connection that is not up, and a query with no room in the records buffer
+ready to send on a connection that is not up, and a query with no space in the records buffer
 (§17 question 66).
 
 So each error carries this cause:
@@ -1295,7 +1295,7 @@ fallback either: the rules are the owner's ruling and its review.
   same name, since names compare without regard to the case of their ASCII letters (RFC 1035
   §2.3.3, as clarified by RFC 4343 §3), in the one spelling no mixed name has. The type and the
   class compare exactly. The query this transaction sent mixed the case. And check 6 passes for
-  it, as it must for an answer: a wrong client cookie, a missing cookie the server owes, or a
+  it, as it must for an answer: a wrong client cookie, a missing cookie the server has to send, or a
   malformed OPT record marks nothing.
 - A mixed name always carries a capital (Entropy, above). So no echo of a mixed query cocuyo sent
   is in lowercase, and none can mark a server. That covers two lookups of one name and type to one
@@ -1834,7 +1834,7 @@ What the table says, against the estimates:
   so a slot read cold out of the first level adds 20 ns. A datagram arriving from the kernel finds
   its slot at least that cold.
 - A whole lookup, minus the network — made in its slot, its query built with its cookie, the
-  send heard, the answer read and its OPT record sought — is 226 ns. Against the shortest round
+  send received, the answer read and its OPT record sought — is 226 ns. Against the shortest round
   trip the estimate considered, one millisecond, that is 0.023%: the network is about 4,400 times
   the library.
 - The cookies of §19 step 10 cost 17 ns a lookup: the round trip read 185 ns before them and
@@ -2220,8 +2220,8 @@ or a count is a `usize`, so its sum with a narrow value is a `usize` too (§16 d
 | `hosts_entries_max` | 1024 | the most entries kept from one |
 | `hosts_names_per_entry_max` | 8 | the official name and its aliases on one line |
 | `hosts_names_bytes_max` | 65536 | the wire names of one hosts storage, a `u16` offset each |
-| `rdata_bytes_max` | 2048 | one UDP payload with room for the names written out in full (§19 step 9); `truncated` when a TCP answer does not fit |
-| `servers_max` | 8 | glibc's MAXNS is 3; 8 leaves room and still bounds the loop |
+| `rdata_bytes_max` | 2048 | one UDP payload with space for the names written out in full (§19 step 9); `truncated` when a TCP answer does not fit |
+| `servers_max` | 8 | glibc's MAXNS is 3; 8 leaves space and still bounds the loop |
 | `search_max` | 6 | glibc's MAXDNSRCH; recalled, not measured |
 | `attempts_default` | 2 | the `resolv.conf` default |
 | `attempts_max` | 5 | bounds the retry loop; the passes past the third find each server with no query left (§16 decision 58) |
@@ -2905,7 +2905,7 @@ step until `zig build test` passes.
       every-field check builds the engine without the imports of the engine's own tests, so it
       links none.
     - colibri's server and client configurations take the program's `CpuFeatures`, and its
-      server's engine takes the room of its TCP sessions over TLS (its decision 167). The DoH
+      server's engine takes the space of its TCP sessions over TLS (its decision 167). The DoH
       channel passes its context's features, and the tests' servers pass none.
     - `test/consumer/` pins stdx at the commit colibri pins, beside colibri and rotor, and the
       consumer check holds all three pins to `build.zig.zon`'s.
@@ -3034,7 +3034,7 @@ step until `zig build test` passes.
       named limits no value changed. No sum became narrower: a sum of two types has the wider
       of the two, and a `comptime_int` took the type of the runtime value.
     - The engine's comptime checks of its index shifts now add in `comptime_int`. A `u6` shift
-      too large for its room then stops the build with the check's message, and not with an
+      too large for its space then stops the build with the check's message, and not with an
       overflow of the `u6`.
     - `Resolver.loop_operations` has its type written, `u32`, as it was. A `usize` limit in its
       sum would have made it a `usize`.
@@ -3122,7 +3122,7 @@ step until `zig build test` passes.
       connection failed.
     - A connection's frame had the same fault, with a message in place of a record.
     - The session opens a whole record into the frame after the partial message. The frame had no
-      room for it after a long partial message, so a sound DoT connection failed.
+      space for it after a long partial message, so a sound DoT connection failed.
     - The loops over the frame and over the record buffer stopped after 32 items. The rest
       waited for a chunk that may not come, and their lookups waited for their deadlines.
 
@@ -3137,15 +3137,15 @@ step until `zig build test` passes.
 
     Checked on 2026-10-17 at the DoH channel's buffer, `doh_stream_bytes_max` (c4milo/cocuyo#44).
     The issue said that whole records could stay there when the next chunk comes. Then they and the
-    chunk count against one room. It named two causes:
+    chunk count against one space. It named two causes:
 
     - The bound of the engine's read of a channel. This cause cannot happen with colibri v0.6.0,
       nor with v0.8.0. A sound channel says less than the bound at each read: an end for each
       request at most, and a few events of its own. The bound gives it `channel_events_max`, 16,
       of those (`io/limits.zig`).
-    - Records that colibri keeps for want of room. colibri opens a record only into room for its
-      body. Its connection has room for a partial HTTP/2 frame and one record more. In v0.6.0 a
-      pass that opened a record could find no room for the next one. That pass took octets, so
+    - Records that colibri keeps for want of space. colibri opens a record only into space for its
+      body. Its connection has space for a partial HTTP/2 frame and one record more. In v0.6.0 a
+      pass that opened a record could find no space for the next one. That pass took octets, so
       the read made one more pass, and the record fitted then. Since v0.8.0 the protocol reads
       what a record held before the next record opens, so one pass opens each whole record. So
       over HTTP/2 each whole record opens in the read after the chunk that made it whole. After a
@@ -3154,13 +3154,13 @@ step until `zig build test` passes.
 
     Over HTTP/1.1 the second cause could happen with colibri v0.6.0 (§17 question 52). colibri
     reads a head or a trailer section only when it is whole. It accepts a head of up to 32,768
-    octets, and a trailer section of up to 24,576. In v0.6.0 its room was 33,033 octets. When more
-    than 16,632 octets of either waited, no room was left for a record of 2^14 octets of plaintext.
+    octets, and a trailer section of up to 24,576. In v0.6.0 its space was 33,033 octets. When more
+    than 16,632 octets of either waited, no space was left for a record of 2^14 octets of plaintext.
     colibri then opened no more records, so the head or the trailer section never became whole.
     The next chunks passed the buffer and ended the link. No size of the buffer helped, because
     colibri never took the record.
 
-    Since colibri v0.8.0, pinned on 2026-10-20, the room holds 49,407 octets (colibri's decision
+    Since colibri v0.8.0, pinned on 2026-10-20, the space holds 49,407 octets (colibri's decision
     124, ruling 7). That is a head at its longest less one octet, and one record more. So the
     record after a long partial head opens, and the head becomes whole.
 
@@ -3177,14 +3177,14 @@ step until `zig build test` passes.
 
     Before v0.8.0 colibri opened no record after a KeyUpdate that asked for a reply. It waited
     until the engine next asked the channel for octets to send (§17 question 51). Since v0.8.0 it
-    opens records while the reply is owed, and writes the reply before its next record of data
-    (RFC 9846 §4.7.3). It owes two replies at most, `tls.constants.key_update_replies_max`. A
+    opens records while the reply is pending, and writes the reply before its next record of data
+    (RFC 9846 §4.7.3). It has to send two replies at most, `tls.constants.key_update_replies_max`. A
     third request fails the read, and the link ends. A sound server never sends that third
     request: it asks for no second reply until the first has come (RFC 9846 §4.7.3).
 
     In three states colibri still opens no record, and the type keeps what comes:
 
-    - Over HTTP/2, while h2 owes a reply that has no room in colibri's output. Such a reply is the
+    - Over HTTP/2, while h2 has to send a reply that has no space in colibri's output. Such a reply is the
       acknowledgment of a SETTINGS or a PING (RFC 9113 §6.5.3, §6.7). h2 reads nothing more until
       it writes the reply (colibri's `connection_h2.zig`, as in v0.6.0). The output frees when
       the engine next asks the channel for octets, after the link's send ends. Only a peer that
@@ -3198,7 +3198,7 @@ step until `zig build test` passes.
 
     - No memory added: copy what fits, hand over the whole items, and copy the rest. It needs more
       code at both sites. Also, the session opens a whole record into the frame. So the frame over
-      TLS needs room for a record after the partial message in any case.
+      TLS needs space for a record after the partial message in any case.
     - A bound of 32 kept, and the rest handed over at the next drive. A drive follows an event,
       and on a quiet stream the next event is the lookup's deadline. The rest would need a timer
       of its own.
@@ -3312,7 +3312,7 @@ step until `zig build test` passes.
       without EDNS sent 867 octets at most. APNIC reported in 2020 that about 11% of fragmented
       answers over IPv4 are lost, and 15% over IPv6.
 
-    Not decided here: the engine could refuse a `Config.udp_payload_bytes` above its room of 1,856
+    Not decided here: the engine could refuse a `Config.udp_payload_bytes` above its space of 1,856
     octets. RFC 6891 §6.2.3 says that a requestor "SHOULD place a value in this field that it can
     actually receive". Then only a forger or a broken server could send a datagram that the buffer
     cuts. The rule above is still needed for those. The refusal changes what the engine's `init`
@@ -3326,10 +3326,10 @@ step until `zig build test` passes.
     of 2026-10-14).
 
     §5, §7, §19 step 13 (the datagram's rule 6).
-44. **The engine refuses a `Config.udp_payload_bytes` that passes the room of a buffer of its
+44. **The engine refuses a `Config.udp_payload_bytes` that passes the space of a buffer of its
     datagram group.** Ruled by the owner on 2026-10-14, in answer to §17 question 47. RFC 6891
     §6.2.3 says that a requestor "SHOULD place a value in this field that it can actually
-    receive". The engine receives each datagram into a buffer of its datagram group. The room of
+    receive". The engine receives each datagram into a buffer of its datagram group. The space of
     that buffer is `udp_payload_bytes_max`, 1,856 octets. `init` and `reinit` return
     `error.UdpPayloadTooLarge` for a configuration that advertises more. Then a server that obeys
     the query sends no datagram that the buffer cuts. A forger or a broken server still can, and
@@ -3341,7 +3341,7 @@ step until `zig build test` passes.
       rotor's `payload_capacity` gives for `buffer_bytes_max` under `group_options`. The datagram
       group gets the same options when the engine provides it. So a change of the buffer, of the
       options or of rotor's prefix changes the limit too. A comptime check in `io/constants.zig`
-      requires the default payload to fit the limit. A test compares the limit with the room of
+      requires the default payload to fit the limit. A test compares the limit with the space of
       the loop's group.
     - The check comes before the call changes anything. A refused `init` writes nothing into the
       engine, provides no buffer and opens no socket. A refused `reinit` keeps the configuration,
@@ -3377,7 +3377,7 @@ step until `zig build test` passes.
     - A refused `reinit` that keeps the configuration and lets go of the cache's memory. The old
       contract then holds, but a refusal changes the engine.
     - A check of a configuration that asks over UDP alone. That is two rules where one does.
-    - A clamp of the advertised size to the room. The engine then sends a size that the caller did
+    - A clamp of the advertised size to the space. The engine then sends a size that the caller did
       not set, and the caller does not learn of it.
 
     Neither model changes. The Lean models hold one lookup and the `getaddrinfo` walks, and no
@@ -3458,7 +3458,7 @@ step until `zig build test` passes.
     a lookup holds changes no transition of the engine. The model of the walks holds no
     `Failure`, so it does not change.
 
-    The x86-64 code of `init_in_place`, `heard`, `next_server`, `Resolver.poll` and
+    The x86-64 code of `init_in_place`, `received`, `next_server`, `Resolver.poll` and
     `Resolver.on_datagram` changed, as the fill check's assembly shows. So the counts of
     `bench/count.zig` for the round trip and the datagram matches can move. On 2026-10-17 the
     review of the change counted them under cachegrind 3.22.0 on arm64 Linux, not on the x86-64
@@ -3477,12 +3477,12 @@ step until `zig build test` passes.
     The sequence over TLS, with one server, one slot and two passes:
 
     1. The first pass opens a connection in the slot, and the handshake starts.
-    2. The session refuses the server's handshake record. The lookup hears `on_tcp_failed` before
+    2. The session refuses the server's handshake record. The lookup receives `on_tcp_failed` before
        `on_tcp_connected`, keeps `connect`, and goes on to its second pass. The connection seals
        its fatal alert, and closes once that has gone.
     3. In the drive of the same event, the lookup asks for a stream for its second pass. `find`
        passes over a connection that closes. `free_slot` finds the slot closing, and over TLS it
-       closes no slot to make room. So the open fails.
+       closes no slot to make space. So the open fails.
     4. The engine calls `on_tcp_failed` again, and the lookup ends in `AllServersFailed` with
        `connect`. No second query reached the server, and its count of failures rose twice.
 
@@ -3530,7 +3530,7 @@ step until `zig build test` passes.
       implementation encounters a fatal error condition, it SHOULD send an appropriate fatal
       alert". The loop also holds the records buffer until the send's event, so the lookup still
       waits.
-    - Admission inside each event that frees a slot. `free_slot` closes a slot to make room inside
+    - Admission inside each event that frees a slot. `free_slot` closes a slot to make space inside
       an open, so an admission there opens a connection inside another's open. The model would
       need admission at each of those events too.
     - A local failure that keeps no cause. The pass still never reaches the server. §17 question 54
@@ -3574,7 +3574,7 @@ step until `zig build test` passes.
        the query's send is in flight from there.
     2. The peer resets the connection before that send ends. The connection fails, and closes at
        once (TLS rule 5). Nothing marks its slot as borrowed.
-    3. The lookup hears the failure, and its second pass asks for a stream. `free_slot` takes the
+    3. The lookup receives the failure, and its second pass asks for a stream. `free_slot` takes the
        closed slot, and a new opening connects there.
     4. At the connect's event the new session starts. Its hello goes into the records buffer at
        its start, over the query's sealed records.
@@ -3606,7 +3606,7 @@ step until `zig build test` passes.
     - A slot whose buffer is lent is not free. A closed one is pending, and a lookup that finds no
       free slot waits for it (the stream's rule 12). That wait ends at the send's event.
     - The records buffer is written only while no send reads it, or while the head's send of the
-      same opening does. That send reads sealed octets in front of the room that a write takes.
+      same opening does. That send reads sealed octets in front of the space that a write takes.
       Assertions hold both parts at each write. Another holds that records move to the buffer's
       start only while no send reads them.
 
@@ -4321,7 +4321,7 @@ step until `zig build test` passes.
         it did not earn. With one pass the lookup ends in `Timeout`, though the server is up. Over
         TLS each server has a slot of its own (TLS rule 6), so this comes with each second server.
         In the clear it comes when a free slot is there. With none, the lookup closes the idle
-        connection to make room (rule 1), and that shut gives the buffer back at once.
+        connection to make space (rule 1), and that shut gives the buffer back at once.
       - A try by datagram at the next server, after a TC=1 answer, waits in `query_ready`. No
         deadline bounds that state, so the datagram waits for the first drive at or after
         `tcp_idle_ns` from the instant the last lookup left the connection.
@@ -4358,7 +4358,7 @@ step until `zig build test` passes.
     - As built: the lookup waits until its send ends, or until the caller cancels it. A peer that
       stops reading holds it for ever, and over TLS holds the slot too.
     - The third way of question 60: the engine fails a connection whose query's send has not ended
-      at that lookup's deadline. §5 does not change. But each lookup on the connection hears a
+      at that lookup's deadline. §5 does not change. But each lookup on the connection receives a
       failure that it did not cause, and the drive must find each such send at each deadline.
     - A deadline for the send alone, under a new named limit. It is one more number for a caller to
       size, and the lookup's deadline bounds the same wait.
@@ -4564,7 +4564,7 @@ step until `zig build test` passes.
     - As built: the shut waits for the last lookup to leave, and each new lookup can join. With a
       steady flow of lookups to that server, the held send can wait past its own deadline.
     - The second way of question 71: the drive shuts the connection at the leave, whatever lookups
-      stay. Each lookup on it then hears a failure that it did not cause, and the server counts it.
+      stay. Each lookup on it then receives a failure that it did not cause, and the server counts it.
     - A mark at each leave during each send, the session's records among them. That send holds no
       lookup's buffer (decision 53).
     - A mark that clears when the held send ends. The next stall then needs a new mark, and a
@@ -4572,7 +4572,7 @@ step until `zig build test` passes.
     - A marked slot that is pending in the clear before a connect that no lookup is on is closed.
       The marked slot frees at the last leave, up to a deadline later. A cancelled connect frees its
       slot about one turn of the loop later.
-    - A marked connection closed to make room over TLS. Its lookups would hear a failure that they
+    - A marked connection closed to make space over TLS. Its lookups would receive a failure that they
       did not cause, as in the second way.
     - The last leave of a marked connection whose sends ended left for the idle close. No lookup may
       join it, so it holds its slot for nobody. No timer is armed for that drive (decision 49).
@@ -4620,7 +4620,7 @@ step until `zig build test` passes.
     The sequence over a channel's TCP link, with one server:
 
     1. The TCP link runs. The peer stops reading, and keeps its side open.
-    2. The channel owes octets, and the link sends them. The send takes nothing, and does not end.
+    2. The channel has to send octets, and the link sends them. The send takes nothing, and does not end.
     3. The channel closes the link. A send is in flight, so the link closes, and waits for that
        send (request rule 19).
     4. Until 2026-10-26 nothing ended that send, and the link stayed closing. A new opening of the
@@ -4656,7 +4656,7 @@ step until `zig build test` passes.
       more, since its opening has ended. But the channel may hold an end while that send is in
       flight (request rule 17). So the read at the shut tells that end.
     - The drive shuts such a link first, before its polls. So the polls of the same drive take
-      what the channel told, and the lookup hears it at once. An end that the channel told there
+      what the channel told, and the lookup receives it at once. An end that the channel told there
       reaches its lookup before the polls find that lookup's deadline. §17 question 74 asks
       about this order.
 
@@ -4835,7 +4835,7 @@ step until `zig build test` passes.
 
     - `_max` for a size or a count that cocuyo holds at most: the engine's ten, `buffer_bytes_max`
       and `tcp_chunk_bytes_max` among them, `cocuyo_doh`'s five and `cocuyo_quic`'s four.
-    - `_min` for a room that a check keeps at least: `quic_idle_margin_ns_min` of the engine, and
+    - `_min` for a space that a check keeps at least: `quic_idle_margin_ns_min` of the engine, and
       `quic_pending_reserve_bytes_min` of the twin.
     - The twin's `socket_buffer_bytes_cap` is `socket_buffer_bytes_granted_max`, and its
       `socket_buffer_bytes_refuse_above` is `socket_buffer_bytes_asked_max`. Each of the two names
@@ -5204,7 +5204,7 @@ step until `zig build test` passes.
       calls `Client.fail`. The twin's session writes the alert record itself.
     - Once the connection is up, a header longer than `tls_record_body_bytes_max` makes the session
       stage `record_overflow`. Then the connection ends as a record that the session refused ends
-      it (§21, TLS rule 4): the lookups hear `closed`, and the alert goes out before the close.
+      it (§21, TLS rule 4): the lookups receive `closed`, and the alert goes out before the close.
     - While the handshake runs, the connection still closes at once, with no alert. chapulin sends
       an alert on a connected session alone: `ch_fail` returns `CH_EPROTO` before the handshake
       completes, and sends no octet.
@@ -5842,8 +5842,8 @@ about.
 API changes. This change does both, and the owner has not ruled on it yet.
 
 38. **Four named limits, and two public names.** `tls_record_in_bytes` grew from 16,645 to
-    18,693 octets. A connection's frame grew by `tcp_frame_room_bytes`, 2,048 octets, or over TLS
-    by `tls_frame_room_bytes`, 16,640. `tcp_messages_per_chunk_max` and
+    18,693 octets. A connection's frame grew by `tcp_frame_space_bytes`, 2,048 octets, or over TLS
+    by `tls_frame_space_bytes`, 16,640. `tcp_messages_per_chunk_max` and
     `tls_records_per_chunk_max`, 32 each, gave way to `tcp_messages_per_frame_max` and
     `tls_records_per_buffer_max`, which follow from the buffers. The two old names were public in
     `cocuyo_rotor.constants`. Answered on 2026-10-13: the change stands. Without it a sound stream
@@ -5861,7 +5861,7 @@ docs/mutations.md, Tests at the named limits, gives the tests behind each questi
     `servers_max * (attempts_max + 1) + 1`, 49? Recommended: no. The slack costs no poll that a
     run makes, and a bound that is exact breaks when the drive changes. Answered on 2026-10-14:
     no. The bound stays at 81, with its slack.
-40. **A datagram longer than the room of a buffer.** A buffer of the datagram group holds 1,856
+40. **A datagram longer than the space of a buffer.** A buffer of the datagram group holds 1,856
     octets. The kernel cuts a longer datagram and marks it as truncated, and the engine reads no
     such mark. The table reads the cut octets, the message fails a check, and the lookup waits out
     its try. Should the engine drop the datagram, or take it as truncated and ask over TCP?
@@ -5971,7 +5971,7 @@ still ends the TCP link of a DoH channel.
     - colibri writes the reply into its connection's output at once, and opens the records after
       the KeyUpdate. That output holds records before the protocol's octets already, for the
       handshake's flight. cocuyo then changes only its pin of colibri.
-    - The type keeps a small buffer for what colibri owes. When a whole record waits, the type has
+    - The type keeps a small buffer for what colibri has to send. When a whole record waits, the type has
       colibri write into that buffer, and `output` hands it over first. This adds memory and a
       named limit.
     - The engine stops the TCP link's receive while the type holds a whole record that colibri
@@ -5980,22 +5980,22 @@ still ends the TCP link of a DoH channel.
 
     Recommended: the first. The hold is colibri's, and colibri can remove it with no new memory.
     Answered on 2026-10-17: the first. colibri writes the reply at once, and cocuyo moves its pin.
-    Done on 2026-10-20: colibri v0.8.0 opens records while the reply is owed, and writes the reply
+    Done on 2026-10-20: colibri v0.8.0 opens records while the reply is pending, and writes the reply
     before its next record of data (its commit 5368f5b). cocuyo pins v0.8.0. No test of cocuyo's
     shows a KeyUpdate: chapulin's record mode starts none, so neither colibri's server nor its
     `tls` can send one. colibri's own tests show it, in `connection_records_test.zig` of its
-    client and of its server, over a provider that protects nothing. One bound stays: colibri owes
+    client and of its server, over a provider that protects nothing. One bound stays: colibri has to send
     two replies at most (`tls.constants.key_update_replies_max`), and a third request ends the
     link. RFC 9846 §4.7.3 forbids a server that third request, because it asks for no second reply
     before the first has come (§16 decision 41).
 52. **A long head or trailer section over HTTP/1.1.** colibri v0.6.0 reads a head or a trailer
     section only when it is whole. Its h11 accepts a head of up to 32,768 octets (`head_len_max`).
     Whitespace around a value and the reason phrase count in that length, and not in the size of
-    the field section (RFC 9112 §4, §5.1). The room of a connection, `plaintext_in_len`, is 33,033
+    the field section (RFC 9112 §4, §5.1). The space of a connection, `plaintext_in_len`, is 33,033
     octets: a frame of HTTP/2 at its longest, and one record more. colibri opens a record only
-    into room for its body. So a long head holds the link:
+    into space for its body. So a long head holds the link:
 
-    - When more than 16,632 octets of a head wait, no room is left for a record of 2^14 octets of
+    - When more than 16,632 octets of a head wait, no space is left for a record of 2^14 octets of
       plaintext. colibri then opens no more records, and the head never becomes whole.
     - The next chunks pass `doh_stream_bytes_max` and end the link (request rule 7). If no chunk
       comes, the request waits for its deadline. Either way its lookup fails over.
@@ -6004,16 +6004,16 @@ still ends the TCP link of a DoH channel.
     A probe showed the hold and the end of the link (docs/mutations.md, The DoH channel's stream
     buffer). The ways:
 
-    - colibri sizes the room for h11's longest head and one record more: 32,768 and 16,640
+    - colibri sizes the space for h11's longest head and one record more: 32,768 and 16,640
       octets, 16,375 more than now in each connection. cocuyo then changes only its pin of
       colibri.
-    - colibri's client refuses a head or a trailer section longer than its room holds beside a
+    - colibri's client refuses a head or a trailer section longer than its space holds beside a
       record. The request then fails at once, and not at the overrun or the deadline.
     - The link ends, as now. No measurement shows how often a DoH server sends a head that long.
 
     Recommended: the first. The hold is colibri's, and only colibri can remove it. Answered on
-    2026-10-17: the first. colibri sizes its room for h11's longest head and one record more, and
-    cocuyo moves its pin. Done on 2026-10-20: colibri v0.8.0 sizes the room at 49,407 octets (its
+    2026-10-17: the first. colibri sizes its space for h11's longest head and one record more, and
+    cocuyo moves its pin. Done on 2026-10-20: colibri v0.8.0 sizes the space at 49,407 octets (its
     decision 124, ruling 7), and cocuyo pins v0.8.0. A test of `io_doh_channel_read_test.zig` sends
     heads of 20,000 and 32,768 octets, whose records leave a long partial head before a full record.
     Each exchange ends with its answer, and on v0.6.0 the test fails (docs/mutations.md, colibri
@@ -6241,7 +6241,7 @@ decision, and outside question 55. Each needs a peer that stops reading and keep
       lookup, and the idle close shuts it, which cancels the send (decision 49). This changes §5's
       table, the Lean model of the lookup and the engine model.
     - The engine fails a connection whose query's send has not ended at that lookup's deadline.
-      §5 does not change, and each lookup on the connection hears the failure.
+      §5 does not change, and each lookup on the connection receives the failure.
 
     Recommended: the second. The deadline bounds each other state that waits on a server, and the
     connection then ends as decision 49 ends an idle one. Until the owner rules, as built.
@@ -6352,9 +6352,9 @@ that no run reaches, and one change to an exported module that the approval did 
       lookup is in `tcp_ready` only after `on_tcp_connected`. A connection that fails fails each
       lookup on it at once. So a drive never finds such a lookup, and the test of row RS28 makes
       one by hand.
-    - `seal` in `io/io_tls.zig`: a query with no room in the records buffer. A query is sealed
-      when nothing else is sealed and no send is in flight, so the whole buffer is room. The
-      handshake needed more room than a query does. No test reaches it, so row RS41 is gone.
+    - `seal` in `io/io_tls.zig`: a query with no space in the records buffer. A query is sealed
+      when nothing else is sealed and no send is in flight, so the whole buffer is space. The
+      handshake needed more space than a query does. No test reaches it, so row RS41 is gone.
 
     Non-negotiable 3 keeps assertions for programmer error. The ways:
 
@@ -6372,7 +6372,7 @@ that no run reaches, and one change to an exported module that the approval did 
     - `send` asserts that the lookup is on the stream and that its connection is up. The test of
       row RS28 made the state by hand, and is gone with the row.
     - `seal` asserts that nothing sealed is left in the records buffer, and that `take_out` found
-      room. A query that the session cannot seal still fails the connection with `closed`.
+      space. A query that the session cannot seal still fails the connection with `closed`.
     - The doc comment beside each assertion gives the reason that the state is unreachable.
 67. **The end of an exchange in the DoH interface.** The engine's DoH type tells the reason of an
     exchange that ends without an answer (decision 51). As built, `Finished` is `struct { index:
@@ -6450,11 +6450,11 @@ Each needs a peer that stops reading during a query's send.
 
     - As built: the shut waits for the last lookup to leave.
     - The drive shuts the connection at the leave of the lookup whose query's send is in flight,
-      whatever lookups stay. Each lookup on it hears that its connection failed, and moves on.
+      whatever lookups stay. Each lookup on it learns that its connection failed, and moves on.
     - After such a leave, no lookup joins the connection. The lookups on it end by their own
       deadlines, and the last leave shuts it. A new lookup to that server opens a new connection.
 
-    Recommended: the third. No lookup hears a failure that it did not cause, and the wait is at
+    Recommended: the third. No lookup receives a failure that it did not cause, and the wait is at
     most one deadline of the lookups on the connection. Until the owner rules, as built.
     Answered on 2026-10-25: the third way. Built on 2026-10-25: §16 decision 54. A new lookup to
     that server opens a new connection, in a free slot, or it waits for a slot.
@@ -6462,7 +6462,7 @@ Each needs a peer that stops reading during a query's send.
     refuses once the connection is up fails it (TLS rule 4). So does a prefix that says more than
     `tcp_message_bytes` (the stream's rule 11), with a `close_notify` in place of the alert (TLS
     rule 5). The sealed records go out first, the query's send among them, and then the alert. The
-    lookups hear the failure at once, and move on. The lookup whose query's send is in flight keeps
+    lookups receive the failure at once, and move on. The lookup whose query's send is in flight keeps
     its buffer lent until that send ends. With a peer that stops reading, that is the shut of
     decision 49, at or after `tcp_idle_ns`. So the try of that lookup at the next server is held,
     as in question 70. That is read from the code, and no test ran it. The ways:
@@ -6969,7 +6969,7 @@ handshake used, so no example and no live check can say it.
      the memory as the gain of the change.
 131. **The share of each answer.** `bytes_for` gives each answer four chunks, 304 octets with its
      header and keys. Two chunks hold each answer of the model, at 1.38 MiB for 8,192 answers,
-     with less room for records. Recommended: four, so that an HTTPS or TXT answer of a few
+     with less space for records. Recommended: four, so that an HTTPS or TXT answer of a few
      hundred octets fits without a longer buffer. Answered on 2026-12-11: four.
 132. **The type of the buffer.** `[]u8`, as `std.heap.FixedBufferAllocator` takes it, or an
      opaque `[]Cache.Block` of 64 octets with `Cache.blocks_for(n)`. The second stops a wrong
@@ -7105,7 +7105,7 @@ const Key = packed struct(u64) { hash: u32, slot: u16, state: u16 };
   TXT, came back with the TTL it was stored with.
 - A `put` for a question the cache holds replaces the entry in place and sets the bit; it does not
   move it in the order. A `put` of a TTL of zero, or of an answer marked truncated, is refused.
-  An answer is marked truncated when records were dropped for want of room, or when the message
+  An answer is marked truncated when records were dropped for want of space, or when the message
   it came in had TC set: a resolver "should not cache a possibly partial set of RRs" (RFC 1035
   §7.4). TC says the message was cut to fit its channel (RFC 1035 §4.1.1), and every channel has
   a limit, a stream's being 65535 octets (RFC 9250 §4.6). Over DoH it can also say the server
@@ -7120,7 +7120,7 @@ const Key = packed struct(u64) { hash: u32, slot: u16, state: u16 };
 - A `put` that finds no free slot, or too few free chunks for its entry, runs the hand: from
   where it stopped, or the oldest entry, toward the newest; an expired entry is evicted on sight;
   a visited entry has its bit cleared and stays; an unvisited entry is evicted. The hand goes on
-  until the put has its room, so a large answer may evict several small ones. A put in place
+  until the put has its space, so a large answer may evict several small ones. A put in place
   whose entry takes as many chunks as before writes over them, after the key they hold. Any other
   put in place gives its own chunks back first, and the hand passes over its entry. The walk is
   bounded by twice the slot count: one pass clears every bit, and the next evicts each entry but
@@ -7323,7 +7323,7 @@ Beside it, two policies that might do better:
 
 What it says:
 
-- **There is room at the sizes that matter.** The optimal is 5.7 points over the cache at
+- **There is space at the sizes that matter.** The optimal is 5.7 points over the cache at
   1024 slots, 8.7 at 256 and 7.1 at 64. At 4096 it already reaches the ceiling, c-ares's
   61.07%, with fewer than half the entries c-ares holds; the cache is 2.0 under it there.
 - **The optimal wins by two moves.** It turns away a newcomer that is needed later than what it
@@ -7531,7 +7531,7 @@ arrays, and decision 69 took both off the surface.
 
 | Constant | Value | Why |
 | --- | --- | --- |
-| `cache_slots_max` | 16384 | a `u16` chain index with room for the sentinels, and a table nobody has asked for more of |
+| `cache_slots_max` | 16384 | a `u16` chain index with space for the sentinels, and a table nobody has asked for more of |
 | `cache_keys_per_slot_min` | 2 | the load factor that keeps a bounded probe short |
 | `cache_probe_max` | 16 | the longest chain a `get` walks before calling it a miss |
 | `cache_ttl_seconds_max_default` | 3600 | c-ares's default cap, so a consumer replacing it sees the same ceiling; since 2026-10-11 `core`'s constant of that name, which is also the default of `Config.cache_ttl_seconds_max` (§12) |
@@ -7963,7 +7963,7 @@ of 2026-09-22 broke one, the model found it, and the fix is recorded with it.
 1. One connection per server, in one of `tcp_connections` slots. A lookup that needs a stream to
    its server is put on that server's connection. If there is none, one is opened in the first
    closed slot, or else in the first slot whose connection has no lookups on it, which is closed
-   to make room. When no slot can be had, the lookup waits for one that frees with no lookup
+   to make space. When no slot can be had, the lookup waits for one that frees with no lookup
    leaving it (rule 12). In the clear, when none does, a connection with no lookups whose connect
    is in flight is closed. The lookup then waits for its slot (rules 10 and 12). Otherwise the
    lookup is told its connection failed. Since 2026-10-25 a lookup joins no marked connection,
@@ -7983,7 +7983,7 @@ of 2026-09-22 broke one, the model found it, and the fix is recorded with it.
    decision 66). A lookup in `tcp_ready` sent nothing, so it has no open try there, and its
    deadline still takes it off. A lookup stays there as a keeper, which counts apart from the
    lookups on a connection's current try. A connection that only keepers hold is idle for no rule,
-   and may still close to make room. A later pass that waits on its open try sends nothing, and the
+   and may still close to make space. A later pass that waits on its open try sends nothing, and the
    table hands the drive no event for it. So the drive moves it between its connections at its next
    event, and until then it is a keeper of the connection it waits on. That connection stays open
    for it, and a close the engine makes there tells it `closed`. A query that has started stays at
@@ -8006,7 +8006,7 @@ of 2026-09-22 broke one, the model found it, and the fix is recorded with it.
    connection's server: `on_tcp_failed(handle, server, reason, now_ns)` (§5, Tries kept open; §16
    decision 66). A lookup is on one connection for each server at most, since a later pass waits
    on its open try there and opens no other. The owner ruled on 2026-11-08: "Keepers hear
-   .closed". A keeper's try went out on that connection while it was up, so the keeper hears
+   .closed". A keeper's try went out on that connection while it was up, so the keeper receives
    `closed` whatever the failure's reason, and `local` alone for a close the engine made itself.
    A reason that fits the connection's state now, such as `handshake` for one that closes, does
    not fit the keeper's try.
@@ -8027,7 +8027,7 @@ of 2026-09-22 broke one, the model found it, and the fix is recorded with it.
    fills. A query joins its connection's queue in the order the drive asked for it, and the
    buffer is lent from then. The connection sends the queue's head. A send that comes back
    short sends the rest of the same message before the next one starts. A message finished,
-   its buffer comes back, its attempt hears it went out if still current (rule 7), and the
+   its buffer comes back, its attempt learns it went out if still current (rule 7), and the
    next one goes. A message whose lookup moved on before any of it went out leaves the queue
    and gives its buffer back; one that has started is sent to its end, since half a message
    would break the stream for every lookup on it. A send that fails, or that the loop refuses,
@@ -8048,11 +8048,11 @@ of 2026-09-22 broke one, the model found it, and the fix is recorded with it.
     partial message at most. A stream carries no boundaries, and a server may send its answers back
     to back (RFC 7766 §6.2.1.1). So the chunk that ends a message can start the next one. The frame
     holds a message of `tcp_message_bytes`, its prefix, and what one take adds after a partial
-    message. In the clear that is one chunk, `tcp_frame_room_bytes_max`. Over TLS it is the body of
-    one record at its longest, `tls_frame_room_bytes_max`. The session opens a whole record into the
+    message. In the clear that is one chunk, `tcp_frame_space_bytes_max`. Over TLS it is the body of
+    one record at its longest, `tls_frame_space_bytes_max`. The session opens a whole record into the
     frame (§21, TLS rule 7). A prefix that says more than `tcp_message_bytes` fails the connection
     when it arrives. That message is never whole, and the stream cannot be read past it. Every
-    lookup on the connection hears the failure at once. In the clear the connection closes at once.
+    lookup on the connection receives the failure at once. In the clear the connection closes at once.
     Over TLS the peer is still there, so the session says `close_notify` first (TLS rule 5). Each
     message is at least its two-octet prefix, so a frame holds at most `tcp_messages_per_frame_max`
     whole messages. That count bounds the loop over the frame, and the loop never stops before the
@@ -8082,7 +8082,7 @@ of 2026-09-22 broke one, the model found it, and the fix is recorded with it.
     pending, the lookup closes the first connection with no lookups whose connect is in flight.
     That cancels the connect, as the idle close does (rule 4), and the slot is then pending. When
     the lookup can have no slot in either way, it is told its connection failed. In the clear each
-    slot then holds a lookup. Over TLS no connection is closed to make room (TLS rule 6). Each
+    slot then holds a lookup. Over TLS no connection is closed to make space (TLS rule 6). Each
     server has at most one connection that a lookup may join, and a TLS configuration has a slot
     for each server. So over TLS a slot is always free or pending, and no lookup is told that.
 
@@ -8151,7 +8151,7 @@ the attempt that made it, and the drive goes on until nothing is left.
    flight from it. Since 2026-11-03 a lookup with an open try that went out from it still waits
    for that answer (§5, Tries kept open; §16 decision 66). The engine keeps, for each slot and
    each server, the oldest socket an open try of the slot's lookup went out from, so the one
-   socket that drains is owed while that try is open. Then its receive is cancelled and it is
+   socket that drains is needed while that try is open. Then its receive is cancelled and it is
    closed. A server has one socket draining at most, so a port that carries its share while an older
    one still drains carries queries on until that one is closed. The new socket is opened before the
    old one steps aside: when it cannot be opened, the old one stays in use and the replacement is
@@ -8159,14 +8159,14 @@ the attempt that made it, and the drive goes on until nothing is left.
 5. A draining socket's receive is held to rule 1 as the current one's is.
 6. Written on 2026-10-14 (§16 decision 43). A buffer of the datagram group holds 1,856 octets of a
    datagram: `buffer_bytes_max`, 2,048, less rotor's prefix of 192. The kernel cuts a longer
-   datagram to that room, and marks it as truncated. The engine reads the mark of each datagram that
+   datagram to that space, and marks it as truncated. The engine reads the mark of each datagram that
    a server's socket receives. It gives a cut datagram to the table's `on_datagram_cut`, and each
    other datagram to `on_datagram` (§7, A datagram that the buffer cut). A QUIC connection's socket
    is not a server's socket of these rules: colibri reads its datagrams (§24, request rule 1).
-7. Written on 2026-10-14 (§16 decision 44). The room of rule 6 is `udp_payload_bytes_max`: what
+7. Written on 2026-10-14 (§16 decision 44). The space of rule 6 is `udp_payload_bytes_max`: what
    rotor's `payload_capacity` gives for `buffer_bytes_max` under `group_options`. "The requestor
    SHOULD place a value in this field that it can actually receive" (RFC 6891 §6.2.3). So `init`
-   and `reinit` refuse a configuration whose `udp_payload_bytes` passes the room. Each returns
+   and `reinit` refuse a configuration whose `udp_payload_bytes` passes the space. Each returns
    `error.UdpPayloadTooLarge`, and the check comes before the call changes anything. A refused
    `init` leaves no engine, as each failed `init` does. A refused `reinit` leaves the engine as it
    was. It keeps its configuration, its tables, its cache and the memory of that cache. It also
@@ -8190,7 +8190,7 @@ message, its rest then whole or failed: a second short send takes the same path 
   leaves nothing on the ready list. After a drive nothing refused, every socket has its receive
   armed and every connection that is up has its receive. And after such a drive, a port that has
   carried its share is replaced unless an older one still drains, and a draining socket nothing is
-  owed on is gone. A stream has one send in flight at most, its queue's head's, and no query waits
+  pending on is gone. A stream has one send in flight at most, its queue's head's, and no query waits
   twice. A slot whose address a connect that is gone still borrows stays closed. They held in every
   state of one slot and one connection over TCP, and in all 5.85 million of one slot over UDP;
   spec/README.md has the counts. This is model checking over bounded configurations, not a proof.
@@ -8234,7 +8234,7 @@ The code of 2026-09-22 broke eleven of these rules, each fixed with the model:
 - A receive a replaced socket left behind kept the buffer of a datagram it delivered after its
   cancel, so every port replacement under load could take a buffer from the group (the
   datagram's rules 2 and 3).
-- A receive the loop refused to arm again was forgotten, so its socket or its connection heard
+- A receive the loop refused to arm again was forgotten, so its socket or its connection received
   nothing more (the datagram's rule 1).
 - A port whose replacement could not be opened left its server with no socket, and the next send
   to it stopped the program on an assertion (the datagram's rule 4).
@@ -8250,7 +8250,7 @@ The model also showed what the first rule 4 left open: nothing made a retiring p
 its server stayed busy. §17 question 15 put it to the owner, who answered it the same day, and
 rule 4 now replaces the port at once and lets the old one drain; the eighth invariant holds the
 model to that, and the first check of it found the model's own order wrong, a draining socket
-owed nothing kept for a drive. The missing-socket path of the first rule 4 went with it: the new
+pending nothing kept for a drive. The missing-socket path of the first rule 4 went with it: the new
 socket is opened before the old one steps aside, so a server always has one.
 
 **Checked on 2026-10-14.** Until then no configuration of the engine model held a truncated UDP
@@ -8263,7 +8263,7 @@ server. The operator `Truncates` offers them, and three configurations set it:
   failure. TLC finds that every check holds in its 426,197 states. It reaches a lookup that waits
   on a stream, and a lookup that moved to a stream after its query left a draining socket.
 - `trace/Trace_udp_truncated_1_1`: the walks of the replay, which hands the engine each cut
-  datagram as the kernel does, cut to the room and marked. Its walks come last in the run, so no
+  datagram as the kernel does, cut to the space and marked. Its walks come last in the run, so no
   walk that was picked before moves.
 - The mutant OA34: a draining socket stays open while its lookup waits on a stream. TLC finds the
   check of rule 4 broken within 1,000 distinct states, and finds no break without `Truncates`.
@@ -8308,7 +8308,7 @@ may be gone, closes the streams and opens the sockets again. It builds the `Serv
 too, so every server's latency samples start over and its wait is `timeout_ns` until it has 3
 (§5), and a server marked as one that changes the case is asked with 0x20 again (§7). It
 requires an idle engine, because a lookup in flight was started against servers that are going
-away and its handle names a slot the new table has never heard of; a caller with lookups in
+away and its handle names a slot the new table has never seen; a caller with lookups in
 flight calls `cancel_all` and takes their failures first, which is what tells it what it lost.
 `Config.udp_queries_per_port` is c-ares's `udp_max_queries`: a port that has carried its
 share is replaced at once, and the old socket drains, keeping its receive until the last query sent
@@ -8672,7 +8672,7 @@ cache hits).
 | Constant | Value | Why |
 | --- | --- | --- |
 | `records_kept_max` | 32 | half `records_max`: what one answer section holds of one type, with `truncated` past it |
-| `rdata_bytes_max` | 2048 | one UDP payload of 1232 plus room for the names decompressed on the way in; `truncated` says when a TCP answer did not fit |
+| `rdata_bytes_max` | 2048 | one UDP payload of 1232 plus space for the names decompressed on the way in; `truncated` says when a TCP answer did not fit |
 | `cookie_client_bytes` | 8 | RFC 7873 §4 |
 | `cookie_server_bytes_max` | 32 | RFC 7873 §4 |
 | `cookie_retry_ns` | 5 min | RFC 9018 §3: a server that answered a client cookie without one is sent none for "a certain period (for example, five minutes)"; added on 2026-10-08 (c4milo/cocuyo#36) |
@@ -8689,8 +8689,8 @@ cache hits).
 | `address_lookup_addresses_max` | 32 | both families' `addresses_max`, bounded the way one answer is; `truncated` past it |
 | `address_policy_rows` | 9 | RFC 6724 §2.1's default table |
 | `common_prefix_bits_v6_max` | 64 | RFC 6724 §2.2 stops at the source's prefix, and RFC 4291 §2.5.1 makes the interface identifier the low 64 bits |
-| `tcp_frame_room_bytes_max` | 2,048 | what a frame holds past its partial message in the clear: one chunk, `tcp_chunk_bytes_max`; since 2026-10-13 (step 13, the stream's rule 11) |
-| `tls_frame_room_bytes_max` | 16,640 | what a frame holds past its partial message over TLS: the body of one record at its longest (RFC 9846 §5.2), which the session opens into the frame; colibri asks for room as long as the body |
+| `tcp_frame_space_bytes_max` | 2,048 | what a frame holds past its partial message in the clear: one chunk, `tcp_chunk_bytes_max`; since 2026-10-13 (step 13, the stream's rule 11) |
+| `tls_frame_space_bytes_max` | 16,640 | what a frame holds past its partial message over TLS: the body of one record at its longest (RFC 9846 §5.2), which the session opens into the frame; colibri asks for space as long as the body |
 | `tcp_messages_per_frame_max` | 41,088 | the most whole messages a frame holds, each at least its two-octet prefix: a TLS connection's frame, the longest, over two. It bounds the loop over the frame, and never stops it before the last whole message. It replaced `tcp_messages_per_chunk_max`, 32, on 2026-10-13 |
 | `udp_payload_bytes_max` | 1,856 | the most `Config.udp_payload_bytes` that the engine's `init` and `reinit` take: what one buffer of the datagram group holds of a datagram, `buffer_bytes_max` less rotor's prefix under `group_options`. A requestor "SHOULD place a value in this field that it can actually receive" (RFC 6891 §6.2.3); since 2026-10-14 (step 13, the datagram's rule 7) |
 
@@ -9127,7 +9127,7 @@ code is.
    lookup on it fails over to the next server. The server has refused the lookup, so one whose
    passes run out ends in `AllServersFailed` (§16 decision 25). Since 2026-09-27 the connection
    says the session's fatal alert before it closes, as RFC 9846 §6.2 asks (c4milo/cocuyo#31).
-   Its lookups hear the failure at once and leave it. The alert is sealed as rule 2 seals the
+   Its lookups receive the failure at once and leave it. The alert is sealed as rule 2 seals the
    session's records, and the connection closes once it has gone, as rule 5's idle close does
    after its `close_notify`. A session that staged no alert closes it at once. A resumed
    handshake that fails is rule 8's. A record the session refuses once the connection is up
@@ -9141,11 +9141,11 @@ code is.
    meanwhile is not read: the session has said its last. One whose handshake has not
    ended has no session to close, and closes at once. A connection that fails otherwise closes
    at once too: one whose peer has gone has nobody to send anything to. A party that has sent
-   an error alert owes no `close_notify` (§6.1). Since 2026-10-13 one failure is not the
+   an error alert has to send no `close_notify` (§6.1). Since 2026-10-13 one failure is not the
    session's or the peer's: a prefix that says more than `tcp_message_bytes` (the stream's rule
    11). The peer is still there, so the session makes its `close_notify`. RFC 9846 §6.1 asks for
    it: "Each party MUST send a "close_notify" alert before closing its write side of the
-   connection". Then the connection ends as rule 4 ends a refused record. Its lookups hear the
+   connection". Then the connection ends as rule 4 ends a refused record. Its lookups receive the
    failure at once, its queries not yet sealed leave, and it closes once the alert has gone.
 
    Since 2026-10-20 the idle close's wait bounds a connection that closes (§16 decision 49). No
@@ -9162,7 +9162,7 @@ code is.
    flight does not shut it. That send holds no lookup's buffer, so the idle close ends the
    connection as above. Since 2026-10-25 a marked connection makes its `close_notify` at its last
    leave, with no wait, when no query's send is in flight (§16 decision 54).
-6. A TLS connection is never closed to make room for another. A TLS configuration needs a slot
+6. A TLS connection is never closed to make space for another. A TLS configuration needs a slot
    for each of its servers, and the engine asserts it has them. Each server has at most one
    connection that a lookup may join. Take a lookup whose server has no such connection, and that
    finds no free slot. A slot then frees with no lookup leaving it: a connection that closes, or a
@@ -9188,7 +9188,7 @@ code is.
    record past that message (the stream's rule 11). Until 2026-10-13 the buffer held one record
    alone, and the loop stopped after 32 records, `tls_records_per_chunk_max`. So a sound
    connection failed when a chunk ended a full AES-GCM record and held 240 octets or more of the
-   next. Records past the 32nd waited for the next chunk. And a full AES-GCM record found no room
+   next. Records past the 32nd waited for the next chunk. And a full AES-GCM record found no space
    in the frame after a partial message of more than 49,136 octets.
 8. Each server keeps the newest ticket its sessions were given, and the next connection to that
    server resumes with it. A ticket is used once, since reuse lets an observer link two
@@ -9198,7 +9198,7 @@ code is.
    ticket has said nothing yet about its certificate, and a full handshake is what decides. So
    the connection is opened again in the same slot, in full. That happens as soon as the loop
    has given back any records the failed session had in flight (TLS rule 3). Its lookups stay on
-   it meanwhile, count no failure, and hear only how the full handshake ends.
+   it meanwhile, count no failure, and receive only how the full handshake ends.
 
    Since 2026-10-21 the connection cancels a send in flight as it drops the failed session (§16
    decision 49). So the loop gives the records back at the cancel's event. A peer that stops
@@ -9306,7 +9306,7 @@ connected only once the client's last flight has been collected, so a session th
 
 What the fake cannot show is chapulin's to show, in its own suite and in step 6's live check:
 the ciphers, the certificate and pin checks, and the resumption binding. The engine's own work
-is what the fake does show: which records go when, what a lookup hears, and when a slot is free.
+is what the fake does show: which records go when, what a lookup receives, and when a slot is free.
 
 ### Limits chapulin sets
 
@@ -9315,7 +9315,7 @@ is what the fake does show: which records go when, what a lookup hears, and when
 - At most 12 trust anchors, the caller's to choose.
 - At most 3 certificates verified in a chain, each at most 3072 octets.
 - A connection holds a `ch_record` of 2744 octets (measured with clang on arm64, 2026-09-23),
-  a buffer of at least 12338 octets for chapulin, and room for one whole record in and one
+  a buffer of at least 12338 octets for chapulin, and space for one whole record in and one
   chunk after it (TLS rule 7, since 2026-10-13).
 - Since colibri v0.8.0, pinned on 2026-10-20, a session runs AES-GCM only where the program states
   its CPU and its thread's timing mode (§16 decision 32). The session states what its context
@@ -9337,7 +9337,7 @@ the engine's send and held buffers, per slot.
 | --- | --- | --- |
 | `padding_block_bytes` | 128 | RFC 8467 §4.1 |
 | `spki_pin_bytes` | 32 | an SPKI pin is a SHA-256 (RFC 7858 §4.2) |
-| `spki_pins_max` | 4 | a primary pin and the backup RFC 7858 §4.2 asks for, each with room to rotate; chapulin's own bound |
+| `spki_pins_max` | 4 | a primary pin and the backup RFC 7858 §4.2 asks for, each with space to rotate; chapulin's own bound |
 | `opt_option_header_bytes` | 4 | an EDNS(0) option's code and length (RFC 6891 §6.1.2) |
 | `port_dns_tls_default` | 853 | RFC 7858 §3.1 |
 | `query_bytes_max` | 328 to 386 | the largest query, padded to 384, and the stream's prefix |
@@ -9692,7 +9692,7 @@ the engine model to be written from before the code is. A request configuration'
 all DoQ or all DoH (§22, §23), and the rules hold for both. Where they differ, the rule says so.
 
 1. **A connection for each server.** Each server of a request configuration has a connection
-   slot of its own, as TLS rule 6 has it, and a connection is never closed to make room. A
+   slot of its own, as TLS rule 6 has it, and a connection is never closed to make space. A
    connection is one QUIC connection over a datagram socket of its own, whose receive is held to
    the datagram's rules 1 to 3. It opens when the drive first takes a request for its server:
    the socket is opened, its receive armed, and colibri makes the client's first flight.
@@ -9731,7 +9731,7 @@ all DoQ or all DoH (§22, §23), and the rules hold for both. Where they differ,
    the engine keeps for the purpose, and handed over at once: the table reads an answer before
    the call returns. Over DoQ the message goes to the lookup without its prefix, with the
    transaction the request carried and an `Age` of zero. Over DoH a 2xx response's body goes with
-   its `Age` (RFC 8484 §5.1), and any other status fails the request (§4.2.1). The lookup hears
+   its `Age` (RFC 8484 §5.1), and any other status fails the request (§4.2.1). The lookup receives
    it only if the request's attempt is still its own, as stream rule 7 has it for a send. Over
    DoQ the stream must hold one message and its prefix, and the message's ID must be 0: a FIN
    before the prefix's octets have come, octets after them, or another ID is a protocol error
@@ -9745,7 +9745,7 @@ all DoQ or all DoH (§22, §23), and the rules hold for both. Where they differ,
    cancelled or released, the engine cancels the stream. Since 2026-11-05 the engine cancels a
    request when its try closes, and a deadline alone leaves no request: the try stays open, and
    the request with it (§5, Tries kept open; §16 decision 66). A try closes when its lookup ends,
-   moves to another name, is cancelled or released, or hears that try answered or failed. A
+   moves to another name, is cancelled or released, or learns that try answered or failed. A
    request whose slot the pool gives to a current request is cancelled too (rule 3). The cancel
    sends STOP_SENDING and resets the engine's own side, so colibri needs the request's bytes no
    more. Over DoQ STOP_SENDING is a MUST, with DOQ_REQUEST_CANCELLED
@@ -9755,7 +9755,7 @@ all DoQ or all DoH (§22, §23), and the rules hold for both. Where they differ,
 7. **A failure fails each request on it, once.** A stream the server resets fails its request. A
    connection fails for a handshake that fails, a connection error, the server's close, an idle
    timeout, a receive or a send that fails, or a socket the system refuses. Then each request on
-   it whose try is open hears it failed, once, and the connection closes. Since 2026-11-05 that
+   it whose try is open learns it failed, once, and the connection closes. Since 2026-11-05 that
    is the current try's request and each earlier try's that keeps its slot (rule 6). Decision 25
    counts each as the server's failure. A request taken later opens the connection again.
 8. **A datagram at a time.** A connection sends one datagram at a time, from a buffer of its
@@ -9820,7 +9820,7 @@ stream's answer as an event, with no octets. The invariants the model gains:
   handshaking or closing.
 - A closing connection fails none that waits when it fails.
 - A stream's request is its lookup's current attempt, or it has been cancelled.
-- A connection that fails leaves no request on it, and each current attempt heard of it once.
+- A connection that fails leaves no request on it, and each current attempt learned of it once.
 - A connection's datagram buffer is lent exactly when a send of it is in flight.
 - A connection is up only with its transport's ALPN.
 
@@ -9850,7 +9850,7 @@ colibri's `quic` and `h3` over chapulin's QUIC object, in the engine's words:
   stay the transport's until the stream no longer needs them (request rule 3), and there are
   `request_bytes_max` of them.
 - `cancel` sends STOP_SENDING and resets the engine's side of a stream (request rule 6).
-- `datagram` writes the next datagram the connection owes into the connection's buffer, at most
+- `datagram` writes the next datagram the connection has to send into the connection's buffer, at most
   `datagram_bytes_max` octets, or nothing.
 - `deadline` gives the connection's next QUIC deadline, and `expire` tells it the instant came.
   What that did is read with `next` (request rule 11). `idle_left_ns` says how long the
@@ -9901,7 +9901,7 @@ that holds it:
 - **A cancelled stream is drained.** A stream frees its place in colibri's table once both halves
   have ended. `io/io_quic.zig` reads a cancelled stream to its end, or past the server's reset,
   and tells nobody.
-- **A send can fail, and `datagram` cannot.** A send colibri refuses makes a CONNECTION_CLOSE owed,
+- **A send can fail, and `datagram` cannot.** A send colibri refuses makes a CONNECTION_CLOSE pending,
   and `next` says the connection closed.
 - **The timer is read, not asked.** `connection_timer.next` takes the connection mutably, so
   `deadline` gives the value `io/io_quic.zig` read after its last call.
@@ -10101,7 +10101,7 @@ piece at a time, and pieces of different streams come in turn. So an answer cann
 pool until it is whole, as a DoQ answer does. Each `h3` connection has `answers` buffers of
 `tcp_message_bytes`, one for each response in flight, and a DoH request opens its stream only
 when one is free. Until then it waits, as it waits for the server's stream credit (request rule
-4). An answer is never lost for want of room, and at most `answers` requests are in flight on a
+4). An answer is never lost for want of space, and at most `answers` requests are in flight on a
 connection. A buffer for each request slot was the alternative, and it costs 64 KB for each
 lookup. A shared arena was the other, and colibri keeps granting the server credit whatever the
 arena holds, so an answer could arrive with nowhere to go.
@@ -10122,7 +10122,7 @@ fails the request (RFC 8484 §4.2.1, request rule 12), and counts as the server'
 **GOAWAY drains the connection** (request rule 13). colibri's `h3` reads the frame and refuses a
 new stream after it, but it opens no connection and holds no request that waits, so the rest is
 the engine's. `next` says the GOAWAY came, once. A request from the stream it names on is cancelled
-and hears its stream reset, and no new stream opens. The engine drains the connection: requests
+and receives its stream reset, and no new stream opens. The engine drains the connection: requests
 taken meanwhile wait in its queue, and once the requests before that stream are answered it closes
 as an idle connection does and opens again for them. colibri's `h3` reads the control stream before
 the request streams, and a server can send its GOAWAY ahead of the answers it promised, so the
@@ -10259,7 +10259,7 @@ from before the code is.
     event. The slot is not opened again while a connect of an earlier opening is in flight, as
     the stream's rule 10 has it: a request taken meanwhile waits in the queue. The connection
     opens at the event that gives the address back, before the drive polls, so a request that
-    fails there is heard in the same drive. When the connect succeeds, the receive is armed and
+    fails there is received in the same drive. When the connect succeeds, the receive is armed and
     the transport makes its first flight. A connect that fails, or that the loop refuses, fails
     the connection (request rule 7).
 15. **Octets, one send at a time.** A connection sends from its slot's buffer one send at a time,
@@ -10279,19 +10279,19 @@ from before the code is.
     after the connection's send ends and when the transport holds back a request the drive takes.
     Either can leave the transport with something to say that no octet from the server will
     prompt:
-    - colibri's HTTP/2 reads no frame while the replies it owes have no room (colibri's decision
+    - colibri's HTTP/2 reads no frame while the replies it has to send have no space (colibri's decision
       39). So frames that came while its octets waited to go stay unread until a send has taken
       those octets, an answer among them.
     - A client whose stream identifiers have run out "can establish a new connection for new
       streams" (RFC 9113 §5.1.1). The transport holds the request back and says the connection
       drains, as a GOAWAY does (rule 13), when it is next read.
 
-    Without these reads each waits for the server to send again. A server that owes nothing does
+    Without these reads each waits for the server to send again. A server that has nothing to send does
     not, so the answer waits, and the request with it, until the lookup's deadline. Every read
     tells what the transport held first, then what the read brought. The read after a request held
     back is where the drive takes it, so a lookup it tells of is polled in the same drive: at the
     drive's end it would wait for a drive that may not come. Every other reason to hold a request
-    back brings a read of its own: streams in flight bring answers, and octets still owed bring a
+    back brings a read of its own: streams in flight bring answers, and octets still pending bring a
     send's end (rule 4).
 
 The model holds rule 17 with two moves of colibri's and one check:
@@ -10348,7 +10348,7 @@ Four checks hold the new rules, and five mutants break them (docs/mutations.md R
 
 - A connect of the slot is in flight exactly when the slot's address is lent, one at most. So a
   slot opens only when no connect of an earlier opening is in flight.
-- A connection that connects, or waits to, has no receive, and neither owes nor sends anything.
+- A connection that connects, or waits to, has no receive, and neither has to send nor sends anything.
 - A short send's rest goes before anything made after it.
 - A receive that ends with no octets ends its connection's opening.
 
@@ -10374,7 +10374,7 @@ decisions 125 and 126). The engine's DoH interface does not change. What changed
   buffer.
 - Each of colibri's calls and events about a connection names a `ConnectionHandle`. The channel
   keeps the handle of each link from its `open`, and names it in each call about that link.
-- colibri says `send` when a TCP connection owes octets. The engine asks for a link's octets each
+- colibri says `send` when a TCP connection has to send octets. The engine asks for a link's octets each
   time it can send them, so the channel reads that event past. `unheard_per_next_max` is 3.
 - The owner approved both limits on 2026-10-29: `tcp_connections_max` new, and
   `unheard_per_next_max` from 2 to 3.
@@ -10433,7 +10433,7 @@ What changed for cocuyo's code:
   HTTP/1.1 compresses no field line, so there the mark asks nothing.
 - **What a GOAWAY leaves.** An exchange that a connection refused unprocessed, because it takes no
   new exchange, moves once to another connection (RFC 9113 §8.7, RFC 9114 §4.1.1). So request rule
-  13's drain is the channel's, and the engine hears `refused` only when no connection took the
+  13's drain is the channel's, and the engine receives `refused` only when no connection took the
   exchange. Since colibri v0.8.0 that move shares its one budget with a resend (below).
 - **One event at a time.** `receive` returns at most one: `open` a transport to an address, `close`
   one, `connected` on a protocol, a transport's `ticket`, an exchange `finished`, and `closed` once
@@ -10467,7 +10467,7 @@ What changed for cocuyo's code:
   `client.Event`, `client.Input`, `client.Transport` and `client.Alternative`.
 - **Its size.** 1,012,272 octets, of which the QUIC connection is 703,984 and the TCP one
   305,704, and 378,144 for the pool. At v0.6.0 they were 988,744, 701,296, 286,584 and 377,504.
-  The TCP connection grew by its room for a long head (§16 decision 41). A server's channel and
+  The TCP connection grew by its space for a long head (§16 decision 41). A server's channel and
   pool are 1,390,416 octets, and eight servers' are 11.1 MB. `cocuyo_doh`'s type of 4 answers is
   1,683,816 octets, 22,880 more than at v0.6.0. `@sizeOf` gave each number, in a Debug build on
   an Apple M1 Pro on 2026-10-20.
@@ -10556,11 +10556,11 @@ through the request interface, so `cocuyo_rotor` never imports colibri. The type
   what it says, one thing at a time, until it has nothing more. The octets of the stream the
   channel has not taken stay with the type until it takes them: a partial record until the rest
   arrives (TLS rule 7). colibri takes each whole record in the read after the chunk that made it
-  whole. Its connection has room for a partial frame of HTTP/2 and one record more (§16 decision
-  41, checked on 2026-10-17). Since colibri v0.8.0 it has room for a partial head of HTTP/1.1 and
-  one record more (§17 question 52). It also opens records while a KeyUpdate's reply is owed (§17
+  whole. Its connection has space for a partial frame of HTTP/2 and one record more (§16 decision
+  41, checked on 2026-10-17). Since colibri v0.8.0 it has space for a partial head of HTTP/1.1 and
+  one record more (§17 question 52). It also opens records while a KeyUpdate's reply is pending (§17
   question 51). colibri takes no record in three states (§16 decision 41):
-  - over HTTP/2, while h2 owes a reply that has no room in colibri's output;
+  - over HTTP/2, while h2 has to send a reply that has no space in colibri's output;
   - after its connection stopped;
   - after the server's `close_notify` (RFC 9846 §6.1).
 
@@ -10573,15 +10573,15 @@ through the request interface, so `cocuyo_rotor` never imports colibri. The type
   Since v0.8.0 colibri names the least memory a program gives a TCP transport (its decision 124,
   ruling 5). `client.constants.stream_input_len_min`, 32,768 octets, is what a program holds so
   that `receive` takes some octets. That size is for cleartext, where the program holds a whole
-  head of HTTP/1.1. Over TLS colibri keeps the partial head in its own room, so a whole record is
-  enough. So the type keeps 18,693 octets. Each start of a channel asserts that colibri's room
+  head of HTTP/1.1. Over TLS colibri keeps the partial head in its own space, so a whole record is
+  enough. So the type keeps 18,693 octets. Each start of a channel asserts that colibri's space
   holds its longest partial unit and one record more. A second assertion holds `output_bytes_max` to
   `client.constants.stream_output_len_min`, 16,645 octets, the least output that takes any
-  record colibri owes.
+  record colibri has to send.
 - The type reads a response for the engine. An exchange's end carries a DNS message and its
   `Age`, or nothing, and the engine hands the one to the lookup and fails the request on the
   other (rule 22).
-- `datagram` and `output` write what each link owes.
+- `datagram` and `output` write what each link has to send.
 - `deadline` and `expire` are the channel's instant.
 - `start_link` starts a link's connection once its socket can carry octets, offering the ticket
   kept for its transport with the ticket's age, the time since it came (RFC 9846 §4.3.11.1), and
@@ -11099,7 +11099,7 @@ and holds each copy to the size it copies.
      same day, its tag at `bb9263e`. Two tests run DoH over HTTP/3 against colibri's server over
      QUIC, the type's in memory and the engine's on the twin, and DC28 breaks the source address
      the channel is handed with a QUIC link's datagram. The TCP test server no longer writes
-     the SETTINGS its HTTP/2 session owes ahead of a response, since colibri writes its preface
+     the SETTINGS its HTTP/2 session has to send ahead of a response, since colibri writes its preface
      first (its `e3126a9`). The drain went the same day (c4milo/cocuyo#33): DoQ has no GOAWAY,
      and only the twin said one came. The request configurations hold at 24,192, 257,212 and
      5,305,638 states, and the replay agrees with the model over the full run, 4,824,000 events

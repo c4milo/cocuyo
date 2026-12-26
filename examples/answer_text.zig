@@ -16,7 +16,7 @@ const std = @import("std");
 const cocuyo = @import("cocuyo");
 const rdata = cocuyo.rdata;
 
-/// The longest type name a question may spell: `naptr`, and room to spare.
+/// The longest type name a question may spell: `naptr`, and space to spare.
 const type_text_bytes_max = 16;
 /// RFC 3597 §5's generic type name, `TYPE` and the number in decimal, lower-cased as the type's
 /// text is before it is read.
