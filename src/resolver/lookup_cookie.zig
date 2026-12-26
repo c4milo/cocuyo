@@ -75,14 +75,14 @@ pub fn learn(self: *Lookup, cookie: ?wire.CookieView) void {
 /// fresh client cookie: the server does not support cookies. Called before the lookup moves on.
 /// A response the lookup ignores is taken as never received, and says nothing of the kind
 /// (docs/design.md §19 steps 10 and 12).
-pub fn silence_if_missing(self: *Lookup, cookie: ?wire.CookieView, now_ns: u64) void {
+pub fn note_missing_cookie(self: *Lookup, cookie: ?wire.CookieView, now_ns: u64) void {
     assert(!self.is_settled());
     assert(accepted(self, cookie));
     if (cookie != null or self.cookie_form != .fresh) return;
     // "When a server does not support DNS Cookies, the client MUST NOT send the same Client
     // Cookie to that same server again" (RFC 9018 §3): none for a while.
     const slot = self.server_slot();
-    self.servers.silence(slot, now_ns);
+    self.servers.stop_cookies(slot, now_ns);
     assert(self.servers.cookie_form(slot, now_ns) == .none);
 }
 
@@ -221,7 +221,7 @@ test "a wrong client cookie, or a malformed option, is ignored and teaches nothi
     try testing.expectEqual(Verdict.ignored, harness.respond(fixtures.answer_a_cookie_malformed, servers[0].endpoint));
     try testing.expectEqual(State.awaiting_udp, harness.lookup.state);
     try testing.expect(!harness.servers.expecting(0));
-    try testing.expectEqual(@as(u64, 0), harness.servers.state(0).cookie_silent_until_ns);
+    try testing.expectEqual(@as(u64, 0), harness.servers.state(0).cookie_retry_at_ns);
     try testing.expectEqual(Verdict.accepted, harness.respond(fixtures.answer_a_cookie, servers[0].endpoint));
 }
 
@@ -248,7 +248,7 @@ test "a server that answers a client cookie without one is sent none for five mi
     const first = try sent_client(&harness);
     try testing.expectEqual(Verdict.accepted, harness.respond(fixtures.answer_a_opt_only, servers[0].endpoint));
     const answered_ns = harness.now_ns;
-    try testing.expectEqual(answered_ns + constants.cookie_silence_ns, harness.servers.state(0).cookie_silent_until_ns);
+    try testing.expectEqual(answered_ns + constants.cookie_retry_ns, harness.servers.state(0).cookie_retry_at_ns);
     // The next lookup asks with EDNS0 and no COOKIE option, and expects none back.
     try harness.start("example.com.", .a, seed + 1);
     _ = harness.send();
@@ -262,9 +262,9 @@ test "a server that answers a client cookie without one is sent none for five mi
     try harness.start("example.com.", .a, seed + 3);
     _ = harness.send();
     try testing.expectEqual(Verdict.accepted, harness.respond(fixtures.answer_a_opt_only, servers[0].endpoint));
-    try testing.expectEqual(answered_ns + constants.cookie_silence_ns, harness.servers.state(0).cookie_silent_until_ns);
+    try testing.expectEqual(answered_ns + constants.cookie_retry_ns, harness.servers.state(0).cookie_retry_at_ns);
     // Once the silence is over, a fresh client cookie, never the one that went unanswered.
-    harness.now_ns = answered_ns + constants.cookie_silence_ns - 1;
+    harness.now_ns = answered_ns + constants.cookie_retry_ns - 1;
     try harness.start("example.com.", .a, seed + 2);
     _ = harness.send();
     const after = try sent_client(&harness);
@@ -279,7 +279,7 @@ test "a server cookie learned through the silence ends it" {
     try harness.start("example.com.", .a, seed + 1);
     _ = harness.send();
     try testing.expectEqual(Verdict.accepted, harness.respond(fixtures.answer_a, servers[0].endpoint));
-    try testing.expect(harness.servers.state(0).cookie_silent_until_ns > harness.now_ns);
+    try testing.expect(harness.servers.state(0).cookie_retry_at_ns > harness.now_ns);
     // The first lookup's query went before the silence, and its answer brings a server cookie.
     harness.lookup = first;
     try testing.expectEqual(Verdict.accepted, harness.respond(fixtures.answer_a_cookie, servers[0].endpoint));
@@ -350,7 +350,7 @@ test "a response without a COOKIE option that the lookup then ignores starts no 
     _ = harness.send();
     try testing.expectEqual(Verdict.ignored, harness.respond(fixtures.short_address, servers[0].endpoint));
     try testing.expectEqual(Verdict.ignored, try respond_unknown(&harness, fixtures.answer_a_opt_only));
-    try testing.expectEqual(@as(u64, 0), harness.servers.state(0).cookie_silent_until_ns);
+    try testing.expectEqual(@as(u64, 0), harness.servers.state(0).cookie_retry_at_ns);
     try testing.expectEqual(CookieForm.fresh, harness.servers.cookie_form(0, harness.now_ns));
     // The same answer with an rcode cocuyo knows is taken, and starts it.
     try testing.expectEqual(Verdict.accepted, harness.respond(fixtures.answer_a_opt_only, servers[0].endpoint));

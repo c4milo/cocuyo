@@ -3648,7 +3648,7 @@ or not the server had ever answered with a server cookie. RFC 9018 §3 and §8.1
 query to a server whose server cookie is not known carries a fresh client cookie, drawn by its
 transaction and mixed with the server's address and port and the transport. A server cookie is
 kept with the client cookie that drew it, and later queries carry the pair. A server that answers
-a fresh cookie without one is sent none for `cookie_silence_ns`, five minutes. The lookup records
+a fresh cookie without one is sent none for `cookie_retry_ns`, five minutes. The lookup records
 the cookie its query carried, and check 6 compares the response with that record. A first
 BADCOOKIE over a stream is retried on the stream with the fresh server cookie, where it advanced
 the server before (docs/design.md §5, §7 and §19 step 10).
@@ -3689,7 +3689,7 @@ replays clean. Twenty-seven new mutations, twenty-seven `CAUGHT`; nine written a
 | CO11 | a query that carried no COOKIE option learns the response's | RFC 7873 §5.3, nothing to check it against | the first-query and silence tests, and the assertion in `lookup_cookie.learn`, `test-resolver` | CAUGHT |
 | CO12 | a server that answers a fresh cookie without one is never silenced | RFC 9018 §3 | the silence tests, `test-resolver` | CAUGHT |
 | CO13 | a query through the silence carries a fresh cookie all the same | RFC 9018 §3 | the silence test and the silence test of `servers.zig`, `test-resolver` | CAUGHT |
-| CO14 | the silence lasts half of `cookie_silence_ns` | `cookie_silence_ns`, RFC 9018 §3 | the silence test and the silence test of `servers.zig`, `test-resolver` | CAUGHT |
+| CO14 | the silence lasts half of `cookie_retry_ns` | `cookie_retry_ns`, RFC 9018 §3 | the silence test and the silence test of `servers.zig`, `test-resolver` | CAUGHT |
 | CO15 | the silence outranks a pair learned through it | RFC 7873 §5.1, the pair once known | the learned-through-the-silence test and the silence test of `servers.zig`, `test-resolver` | CAUGHT |
 | CO16 | a first BADCOOKIE over a stream advances the server, as before #36 | §5, RFC 7873 §5.3 | the `use_tcp` and truncated-TCP BADCOOKIE tests, `test-resolver`; the slice, at line 127, `test-tools` | CAUGHT |
 | CO17 | the retry of a BADCOOKIE over the TCP truncation led to goes back to UDP | §5, the retry on the stream | the truncated-TCP BADCOOKIE test, `test-resolver`; the slice, at line 127, `test-tools` | CAUGHT |
@@ -3723,7 +3723,7 @@ departure from §5.3. The owner ruled on 2026-10-09 that cocuyo follows §5.3. S
 the server cookie once the checks of §7 pass, before it reads the rcode or the answer section
 (`lookup_cookie.learn`). An ignored response still changes no failure count. One without a COOKIE
 option starts no silence: only `heard`, which an answer the lookup takes reaches, starts it
-(`lookup_cookie.silence_if_missing`). Design §19 steps 10 and 12 changed first. The models hold
+(`lookup_cookie.note_missing_cookie`). Design §19 steps 10 and 12 changed first. The models hold
 no server cookie and no silence, so neither changed, and the replays agree.
 
 The review of #36 asked for a mutation on the guard that makes a client cookie echoed alone, with
@@ -3750,8 +3750,8 @@ mutations, and caught each. Seven new mutations, seven `CAUGHT`; two written aga
 | CO32 | a client cookie echoed alone, with no server cookie, is learned as a pair | RFC 7873 §5.3, no server cookie provided | the assertion in `Servers.learn`, by a panic under the per-transaction test and the truncated-TCP BADCOOKIE test, `test-resolver` | CAUGHT |
 | CO33 | a response that carries a COOKIE option starts the silence too | RFC 9018 §3 | ten tests: the per-transaction test, and by the assertion in `Servers.silence` the pair, response-checked, wrong-cookie, no-cookie-after, learned-through-the-silence, any-other-answer and three BADCOOKIE tests, `test-resolver` | CAUGHT |
 | CO34 | a response to a query that carried no COOKIE option starts the silence, or moves its end | RFC 9018 §3, no client cookie went unanswered | the silence test, `test-resolver` | CAUGHT |
-| CO12 | a server that answers a fresh cookie without one is never silenced, written again for `silence_if_missing` | RFC 9018 §3 | the silence, learned-through-the-silence and ignored-response silence tests, `test-resolver` | CAUGHT |
-| FR4 | an answer that marks no failure leaves the count as it stood, written again for `silence_if_missing` | §19 step 12 | the assertion in `heard`, by a panic under the `use_tcp` BADCOOKIE, SERVFAIL-counts, any-other-answer, ignored-response and reverse-walk tests, `test-resolver` | CAUGHT |
+| CO12 | a server that answers a fresh cookie without one is never silenced, written again for `note_missing_cookie` | RFC 9018 §3 | the silence, learned-through-the-silence and ignored-response silence tests, `test-resolver` | CAUGHT |
+| FR4 | an answer that marks no failure leaves the count as it stood, written again for `note_missing_cookie` | §19 step 12 | the assertion in `heard`, by a panic under the `use_tcp` BADCOOKIE, SERVFAIL-counts, any-other-answer, ignored-response and reverse-walk tests, `test-resolver` | CAUGHT |
 
 ## Each server's wait from its measured latency
 
@@ -9580,7 +9580,7 @@ limit with no suffix, an alias, and a constant that looks like a limit and is no
 | --- | --- | --- |
 | `keys_per_slot_min` | limit |  |
 | `transactions_per_server_max` | limit |  |
-| `cookie_silence_ns` | protocol | a period that RFC 9018 §3 gives, and no bound that the code checks |
+| `cookie_retry_ns` | protocol | a period that RFC 9018 §3 gives, and no bound that the code checks |
 | `latency_wait_multiplier` | other | a parameter of the measured wait, and no bound |
 | `latency_samples_min` | limit |  |
 | `latency_window_minute_ns` | other |  |

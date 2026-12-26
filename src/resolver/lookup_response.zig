@@ -279,7 +279,7 @@ fn heard(self: *Lookup, cookie: ?wire.CookieView, cause: ?Cause.What, now_ns: u6
     } else {
         self.servers.record_success(slot);
     }
-    cookies.silence_if_missing(self, cookie, now_ns);
+    cookies.note_missing_cookie(self, cookie, now_ns);
     assert((cause != null) == (self.servers.failures(slot) > 0));
 }
 

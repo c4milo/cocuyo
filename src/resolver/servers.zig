@@ -30,7 +30,7 @@ pub const ServerState = struct {
     cookie_server_len: u8,
     /// Until this instant a query to this server carries no COOKIE option: it answered a client
     /// cookie without one and has given no server cookie (RFC 9018 §3). Zero when it has not.
-    cookie_silent_until_ns: u64,
+    cookie_retry_at_ns: u64,
     /// Consecutive failures: timeouts, failed sends, failed connections and requests, and
     /// answers that mark the server's failure, SERVFAIL among them. Any other answer a lookup
     /// accepts resets it, and a response it ignores leaves it (docs/design.md §19 step 12).
@@ -81,7 +81,7 @@ pub const Servers = struct {
                 .cookie_client = @splat(0),
                 .cookie_server = @splat(0),
                 .cookie_server_len = 0,
-                .cookie_silent_until_ns = 0,
+                .cookie_retry_at_ns = 0,
                 .failures = 0,
                 .failed_at_ns = 0,
                 .changes_case = false,
@@ -113,7 +113,7 @@ pub const Servers = struct {
         if (entry.cookie_server_len > 0) return .paired;
         // "it is recommended that the client does not send a Client Cookie to that server for a
         // certain period (for example, five minutes)" (RFC 9018 §3).
-        if (now_ns < entry.cookie_silent_until_ns) return .none;
+        if (now_ns < entry.cookie_retry_at_ns) return .none;
         return .fresh;
     }
 
@@ -226,13 +226,13 @@ pub const Servers = struct {
     /// Server `index`, which has given no server cookie, answered a client cookie without a
     /// COOKIE option at `now_ns`: it does not support cookies, and "the client MUST NOT send the
     /// same Client Cookie to that same server again" (RFC 9018 §3). It is sent none for
-    /// `cookie_silence_ns`.
-    pub fn silence(self: *Servers, index: usize, now_ns: u64) void {
+    /// `cookie_retry_ns`.
+    pub fn stop_cookies(self: *Servers, index: usize, now_ns: u64) void {
         assert(index < self.count);
         assert(!self.expecting(index));
         const entry = &self.states[index];
-        entry.cookie_silent_until_ns = now_ns +| constants.cookie_silence_ns;
-        assert(entry.cookie_silent_until_ns > now_ns);
+        entry.cookie_retry_at_ns = now_ns +| constants.cookie_retry_ns;
+        assert(entry.cookie_retry_at_ns > now_ns);
     }
 };
 
@@ -305,13 +305,13 @@ test "a server without cookies is sent none for five minutes, then a fresh one" 
     const config: Config = .{ .servers = &fixtures.servers_two };
     var servers = Servers.init(&config, 1);
     const at_ns = 1_000;
-    servers.silence(0, at_ns);
+    servers.stop_cookies(0, at_ns);
     try testing.expectEqual(CookieForm.none, servers.cookie_form(0, at_ns));
-    try testing.expectEqual(CookieForm.none, servers.cookie_form(0, at_ns + constants.cookie_silence_ns - 1));
-    try testing.expectEqual(CookieForm.fresh, servers.cookie_form(0, at_ns + constants.cookie_silence_ns));
+    try testing.expectEqual(CookieForm.none, servers.cookie_form(0, at_ns + constants.cookie_retry_ns - 1));
+    try testing.expectEqual(CookieForm.fresh, servers.cookie_form(0, at_ns + constants.cookie_retry_ns));
     try testing.expectEqual(CookieForm.fresh, servers.cookie_form(1, at_ns));
     // A server cookie learned through the silence ends it.
-    servers.silence(1, at_ns);
+    servers.stop_cookies(1, at_ns);
     servers.learn(1, &@as([core.constants.cookie_client_bytes]u8, @splat(9)), &learned);
     try testing.expectEqual(CookieForm.paired, servers.cookie_form(1, at_ns));
 }

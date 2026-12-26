@@ -803,7 +803,7 @@
         .id = "FR4",
         .what = "an answer that marks no failure leaves the count as it stood",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    } else {\n        self.servers.record_success(slot);\n    }\n    cookies.silence_if_missing(self, cookie, now_ns);", .new = "    }\n    cookies.silence_if_missing(self, cookie, now_ns);" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    } else {\n        self.servers.record_success(slot);\n    }\n    cookies.note_missing_cookie(self, cookie, now_ns);", .new = "    }\n    cookies.note_missing_cookie(self, cookie, now_ns);" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -992,16 +992,16 @@
         .id = "CO13",
         .what = "a query through the silence carries a fresh cookie all the same",
         .edits = .{
-            .{ .file = "src/resolver/servers.zig", .old = "        if (now_ns < entry.cookie_silent_until_ns) return .none;", .new = "        if (false and now_ns < entry.cookie_silent_until_ns) return .none;" },
+            .{ .file = "src/resolver/servers.zig", .old = "        if (now_ns < entry.cookie_retry_at_ns) return .none;", .new = "        if (false and now_ns < entry.cookie_retry_at_ns) return .none;" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
     .{
         .section = "A fresh client cookie until a server cookie pairs with it",
         .id = "CO14",
-        .what = "the silence lasts half of `cookie_silence_ns`",
+        .what = "the silence lasts half of `cookie_retry_ns`",
         .edits = .{
-            .{ .file = "src/resolver/servers.zig", .old = "        entry.cookie_silent_until_ns = now_ns +| constants.cookie_silence_ns;", .new = "        entry.cookie_silent_until_ns = now_ns +| constants.cookie_silence_ns / 2;" },
+            .{ .file = "src/resolver/servers.zig", .old = "        entry.cookie_retry_at_ns = now_ns +| constants.cookie_retry_ns;", .new = "        entry.cookie_retry_at_ns = now_ns +| constants.cookie_retry_ns / 2;" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -1010,7 +1010,7 @@
         .id = "CO15",
         .what = "the silence outranks a pair learned through it",
         .edits = .{
-            .{ .file = "src/resolver/servers.zig", .old = "        if (entry.cookie_server_len > 0) return .paired;", .new = "        if (now_ns < entry.cookie_silent_until_ns) return .none;\n        if (entry.cookie_server_len > 0) return .paired;" },
+            .{ .file = "src/resolver/servers.zig", .old = "        if (entry.cookie_server_len > 0) return .paired;", .new = "        if (now_ns < entry.cookie_retry_at_ns) return .none;\n        if (entry.cookie_server_len > 0) return .paired;" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -1101,7 +1101,7 @@
         .what = "an ignored response teaches no server cookie: the cookie is learned only from an answer the lookup takes, as #37 had it",
         .edits = .{
             .{ .file = "src/resolver/lookup_response.zig", .old = "    // the lookup makes of the rest: an error, or a response it ignores (RFC 7873 §5.3).\n    cookies.learn(self, accepted.cookie);\n", .new = "    // the lookup makes of the rest: an error, or a response it ignores (RFC 7873 §5.3).\n" },
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    cookies.silence_if_missing(self, cookie, now_ns);", .new = "    cookies.learn(self, cookie);\n    cookies.silence_if_missing(self, cookie, now_ns);" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    cookies.note_missing_cookie(self, cookie, now_ns);", .new = "    cookies.learn(self, cookie);\n    cookies.note_missing_cookie(self, cookie, now_ns);" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },
@@ -1133,7 +1133,7 @@
         .id = "CO31",
         .what = "an ignored response without a COOKIE option starts the silence",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response.zig", .old = "    cookies.learn(self, accepted.cookie);\n    // Truncation over UDP", .new = "    cookies.learn(self, accepted.cookie);\n    cookies.silence_if_missing(self, accepted.cookie, now_ns);\n    // Truncation over UDP" },
+            .{ .file = "src/resolver/lookup_response.zig", .old = "    cookies.learn(self, accepted.cookie);\n    // Truncation over UDP", .new = "    cookies.learn(self, accepted.cookie);\n    cookies.note_missing_cookie(self, accepted.cookie, now_ns);\n    // Truncation over UDP" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },

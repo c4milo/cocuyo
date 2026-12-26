@@ -2252,7 +2252,7 @@
         .id = "OA18",
         .what = "a cut datagram with no cookie starts its server's silence",
         .edits = .{
-            .{ .file = "src/resolver/lookup_response_cut.zig", .old = "    bound.to_stream(self, now_ns);\n    return .accepted;", .new = "    @import(\"lookup_cookie.zig\").silence_if_missing(self, null, now_ns);\n    bound.to_stream(self, now_ns);\n    return .accepted;" },
+            .{ .file = "src/resolver/lookup_response_cut.zig", .old = "    bound.to_stream(self, now_ns);\n    return .accepted;", .new = "    @import(\"lookup_cookie.zig\").note_missing_cookie(self, null, now_ns);\n    bound.to_stream(self, now_ns);\n    return .accepted;" },
         },
         .caught_by = .{ .step = "test-resolver" },
     },

@@ -10,7 +10,7 @@ const core = @import("core");
 /// ("for a certain period (for example, five minutes)"). After it, a fresh client cookie again
 /// (docs/design.md §19 step 10). Spelled in nanoseconds, as `core/constants.zig` says why:
 /// 5 * 60 * 1_000_000_000.
-pub const cookie_silence_ns: u64 = 300_000_000_000;
+pub const cookie_retry_ns: u64 = 300_000_000_000;
 
 /// A server's wait, once it has been measured, is its average latency times this: 5, c-ares's,
 /// read from its features page, not measured (docs/design.md §5).
