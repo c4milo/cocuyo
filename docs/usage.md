@@ -76,6 +76,15 @@ security profile, and on kqueue on macOS.
 - **Your loop.** The engine is the module `cocuyo_rotor`, whose type `Resolver` runs on a loop you
   own. Your build binds its `rotor` import to your rotor, and each event your loop hands out goes
   to the engine's `apply` first. [`test/consumer/`](../test/consumer) is such a package.
+- **A loop that your program shares.** Set `Options.loop` to `.shared` and give `init` a place on
+  your rotor reactor: `Reactor.shared()`, a scheduling group, and a task of yours. The engine then
+  takes its own events, and your tick hands out none of them. It also reads the reactor's clock, in
+  place of the `now_ns` that you pass. Tick the reactor once before `init`, because its clock is 0
+  until then, and give each context a `monotonic_ns` of that clock. The engine schedules your task
+  when a result is ready, and your task calls `take` until it gives null. Give the reactor room for
+  `Resolver.loop_operations` more operations. To end the engine, call `deinit`, tick until
+  `stopped`, and then call `close`. [`examples/shared_rotor.zig`](../examples/shared_rotor.zig) is
+  such a program.
 - **One engine for each core.** Each thread runs a loop and an engine of its own, with cache memory
   of its own. The threads share nothing but a `Config`, which is only read.
   [`examples/threads_rotor.zig`](../examples/threads_rotor.zig) runs two at once, and CI runs it

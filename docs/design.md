@@ -5526,6 +5526,54 @@ step until `zig build test` passes.
     hits as the slot of 5,080 octets did, and the model lost no hit at four chunks an answer when
     30% or 60% of the names came through a CNAME. §18 and §20.
 
+70. **An engine runs on a reactor that the program shares.** Ruled by the owner on 2026-12-26, with
+    colibri's decision 205, which gives colibri's servers and clients the same. It amends the answer
+    to §17 question 127, by which an example alone showed it. Each program that put several libraries
+    on one loop wrote its own code to hand each event to the right one, and to share the time.
+
+    - **What a consumer writes.** `Options.loop` is `.plain` or `.shared`. `.plain` is the engine as
+      it was, on a `*rotor.Loop`, and it is the default. For `.shared`, `init` takes a
+      `shared.SharedPlace` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
+      group, and a task of the program's.
+    - **The events.** Each operation has a record of rotor's, so rotor calls the engine and no event
+      reaches the program. The record keeps the event in a ring, and the engine's own task hands it to
+      `apply`'s code. So the engine's work runs in its group, and the group's shares say how much time
+      it gets beside the other work. `apply` on a `.shared` engine does not compile.
+    - **The order.** The events arrive at the engine one at a time and in rotor's order, with a drive
+      after each, as a program with a plain loop hands them over. So the models of §19 step 14 hold.
+    - **One clock.** A `.shared` engine reads the reactor's clock at each call and each event, and it
+      does not use the caller's `now_ns`. A lookup's time never goes back, so a second clock that is
+      ahead would stop the program at an assertion. The reactor's clock is 0 until its first tick, so
+      `init` comes after one, and a context's `monotonic_ns` is of the same clock.
+    - **The bound of the ring.** An event that waits is the end of an operation, or it holds
+      a buffer of one of the two groups. So the places and the buffers together bound the ring. An
+      event that is neither carries nothing, and the record drops it. Rotor gives several events for
+      one buffer only where the buffer can hold a coalesced datagram, and the engine's buffers are
+      smaller, which the build checks.
+    - **One run takes 8 events at most,** `limits.shared_events_per_run_max`, and it pays one unit for
+      each. The number is chosen and not measured.
+    - **The results.** The engine schedules the program's task when a result is ready, and the task
+      calls `take` until it gives null. A result from the cache is ready inside `start`, and the task
+      runs after it.
+    - **The end.** The reactor runs on after the engine, so a drained loop does not tell when the
+      engine may go. `stopped` tells: after `deinit`, once no operation is in flight and neither task
+      is queued. Then `close` closes the sockets, and the reactor gives the memory of both groups
+      back. After an `init` that failed with `SocketFailed` or `ReceiveFailed`, a program ends the
+      engine the same way.
+    - **A limit of rotor.** Each `init` reserves two ids of buffer groups, and rotor takes no id back
+      before the reactor ends. So a program does not make engines again and again on one reactor.
+
+    What it beat:
+
+    - The event at once in the record's call. It needs no ring. But a handshake or a signature would
+      then run outside each group, and rotor could not share the time.
+    - A poller for the deadline. The engine arms one timer of rotor's already, and the timer's event
+      takes the same way as each other event.
+    - A callback for each result. A task is what rotor already has for work that is ready, and the
+      program chooses what else that task does.
+    - The host interface of §26 first. That work is larger, and it changes the model. §26 keeps its
+      plan: a `.shared` engine is one more host of the driver.
+
 ## 17. Questions for the owner
 
 ### Settled on 2026-09-21
@@ -6893,7 +6941,8 @@ handshake used, so no example and no live check can say it.
 127. **An adapter for a shared Rotor loop.** colibri exports none, because the export puts
     `*rotor.Loop` in its API. An example shows a program's own adapter. Recommended: the same, with
     an example of a shared Rotor loop beside a timer of the program's own. Answered on 2026-11-11:
-    an example alone, as recommended.
+    an example alone, as recommended. Amended on 2026-12-26 by §16 decision 70: the engine itself
+    runs on a shared loop.
 128. **`group_buffers` on a `.hosted` engine.** The datagram memory is the host's, so the field sizes
     the `.private` adapter alone. Recommended: `.hosted` refuses a value other than the default at
     compile time, so a setting is never lost. Answered on 2026-11-11: as recommended.

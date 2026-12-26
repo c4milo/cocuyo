@@ -21,6 +21,8 @@ pub fn Group(comptime buffers: u16) type {
         memory: [needed + alignment]u8,
         /// The id the loop reserved for the group at `provide` (rotor decision 29).
         id: rotor.BufferGroup,
+        /// Whether the loop holds `memory`.
+        provided: bool,
 
         comptime {
             assert(@alignOf(Self) <= limits.storage_alignment_max);
@@ -35,12 +37,20 @@ pub fn Group(comptime buffers: u16) type {
 
         /// Reserves the group's id on the loop and gives the loop its chunks, as the datagram
         /// group does (`io_udp.zig`).
-        pub fn provide(self: *Self, loop: *rotor.Loop) error{ReceiveFailed}!void {
+        pub fn provide(self: *Self, loop: anytype) error{ReceiveFailed}!void {
             const memory = ring(self);
             assert(@intFromPtr(memory.ptr) % alignment == 0);
             self.id = loop.reserve_buffer_group() catch return error.ReceiveFailed;
             loop.provide_buffers(self.id, memory, buffers, limits.tcp_chunk_bytes_max) catch
                 return error.ReceiveFailed;
+            self.provided = true;
+        }
+
+        /// Takes the memory back from the loop, where the loop holds it.
+        pub fn release(self: *Self, loop: anytype) void {
+            if (!self.provided) return;
+            loop.release_buffers(self.id);
+            self.provided = false;
         }
     };
 }

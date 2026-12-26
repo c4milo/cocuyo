@@ -144,7 +144,7 @@ pub const Sockets = struct {
     }
 
     /// Closes server `index`'s draining socket: nothing is owed on it any more.
-    pub fn close_draining(self: *Sockets, loop: *rotor.Loop, index: u8) void {
+    pub fn close_draining(self: *Sockets, loop: anytype, index: u8) void {
         assert(index < self.count);
         const socket = &self.draining[index];
         assert(socket.open);
@@ -157,6 +157,8 @@ pub const Sockets = struct {
     /// caller's memory held.
     pub fn reset_epoch(self: *Sockets) void {
         self.next_epoch = 0;
+        // An `init` that fails before `open` leaves no socket to close.
+        self.count = 0;
     }
 
     /// What a drive does last for server `index`: a receive armed on each of its sockets that
@@ -220,7 +222,7 @@ pub const Sockets = struct {
         return self.items[index].epoch;
     }
 
-    pub fn cancel(self: *Sockets, loop: *rotor.Loop) void {
+    pub fn cancel(self: *Sockets, loop: anytype) void {
         for (self.items[0..self.count], self.draining[0..self.count]) |*current, *draining| {
             for ([_]*Socket{ current, draining }) |socket| {
                 if (!socket.open) continue;
@@ -285,6 +287,8 @@ pub fn Group(comptime buffers: u16) type {
         memory: [needed + alignment]u8,
         /// The id the loop reserved for the group at `provide` (rotor decision 29).
         id: rotor.BufferGroup,
+        /// Whether the loop holds `memory`.
+        provided: bool,
 
         /// The aligned window, which is what rotor is given.
         pub fn ring(self: *Self) []align(alignment) u8 {
@@ -303,12 +307,20 @@ pub fn Group(comptime buffers: u16) type {
         /// Reserves the group's id on the loop and gives the loop its buffers. A loop whose every
         /// id another library holds gives none (rotor decision 29), and the engine then has no
         /// buffer to receive into.
-        pub fn provide(self: *Self, loop: *rotor.Loop) error{ReceiveFailed}!void {
+        pub fn provide(self: *Self, loop: anytype) error{ReceiveFailed}!void {
             const memory = ring(self);
             assert(@intFromPtr(memory.ptr) % alignment == 0);
             self.id = loop.reserve_buffer_group() catch return error.ReceiveFailed;
             loop.provide_datagram_buffers(self.id, memory, buffers, limits.buffer_bytes_max, group) catch
                 return error.ReceiveFailed;
+            self.provided = true;
+        }
+
+        /// Takes the memory back from the loop, where the loop holds it.
+        pub fn release(self: *Self, loop: anytype) void {
+            if (!self.provided) return;
+            loop.release_buffers(self.id);
+            self.provided = false;
         }
     };
 }

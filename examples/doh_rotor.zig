@@ -49,6 +49,7 @@ const Doh = cocuyo_doh.Channel(.{ .answers = at_once_max });
 const Resolver = io.Resolver(.{
     .lookups = at_once_max + 1,
     .tag = io.constants.tag_default,
+    .loop = .plain,
     .group_buffers = io.constants.group_buffers_default,
     .tcp_connections = 0,
     .tcp_group_buffers = io.constants.tcp_group_buffers_default,

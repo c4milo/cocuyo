@@ -19,6 +19,7 @@ comptime {
 const Resolver = dns.Resolver(.{
     .lookups = 2,
     .tag = dns.constants.tag_default,
+    .loop = .plain,
     .group_buffers = dns.constants.group_buffers_default,
     .tcp_connections = dns.constants.tcp_connections_default,
     .tcp_group_buffers = dns.constants.tcp_group_buffers_default,

@@ -173,6 +173,7 @@ const dns = @import("cocuyo_rotor");
 const Resolver = dns.Resolver(.{
     .lookups = dns.constants.lookups_default,
     .tag = dns.constants.tag_default,
+    .loop = .plain,
     .group_buffers = dns.constants.group_buffers_default,
     .tcp_connections = dns.constants.tcp_connections_default,
     .tcp_group_buffers = dns.constants.tcp_group_buffers_default,
@@ -364,6 +365,7 @@ that depends on cocuyo, and each unit test. Other steps:
 | `zig build example-udp-rotor -- example.com` | Resolve a name over rotor's event loop |
 | `zig build example-cleartext-rotor -- [dnssec <anchors>] <name> <server>[:<port>] [udp \| tcp]` | Resolve over plain DNS through the engine |
 | `zig build example-dot-rotor -- ...`, `example-doq-rotor`, `example-doh-rotor` | Resolve over DNS over TLS, over QUIC and over HTTPS |
+| `zig build example-shared-rotor -- <server>[:<port>] <name>...` | Resolve on a loop that other work shares |
 | `zig build example-threads-rotor` | Two engines on two threads, each on its own loop |
 | `zig build spec`, `zig build tla` | The Lean proofs and each replay, and TLC over the engine model |
 | `zig build bench`, `zig build bench-cares` | The microbenchmarks, and the comparison with the installed c-ares |

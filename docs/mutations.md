@@ -12636,3 +12636,30 @@ stream. No source file changes, and `zig build test` passes. SM4 names the new p
 | SM4 | the consumer fixture pins colibri v0.28.2, where `build.zig.zon` pins v0.28.3 | `zig build consumer-check` | `CAUGHT` |
 
 1 mutation, 1 `CAUGHT`.
+
+## An engine on a reactor that the program shares
+
+2026-12-26, design §16 decision 70. Each check of `io/io_shared.zig`, and of what `init`, `stopped`
+and `close` do for a `.shared` engine, broken against `zig build test-io-rotor`. Seven of them passed
+at first: SL5, SL6, SL8, SL9, SL10, SL13 and SL14. Two tests, and a check after each `close`, were
+written for them.
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| SL1 | the engine schedules no task when a result is ready | `CAUGHT` |
+| SL2 | a run leaves the events that wait after it | `CAUGHT` |
+| SL3 | one run takes twice the bound | `CAUGHT` |
+| SL4 | a run pays for its first event alone | `CAUGHT` |
+| SL5 | `close` keeps the datagram group on the reactor | `CAUGHT` |
+| SL6 | `close` keeps the TCP group on the reactor | `CAUGHT` |
+| SL7 | `stopped` ignores the operations in flight | `CAUGHT` |
+| SL8 | `stopped` ignores the program's task | `CAUGHT` |
+| SL9 | `stopped` ignores the engine's task | `CAUGHT` |
+| SL10 | `stopped` is true before `deinit` | `CAUGHT` |
+| SL11 | a record gives the event its own `user_data` | `CAUGHT` |
+| SL12 | the newest event goes first | `CAUGHT` |
+| SL13 | an `init` whose first group is refused leaves the groups marked as given | `CAUGHT` |
+| SL14 | an engine that never opened keeps an unset count of sockets | `CAUGHT` |
+| SL15 | the engine reads the clock of its caller | `CAUGHT` |
+
+15 mutations, 15 `CAUGHT`.
