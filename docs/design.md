@@ -2208,7 +2208,7 @@ or a count is a `usize`, so its sum with a narrow value is a `usize` too (§16 d
 | `ptr_names_max` | 1 | a reverse lookup returns one name in practice, and `truncated` says when more existed |
 | `cookie_client_bytes` | 8 | RFC 7873 §4 |
 | `cookie_server_bytes_max` | 32 | RFC 7873 §4; a server cookie is 8 to 32 octets, 16 under RFC 9018 |
-| `cookie_silence_ns` | 5 min | RFC 9018 §3's example of how long a server without cookies is sent none; `src/resolver/constants.zig` |
+| `cookie_retry_ns` | 5 min | RFC 9018 §3's example of how long a server without cookies is sent none; `src/resolver/constants.zig` |
 | `case_draws_max` | 4 | the draws of one name's case before its first letter is made a capital (§7): two letters fall back once in 256 names; chosen, not measured; `src/wire/limits.zig` |
 | `opt_record_bytes_max` | 55 | the OPT record with the largest COOKIE option, before any padding |
 | `padding_block_bytes` | 128 | RFC 8467 §4.1: a query to a TLS server is a whole number of these |
@@ -5533,10 +5533,11 @@ step until `zig build test` passes.
 
     - **What a consumer writes.** `Options.reactor` is `.hosted` or `.attached`. `.hosted` is the engine as
       it was, on a `*rotor.Loop`, and it is the default. For `.attached`, `init` takes an
-      `AttachedPlace` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
+      `AttachedOptions` in place of the loop: the view that `Reactor.shared()` gives, a scheduling
       group, and a task of the program's. The names are those of colibri's decision 207, and
       they say how the engine gets its events: the program hands them over, or the reactor gives them.
-      `.shared` lost, because it sounds like threads that share an engine. The `.hosted` engine of §26
+      `.shared` lost, because it sounds like threads that share an engine. `AttachedPlace` lost
+      too: `AttachedOptions` is the usual word for what an `init` takes. The `.hosted` engine of §26
       is not built. It will take completions of any loop, and this one takes a `rotor.Loop`'s events.
     - **The events.** Each operation has a record of rotor's, so rotor calls the engine and no event
       reaches the program. The record keeps the event in a ring, and the engine's own task hands it to
@@ -6577,7 +6578,7 @@ changes. The ruling did not make four of the choices that decision 56 makes.
 79. **The constants at the border of a class.** The test of decision 56 puts four constants in a
     constants file, but another reader can put each in a limits file:
 
-    - `cookie_silence_ns` of `src/resolver/constants.zig`: five minutes, the example period of
+    - `cookie_retry_ns` of `src/resolver/constants.zig`: five minutes, the example period of
       RFC 9018 §3. The code holds it as a wait, not as a bound on input. Class: other.
     - `fallback_delay_ms` of `io/io_doh_channel_constants.zig`: 250 ms, taken from RFC 8305 §5.
       It is a delay, not a bound. Class: other.
@@ -7758,7 +7759,7 @@ the length at 16 for servers that follow it, and a client reads only the length)
   Instead, it is recommended that the client does not send a Client Cookie to that server for a
   certain period (for example, five minutes) before it retries with a new Client Cookie"
   (RFC 9018 §3). The answer stands, and queries to that server carry no COOKIE option for
-  `cookie_silence_ns`, the five minutes of that example; EDNS0 stays on. After it, a query
+  `cookie_retry_ns`, the five minutes of that example; EDNS0 stays on. After it, a query
   carries a fresh client cookie again. A server cookie learned meanwhile, from the answer to a
   query sent before the silence began, ends it. Only an answer the lookup takes starts the
   silence. A response without the option that the lookup then ignores, for an rcode cocuyo does
@@ -8674,7 +8675,7 @@ cache hits).
 | `rdata_bytes_max` | 2048 | one UDP payload of 1232 plus room for the names decompressed on the way in; `truncated` says when a TCP answer did not fit |
 | `cookie_client_bytes` | 8 | RFC 7873 §4 |
 | `cookie_server_bytes_max` | 32 | RFC 7873 §4 |
-| `cookie_silence_ns` | 5 min | RFC 9018 §3: a server that answered a client cookie without one is sent none for "a certain period (for example, five minutes)"; added on 2026-10-08 (c4milo/cocuyo#36) |
+| `cookie_retry_ns` | 5 min | RFC 9018 §3: a server that answered a client cookie without one is sent none for "a certain period (for example, five minutes)"; added on 2026-10-08 (c4milo/cocuyo#36) |
 | `opt_record_bytes` | 11 to 55 | the OPT record with a COOKIE option carrying the largest server cookie |
 | `query_bytes_max` | 284 to 328 | follows from it |
 | `hosts_entries_max` | 1024 | more lines than a machine that is not a blocklist has; past it, dropped and said so |

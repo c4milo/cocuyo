@@ -111,8 +111,8 @@ const Program = struct {
 
     fn start_resolver(self: *Program) !void {
         self.saw_stopped = false;
-        const place: io.AttachedPlace = .{ .loop = self.reactor.shared(), .group = self.group, .results = &self.results };
-        try self.resolver.init(place, &self.config, &self.cache_memory, seed, self.reactor.now_ns());
+        const attached_options: io.AttachedOptions = .{ .loop = self.reactor.shared(), .group = self.group, .results = &self.results };
+        try self.resolver.init(attached_options, &self.config, &self.cache_memory, seed, self.reactor.now_ns());
     }
 
     fn on_results(self: *Program) void {

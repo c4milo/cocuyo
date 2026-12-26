@@ -29,15 +29,15 @@ pub fn Loop(comptime kind: Kind) type {
 }
 
 /// What `init` takes for a loop.
-pub fn Place(comptime kind: Kind) type {
+pub fn InitLoop(comptime kind: Kind) type {
     return switch (kind) {
         .hosted => *rotor.Loop,
-        .attached => AttachedPlace,
+        .attached => AttachedOptions,
     };
 }
 
-/// The place of an engine on a reactor.
-pub const AttachedPlace = struct {
+/// What an engine takes to join a reactor.
+pub const AttachedOptions = struct {
     /// What `Reactor.shared()` gives. The reactor's clock is the engine's: the engine reads it itself
     /// and does not use the `now_ns` of a call. That clock is 0 until the reactor's first tick, so
     /// `init` comes after one. The `monotonic_ns` of a TLS, QUIC, DoH or DNSSEC context is of the
@@ -119,18 +119,18 @@ fn Attached(comptime Engine: type, comptime places: u32, comptime buffers: u32) 
         first: u32,
         count: u32,
 
-        pub fn start(self: *Self, engine: *Engine, place: AttachedPlace) *rotor.SharedLoop {
-            assert(place.loop.now_ns() > 0);
+        pub fn start(self: *Self, engine: *Engine, attached_options: AttachedOptions) *rotor.SharedLoop {
+            assert(attached_options.loop.now_ns() > 0);
             self.engine = engine;
-            self.group = place.group;
-            self.results = place.results;
+            self.group = attached_options.group;
+            self.results = attached_options.results;
             self.apply_task = .init(Self, "apply_task", on_apply_task);
             for (&self.records) |*record| {
                 record.* = .{ .completion = .init(Record(Self), "completion", Record(Self).on_event), .part = self, .user_data = 0 };
             }
             self.first = 0;
             self.count = 0;
-            return place.loop;
+            return attached_options.loop;
         }
 
         /// The time of each call and each event. One clock only: a lookup's time never goes back

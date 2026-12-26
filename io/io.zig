@@ -49,7 +49,7 @@ const operations_module = @import("io_operations.zig");
 const places_module = @import("io_places.zig");
 const attached = @import("io_attached.zig");
 /// The place of an engine on a reactor of the program (§16 decision 70).
-pub const AttachedPlace = attached.AttachedPlace;
+pub const AttachedOptions = attached.AttachedOptions;
 /// What an operation in flight is for, which a test names to find its id.
 pub const Origin = operations_module.Origin;
 pub const OperationId = @import("io_interface.zig").OperationId;
@@ -208,7 +208,7 @@ pub fn Resolver(comptime options: Options) type {
         /// `search` slices are the caller's, and outlive the engine.
         pub fn init(
             self: *Self,
-            loop: attached.Place(options.reactor),
+            loop: attached.InitLoop(options.reactor),
             config: *const cocuyo.Config,
             cache_memory: ?[]u8,
             seed: u64,

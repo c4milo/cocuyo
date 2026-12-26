@@ -133,12 +133,12 @@ pub fn main(init: std.process.Init) !void {
     program.start_beat();
     // The first tick sets the reactor's clock, which the engine reads.
     try program.tick();
-    const place: io.AttachedPlace = .{
+    const attached_options: io.AttachedOptions = .{
         .loop = program.reactor.shared(),
         .group = try program.reactor.reserve_scheduling_group(group_shares),
         .results = &program.results,
     };
-    try program.resolver.init(place, &config, null, std.mem.readInt(u64, &seed, .little), program.reactor.now_ns());
+    try program.resolver.init(attached_options, &config, null, std.mem.readInt(u64, &seed, .little), program.reactor.now_ns());
 
     for (arguments[1..]) |name| {
         const handle = try program.resolver.start(&try answer_text.question_of(name), program.reactor.now_ns());

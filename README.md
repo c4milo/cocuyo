@@ -379,7 +379,7 @@ that depends on cocuyo, and each unit test. Other steps:
 - [docs/design.md](docs/design.md): the module graph, the state machine, the public API, the
   security rules, the named limits, each measurement, and each decision with the alternatives it
   beat.
-- [docs/landscape.md](docs/landscape.md): the other DNS resolver libraries, with sources, and where
+- [docs/alternatives.md](docs/alternatives.md): the other DNS resolver libraries, with sources, and where
   cocuyo is weaker than each.
 - [docs/rfcs/](docs/rfcs): the RFCs cocuyo is written from, unmodified.
 - [CONTRIBUTING.md](CONTRIBUTING.md) states the bar a change meets. Report a vulnerability in
