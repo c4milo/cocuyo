@@ -12661,5 +12661,6 @@ written for them.
 | SL13 | an `init` whose first group is refused leaves the groups marked as given | `CAUGHT` |
 | SL14 | an engine that never opened keeps an unset count of sockets | `CAUGHT` |
 | SL15 | the engine reads the clock of its caller | `CAUGHT` |
+| SL16 | the engine says nothing when its last operation has ended | `CAUGHT` |
 
-15 mutations, 15 `CAUGHT`.
+16 mutations, 16 `CAUGHT`.

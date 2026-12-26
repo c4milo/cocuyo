@@ -76,6 +76,8 @@ const Program = struct {
     answered: usize,
     failed: usize,
     other_runs: usize,
+    /// Whether the last run of `results` saw that the engine has stopped.
+    saw_stopped: bool,
     /// What the other work saw of the events that wait, each time that it ran.
     seen: Seen,
     /// Whether the other work goes on.
@@ -85,6 +87,7 @@ const Program = struct {
         self.answered = 0;
         self.failed = 0;
         self.other_runs = 0;
+        self.saw_stopped = false;
         self.seen = .{};
         self.busy = true;
         self.results = .init(Program, "results", on_results);
@@ -107,6 +110,7 @@ const Program = struct {
     }
 
     fn start_resolver(self: *Program) !void {
+        self.saw_stopped = false;
         const place: io.shared.SharedPlace = .{ .loop = self.reactor.shared(), .group = self.group, .results = &self.results };
         try self.resolver.init(place, &self.config, &self.cache_memory, seed, self.reactor.now_ns());
     }
@@ -116,6 +120,7 @@ const Program = struct {
             .answer => self.answered += 1,
             .failure => self.failed += 1,
         };
+        self.saw_stopped = self.resolver.stopped();
     }
 
     /// One tick, in which no event of the engine may reach the program.
@@ -162,7 +167,8 @@ const Program = struct {
         try testing.expect(!self.resolver.stopped());
         self.resolver.deinit();
         for (0..ticks_max) |_| {
-            if (self.resolver.stopped()) return self.close_resolver();
+            // The engine says so itself: the program does not ask in each tick.
+            if (self.saw_stopped) return self.close_resolver();
             try self.tick();
         }
         return error.NotStopped;

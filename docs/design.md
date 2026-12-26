@@ -5557,7 +5557,8 @@ step until `zig build test` passes.
       runs after it.
     - **The end.** The reactor runs on after the engine, so a drained loop does not tell when the
       engine may go. `stopped` tells: after `deinit`, once no operation is in flight and neither task
-      is queued. Then `close` closes the sockets, and the reactor gives the memory of both groups
+      is queued. The engine schedules the program's task once more when its last operation has ended,
+      so the program asks there and not in each tick. Then `close` closes the sockets, and the reactor gives the memory of both groups
       back. After an `init` that failed with `SocketFailed` or `ReceiveFailed`, a program ends the
       engine the same way.
     - **A limit of rotor.** Each `init` reserves two ids of buffer groups, and rotor takes no id back

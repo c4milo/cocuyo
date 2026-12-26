@@ -225,6 +225,8 @@ fn apply_waiting(self: anytype) void {
         assert(events_module.apply(engine, event, engine.loop.now_ns()));
     }
     if (self.count > 0) schedule(self, &self.apply_task);
+    // The last operation has ended, so the program's task can see that the engine has stopped.
+    if (applied > 0 and engine.closing and engine.operations.in_flight() == 0) self.announce();
     // The task itself costs one unit, which pays for the first event.
     engine.loop.charge_task(applied -| 1);
 }
