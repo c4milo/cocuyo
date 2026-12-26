@@ -133,7 +133,7 @@ pub fn main(init: std.process.Init) !void {
     program.start_beat();
     // The first tick sets the reactor's clock, which the engine reads.
     try program.tick();
-    const place: io.attached.Place = .{
+    const place: io.AttachedPlace = .{
         .loop = program.reactor.shared(),
         .group = try program.reactor.reserve_scheduling_group(group_shares),
         .results = &program.results,

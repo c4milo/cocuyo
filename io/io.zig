@@ -47,8 +47,9 @@ const request_tend = @import("io_request_connection_tend.zig");
 const request_events = @import("io_request_events.zig");
 const operations_module = @import("io_operations.zig");
 const places_module = @import("io_places.zig");
-/// The engine on a reactor that the program shares between its parts (§16 decision 70).
-pub const attached = @import("io_attached.zig");
+const attached = @import("io_attached.zig");
+/// The place of an engine on a reactor of the program (§16 decision 70).
+pub const AttachedPlace = attached.AttachedPlace;
 /// What an operation in flight is for, which a test names to find its id.
 pub const Origin = operations_module.Origin;
 pub const OperationId = @import("io_interface.zig").OperationId;
@@ -207,7 +208,7 @@ pub fn Resolver(comptime options: Options) type {
         /// `search` slices are the caller's, and outlive the engine.
         pub fn init(
             self: *Self,
-            loop: attached.PlaceOf(options.reactor),
+            loop: attached.Place(options.reactor),
             config: *const cocuyo.Config,
             cache_memory: ?[]u8,
             seed: u64,

@@ -16,8 +16,8 @@ const limits = @import("limits.zig");
 const events_module = @import("io_events.zig");
 const OperationId = @import("io_interface.zig").OperationId;
 
-/// Whose loop the engine runs on. `.hosted` is a `rotor.Loop`, whose events the program hands to
-/// `apply`. `.attached` is a reactor of the program's, beside its other parts.
+/// How the engine gets its events. `.hosted`: the program runs a `rotor.Loop` and hands each event to
+/// `apply`. `.attached`: a rotor reactor of the program's gives them to the engine.
 pub const Kind = enum { hosted, attached };
 
 /// The loop that the engine calls.
@@ -29,15 +29,15 @@ pub fn Loop(comptime kind: Kind) type {
 }
 
 /// What `init` takes for a loop.
-pub fn PlaceOf(comptime kind: Kind) type {
+pub fn Place(comptime kind: Kind) type {
     return switch (kind) {
         .hosted => *rotor.Loop,
-        .attached => Place,
+        .attached => AttachedPlace,
     };
 }
 
 /// The place of an engine on a reactor.
-pub const Place = struct {
+pub const AttachedPlace = struct {
     /// What `Reactor.shared()` gives. The reactor's clock is the engine's: the engine reads it itself
     /// and does not use the `now_ns` of a call. That clock is 0 until the reactor's first tick, so
     /// `init` comes after one. The `monotonic_ns` of a TLS, QUIC, DoH or DNSSEC context is of the
@@ -119,7 +119,7 @@ fn Attached(comptime Engine: type, comptime places: u32, comptime buffers: u32) 
         first: u32,
         count: u32,
 
-        pub fn start(self: *Self, engine: *Engine, place: Place) *rotor.SharedLoop {
+        pub fn start(self: *Self, engine: *Engine, place: AttachedPlace) *rotor.SharedLoop {
             assert(place.loop.now_ns() > 0);
             self.engine = engine;
             self.group = place.group;
