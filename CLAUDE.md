@@ -13,6 +13,8 @@ one, and nothing may depend on it in the other direction.
 
 ## Read before changing behaviour
 
+- `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
+  a merge.
 - pepegrillo's `docs/performance/`, the method every performance change follows: `zig build
   guide` installs it, at the commit `build.zig.zon` pins, to `zig-out/docs/performance/`, whose
   `performance.md` is the entry point; then `docs/performance.md`, cocuyo's appendix to it: its
@@ -100,7 +102,7 @@ The architecture depends on every rule in this section.
 - Every Markdown file must render on GitHub as written: real list markers only, pipes inside a
   table cell escaped as `\|`, fenced code blocks with a language, no definition lists, no LaTeX.
   `tools/lint/markdown.zig` checks it over `docs/`, `README.md`, `spec/README.md`,
-  `CONTRIBUTING.md`, `SECURITY.md` and this file.
+  `CONTRIBUTING.md`, `REVIEW.md`, `SECURITY.md` and this file.
 
 ### Commits
 
