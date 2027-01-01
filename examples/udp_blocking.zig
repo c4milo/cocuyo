@@ -3,7 +3,7 @@
 //!
 //!     zig build example-udp-blocking -- example.com
 //!
-//! What the caller owns here is everything cocuyo does not: the configuration file, the socket,
+//! What the caller owns here is everything cocuyo does not: the settings of the system, the socket,
 //! the clock and the seed. The I/O is Zig's own `std.Io`, which is the point of the split — the
 //! same thirty lines of driving run over any other implementation of it, including a
 //! completion-based loop, without cocuyo knowing which.
@@ -18,14 +18,8 @@
 //! guessable (docs/design.md §7).
 const std = @import("std");
 const cocuyo = @import("cocuyo");
+const cocuyo_system = @import("cocuyo_system");
 const net = std.Io.net;
-
-/// The largest `resolv.conf` this example reads. A real one is a few hundred octets.
-const resolv_conf_bytes_max = 4096;
-
-/// Where the platform keeps the file. §14 of the design document says what this does and does not
-/// see, which on macOS is less than the rest of the machine sees.
-const resolv_conf_path = "/etc/resolv.conf";
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
@@ -35,20 +29,15 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     }
 
-    // The caller reads the file; cocuyo parses bytes (CLAUDE.md non-negotiable 1). A file that is
-    // not there is an empty one, which cocuyo reads as the local nameserver.
-    var storage: cocuyo.resolv_conf.Storage = .{};
-    const file_bytes = std.Io.Dir.cwd().readFileAlloc(
-        init.io,
-        resolv_conf_path,
-        arena,
-        .limited(resolv_conf_bytes_max),
-    ) catch "";
-    const config = cocuyo.resolv_conf.parse(file_bytes, &storage);
+    // The library reads no file (CLAUDE.md non-negotiable 1), and `cocuyo_system` is not part of it.
+    // On macOS it sees fewer settings than the rest of the machine (docs/design.md §14).
+    // An AddressLookup would also read `settings.hosts`. This example asks the servers alone.
+    const storage = try arena.create(cocuyo_system.Storage);
+    const settings = try cocuyo_system.read(init.io, init.environ_map, storage, .{});
 
     var seed_bytes: [@sizeOf(u64)]u8 = undefined;
     try init.io.randomSecure(&seed_bytes);
-    try resolve(init.io, arguments[1], &config, std.mem.readInt(u64, &seed_bytes, .little));
+    try resolve(init.io, arguments[1], &settings.config, std.mem.readInt(u64, &seed_bytes, .little));
 }
 
 /// The driving loop. Every branch is one thing cocuyo asked for.

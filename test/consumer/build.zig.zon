@@ -31,6 +31,7 @@
         "build.zig",
         "build.zig.zon",
         "main.zig",
+        "system.zig",
         "inside",
         "embed.zig",
         "doq.zig",

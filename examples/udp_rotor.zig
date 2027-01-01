@@ -18,11 +18,8 @@
 //!    a call. The caller reads them through the loop and gives the buffer back.
 const std = @import("std");
 const cocuyo = @import("cocuyo");
+const cocuyo_system = @import("cocuyo_system");
 const rotor = @import("rotor");
-
-/// The largest `resolv.conf` this example reads.
-const resolv_conf_bytes_max = 4096;
-const resolv_conf_path = "/etc/resolv.conf";
 
 /// The loop holds one send and one receive at a time, and `entries` is what the io_uring backend
 /// sizes its submission ring by.
@@ -58,20 +55,15 @@ pub fn main(init: std.process.Init) !void {
         std.process.exit(2);
     }
 
-    // The configuration file and the seed are read through `std.Io`: a file read once at startup
-    // is not what an event loop is for, and rotor does not hand out entropy.
-    var storage: cocuyo.resolv_conf.Storage = .{};
-    const file_bytes = std.Io.Dir.cwd().readFileAlloc(
-        init.io,
-        resolv_conf_path,
-        arena,
-        .limited(resolv_conf_bytes_max),
-    ) catch "";
-    const config = cocuyo.resolv_conf.parse(file_bytes, &storage);
+    // The settings of the system and the seed are read through `std.Io`: files read once at
+    // startup do not need an event loop, and rotor does not hand out entropy.
+    // An AddressLookup would also read `settings.hosts`. This example asks the servers alone.
+    const storage = try arena.create(cocuyo_system.Storage);
+    const settings = try cocuyo_system.read(init.io, init.environ_map, storage, .{});
 
     var seed_bytes: [@sizeOf(u64)]u8 = undefined;
     try init.io.randomSecure(&seed_bytes);
-    try resolve(init.io, arguments[1], &config, std.mem.readInt(u64, &seed_bytes, .little));
+    try resolve(init.io, arguments[1], &settings.config, std.mem.readInt(u64, &seed_bytes, .little));
 }
 
 fn resolve(io: std.Io, name: []const u8, config: *const cocuyo.Config, seed: u64) !void {

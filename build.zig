@@ -133,6 +133,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "cocuyo", .module = graph.cocuyo },
         .{ .name = "io", .module = graph.io },
         .{ .name = "doh", .module = graph.doh },
+        .{ .name = "cocuyo_system", .module = graph.cocuyo_system },
     };
     for (unit_test_modules) |entry| {
         const unit_tests = b.addTest(.{ .name = entry.name, .root_module = entry.module });

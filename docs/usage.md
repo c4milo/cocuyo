@@ -7,6 +7,7 @@ rule.
 - [How a lookup fails](#how-a-lookup-fails)
 - [Many lookups at once](#many-lookups-at-once)
 - [The engine over rotor](#the-engine-over-rotor)
+- [The settings of the system](#the-settings-of-the-system)
 - [Memory and configuration](#memory-and-configuration)
 - [Encrypted transports](#encrypted-transports)
 - [Security details](#security-details)
@@ -92,6 +93,41 @@ security profile, and on kqueue on macOS.
 
 rotor is optional. A project that depends on cocuyo fetches nothing else, and only this
 repository's examples and benchmarks fetch rotor.
+
+## The settings of the system
+
+The module `cocuyo_system` reads `/etc/resolv.conf`, `/etc/hosts` and the environment variables
+`RES_OPTIONS` and `LOCALDOMAIN`. It needs no event loop, and your build binds nothing into it.
+
+```zig
+const std = @import("std");
+const cocuyo_system = @import("cocuyo_system");
+
+pub fn main(init: std.process.Init) !void {
+    const storage = try init.arena.allocator().create(cocuyo_system.Storage);
+    const settings = try cocuyo_system.read(init.io, init.environ_map, storage, .{});
+    const config = &settings.config; // for each lookup
+    const hosts = &settings.hosts; // for AddressLookup and NameLookup
+    std.debug.print("{d} servers, {d} hosts entries\n", .{ config.servers.len, hosts.entries.len });
+}
+```
+
+- **Memory.** `Storage` is about 250 KiB. The settings point into it, so keep it in place, and
+  unchanged, while a lookup uses them.
+- **Changes.** `read` reads each file once. To see a later change, call it again. Give it other
+  memory if a lookup still uses the first settings.
+- **The environment.** Pass null for a program that has more rights than the user who started it,
+  such as a setuid program. The user chooses these variables.
+- **Errors.** A file that does not exist is no error: the server is then the one on this computer,
+  and the hosts table is empty. A file that exists and cannot be read gives
+  `error.ResolvConfUnreadable` or `error.HostsUnreadable`.
+- **Limits.** `read` takes at most 131,072 octets of each file, and drops a line that this limit
+  cuts. It uses at most 256 lines of `resolv.conf`. It uses at most 4,096 lines and 1,024 entries of
+  the hosts file. It ignores the rest and gives no error.
+- **Other files.** The last argument names other paths, such as
+  `.{ .resolv_conf = "/run/systemd/resolve/resolv.conf" }`.
+- **macOS.** The files do not show the DNS servers of a VPN or of one interface
+  ([design §14](design.md#14-what-cocuyo-sees-and-what-the-platform-resolver-sees)).
 
 ## Memory and configuration
 
@@ -272,3 +308,6 @@ The cache is where a c-ares user meets a difference.
   `qcache_max_ttl` is. A cap of zero is refused: no memory is how the cache is off.
 - A `qcache_max_ttl` of zero in a configuration you port is yours to turn into `null` memory
   before it reaches a `Config`, whose `assert_valid` stops the program on it.
+
+`ares_init` reads the files and the environment of the system itself. In cocuyo your program calls
+[`cocuyo_system.read`](#the-settings-of-the-system).

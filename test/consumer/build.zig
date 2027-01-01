@@ -4,9 +4,11 @@
 //! it stands, which must build. Then it runs it once with each value of `-Dreach-inside`, and none
 //! of those must build.
 //!
-//! It builds four programs:
+//! It builds five programs:
 //!
 //! - `consumer` drives the table with no I/O.
+//! - `system` reads the DNS settings of the system with `cocuyo_system`, into which this package
+//!   binds nothing (§16 decision 71).
 //! - `embedded` runs `cocuyo_rotor`'s resolver on a rotor loop of its own, the rotor this package
 //!   declares and binds into it (docs/design.md §24).
 //! - `doq` runs the same resolver over DoQ. It names the session over chapulin, `chapulin_quic`,
@@ -38,6 +40,18 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
     // A program that reaches inside is the one this build makes, so its failure is the refusal.
     if (inside != null) return;
+
+    const system = b.addExecutable(.{
+        .name = "system",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("system.zig"),
+            .target = target,
+            .optimize = .Debug,
+        }),
+    });
+    system.root_module.addImport("cocuyo", cocuyo.module("cocuyo"));
+    system.root_module.addImport("cocuyo_system", cocuyo.module("cocuyo_system"));
+    b.installArtifact(system);
 
     // The consumer's own rotor, bound into cocuyo's resolver, so the loop the program makes is the
     // type the resolver takes and the image holds one rotor.

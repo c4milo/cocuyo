@@ -12664,3 +12664,24 @@ written for them.
 | SL16 | the engine says nothing when its last operation has ended | `CAUGHT` |
 
 16 mutations, 16 `CAUGHT`.
+
+## The settings of the system
+
+2027-01-01, design §16 decision 71. Each check of `io/io_system.zig`, broken against
+`zig build test-cocuyo_system`. `zig build mutations -- engine` with the ids below ran them.
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| SY1 | a file that does not exist is an error | `CAUGHT` |
+| SY2 | a `resolv.conf` that cannot be read counts as one that does not exist | `CAUGHT` |
+| SY3 | a hosts file that cannot be read counts as one that does not exist | `CAUGHT` |
+| SY4 | `RES_OPTIONS` is not applied | `CAUGHT` |
+| SY5 | `LOCALDOMAIN` is not applied | `CAUGHT` |
+| SY6 | the cut line at the limit is read | `CAUGHT` |
+| SY7 | one line longer than the limit is read | `CAUGHT` |
+| SY8 | the last line of a short file is not read when nothing ends it | `CAUGHT` |
+| SY9 | the default `resolv.conf` is the hosts file | `CAUGHT` |
+| SY10 | the default hosts file is the `resolv.conf` | `CAUGHT` |
+| SY11 | a cancel counts as a file that cannot be read | `CAUGHT` |
+
+11 mutations, 11 `CAUGHT`.
