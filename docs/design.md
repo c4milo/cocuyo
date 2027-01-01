@@ -110,6 +110,7 @@ by the build rather than by review.
 | `dnssec` | `core`, `wire` | the DNS half of DNSSEC validation, §25 Stage B: canonical form, the key tag, signature times and what a digest covers, with no cryptography, and the trust-anchor parser. Since 2026-10-31 |
 | `sim` | `core`, `wire`, `resolver`, `dnssec` | the scripted server, the signed one of §25 step 14 and the virtual clock, test-only |
 | `io` | `cocuyo`, `rotor`, and colibri's `quic` and `h3` from §24 | the engine of §19 step 13: sockets, timers and connections over a loop with rotor's surface, in `io/`; compiled against `sim` for the gate and against rotor for the comparison of step 15, and exported into the caller's loop by §24 |
+| `cocuyo_system` | `cocuyo`, `config` | the reader of the system's files and environment variables, in `io/` (§16 decision 71) |
 
 `resolver` cannot import `config`. That is the split between the state machine and the config
 parser, made structural: `Config` is a `core` type, the parser is one producer of it, and the
@@ -155,7 +156,8 @@ src/sim/      sim.zig sim_types.zig sim_loop.zig sim_loop_perform.zig sim_networ
               sim_scenarios_test.zig sim_signed.zig sim_signed_test.zig
               signed/fixtures.zig
 io/           io.zig io_drive.zig io_events.zig io_udp.zig io_results.zig constants.zig
-              limits.zig fixtures.zig io_sim_test.zig
+              limits.zig fixtures.zig io_sim_test.zig io_system.zig io_system_constants.zig
+              io_system_limits.zig
 examples/udp_blocking.zig examples/udp_rotor.zig
 bench/
 docs/design.md docs/decisions.md docs/mutations.md
@@ -1563,7 +1565,8 @@ a server as one that changes the case (§7) took an octet of the padding, and th
 
 `resolv_conf.parse` turns bytes into a `core.Config` and a storage struct the caller owns. It is a
 separate module, it cannot be reached from the state machine, and it is independently testable
-because it takes bytes rather than a path: the caller reads the file.
+because it takes bytes rather than a path: the caller reads the file. The module `cocuyo_system`
+reads the files of the system for a caller that does not read them itself (§16 decision 71).
 
 ```zig
 pub const Storage = struct {
@@ -2220,6 +2223,7 @@ or a count is a `usize`, so its sum with a narrow value is a `usize` too (§16 d
 | `hosts_entries_max` | 1024 | the most entries kept from one |
 | `hosts_names_per_entry_max` | 8 | the official name and its aliases on one line |
 | `hosts_names_bytes_max` | 65536 | the wire names of one hosts storage, a `u16` offset each |
+| `file_bytes_max` | 131,072 | the most octets `cocuyo_system` reads from one file: 128 for each of the `hosts_entries_max` entries; chosen, not measured; `io/io_system_limits.zig` |
 | `rdata_bytes_max` | 2048 | one UDP payload with space for the names written out in full (§19 step 9); `truncated` when a TCP answer does not fit |
 | `servers_max` | 8 | glibc's MAXNS is 3; 8 leaves space and still bounds the loop |
 | `search_max` | 6 | glibc's MAXDNSRCH; recalled, not measured |
@@ -2368,10 +2372,10 @@ resolver, and on a Mac it is not even close to it.
 - **Linux with systemd-resolved.** `/etc/resolv.conf` usually points at the 127.0.0.53 stub, which
   does re-expand into per-link routing, so a cocuyo caller gets closer to parity there. Where
   `resolv.conf` is instead a static list, per-link domains are invisible.
-- **Everywhere.** cocuyo reads the hosts file only when the caller parses it with
-  `config.hosts` and hands over the table (§19 step 11). It does not consult nsswitch, and does
-  not know about NIS, LDAP or mDNS. A name that resolves for every other program on the box can
-  fail here, and that is by design, not a bug.
+- **Everywhere.** The library reads no hosts file. The caller gives it the table, from
+  `config.hosts` (§19 step 11) or from `cocuyo_system` (§16 decision 71). It does not consult
+  nsswitch, and does not know about NIS, LDAP or mDNS. A name that resolves for every other program
+  on the box can fail here, and that is by design, not a bug.
 
 Choose cocuyo when you want a resolver that is explicit, testable and identical on every host: a
 server, a proxy, a container. Choose `getaddrinfo` on a thread when you need exactly what the rest
@@ -5578,6 +5582,39 @@ step until `zig build test` passes.
       program chooses what else that task does.
     - The host interface of §26 first. That work is larger, and it changes the model. §26 keeps its
       plan: an `.attached` engine is one more host of the driver.
+71. **A module reads the DNS settings of the system.** Ruled by the owner on 2027-01-01. The library
+    takes the octets of a `resolv.conf` and of a hosts file, and it reads neither. So each program
+    wrote the same code to find the files, to bound them and to read two environment variables.
+    The library does not export `apply_options` and `apply_search`, so no consumer could apply
+    `RES_OPTIONS` or `LOCALDOMAIN`.
+
+    - **What a consumer writes.** `cocuyo_system.read(io, environment, &storage, .{})` gives a `Config`
+      and a `Hosts`. The caller owns `storage`, and both values point into it.
+    - **Where it is.** The module is `io/io_system.zig`, and the build registers it. The library in
+      `src/` still does no I/O. The module uses `std.Io` alone, so it needs no rotor, and a consumer
+      binds nothing into it.
+    - **The environment.** The caller passes it, or null to ignore it. A program that has more rights
+      than the user who started it must pass null, because the user chooses these variables. glibc and c-ares detect
+      such a program themselves. This module does not, because `std` has no portable call for it, and
+      because the argument shows the choice in the program's own code.
+    - **A file that does not exist is no error.** With no `resolv.conf`, the server is the one on
+      this computer, as `resolv.conf(5)` says. With no hosts file, the table is empty. A file that exists and cannot be read is an
+      error with its own name. Without that error, a program would ask another server than the one
+      in the file, and nothing would say so.
+    - **The bound.** The module reads 131,072 octets of each file at most, `file_bytes_max`. At the
+      bound, the last line can be cut, and a part of a name is another name. So the module drops the
+      text after the last end of a line.
+    - **macOS.** The module reads the same two files there. The DNS settings of a VPN and of each
+      interface are in SystemConfiguration, and §14 still holds. The module does
+      not read them. Code that reads them would go in this module.
+
+    What it lost to, and why not:
+
+    - `apply_options` and `apply_search` made public, with the files left to the caller. Each program
+      would still write the rest.
+    - A reader in the library. Non-negotiable 1 of `CLAUDE.md` refuses I/O there.
+    - A reader in `cocuyo_rotor`. A program that drives `Lookup` with its own socket would then need
+      rotor.
 
 ## 17. Questions for the owner
 
@@ -7593,7 +7630,7 @@ Four places, in order of preference, so the core stays what §1 made it:
 | `ares_query` and `ares_search` | the search list applies by `ndots` | `Question.absolute` is the switch (§5) | — |
 | `ARES_FLAG_USEVC`, `IGNTC`, `NORECURSE`, `NOCHECKRESP`, `PRIMARY`, `NO_DFLT_SVR`, `ARES_OPT_MAXTIMEOUTMS`, a TCP port per server | none; the maximum timeout is a constant | `Config` | 11 |
 | the hosts file, `ARES_OPT_LOOKUPS`, `ares_gethostbyname_file` | none | `config.hosts` parses the consumer's bytes into a `core.Hosts`; `AddressLookup` keeps the `lookups` order | 11, 14 |
-| `ARES_OPT_RESOLVCONF`, `RES_OPTIONS`, `LOCALDOMAIN` | the parser takes bytes | the consumer reads them; `config` parses the option string | 11 |
+| `ARES_OPT_RESOLVCONF`, `RES_OPTIONS`, `LOCALDOMAIN` | the parser takes bytes | `cocuyo_system` reads them, or the consumer does (§16 decision 71); `config` parses the option string | 11 |
 | server failover | the next server on a failure, in a fixed order | `resolver` per-server state | 12 |
 | `udp_max_queries` | one port hint per lookup | engine | 13 |
 | TCP reuse (`STAYOPEN`) and pipelining | one connection per query | engine; the framing is there (RFC 7766 §6.2.1) | 13 |
@@ -7864,8 +7901,8 @@ one address and up to `hosts_names_per_entry_max` names, the first name canonica
 type moved to `core` in step 14). Its source is `hosts(5)`; no RFC
 states the format, and the code says so. `resolv_conf.parse` gains an option for
 `NO_DFLT_SVR`: with it, an empty server list stays empty instead of becoming `127.0.0.1`, and a
-lookup with no server fails at once. The option-line parser is exposed so the engine can hand it
-`RES_OPTIONS` from the environment, and `LOCALDOMAIN` replaces the search list the same way.
+lookup with no server fails at once. The option-line parser takes the text of
+`RES_OPTIONS`, which `cocuyo_system` reads from the environment (§16 decision 71), and `LOCALDOMAIN` replaces the search list the same way.
 
 Landed on 2026-09-22: `Config` carries every knob above, `Lookup` honours each, `Server`
 replaced `Endpoint` in the server list (the one API change of the step), `config.hosts` keeps
@@ -8720,7 +8757,8 @@ for one — and this consumer does not ask for one.
   rotor are lazy, and only the root build asks for either. Since 2026-09-25 it registers
   `cocuyo_rotor` too, rooted at `io/io.zig`, and ships `io/` (§24). It also registers
   `chapulin_hooks`, `cocuyo_quic`, `chapulin_quic`, `cocuyo_doh` and, since 2026-10-24, the DoT
-  session `chapulin` (§16 decision 38). The build refuses to compile when a registered module's
+  session `chapulin` (§16 decision 38). It registers `cocuyo_dnssec` (§16 decision 35) and, since
+  2027-01-01, `cocuyo_system` (§16 decision 71). The build refuses to compile when a registered module's
   root is not under a path the manifest ships.
 - `src/cocuyo.zig` holds no logic. It re-exports each module of §2 as a namespace and flattens
   the names a consumer reaches for beside them.

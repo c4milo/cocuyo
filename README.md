@@ -42,8 +42,9 @@ it does not see what that resolver sees:
   `.local` names and for split DNS on a VPN. `/etc/resolv.conf` shows none of that.
 - **Linux with systemd-resolved** usually lists the 127.0.0.53 stub in `/etc/resolv.conf`, so
   cocuyo sees close to what other programs see. A static list there hides the domains of each link.
-- **On each system**, cocuyo reads the hosts file only when you give it the file. It never asks
-  nsswitch, NIS, LDAP or mDNS.
+- **On each system**, a lookup uses the hosts file only when you give it the parsed entries.
+  `cocuyo_system` can read and parse the file for you. cocuyo never asks nsswitch, NIS, LDAP or
+  mDNS.
 
 Choose cocuyo for a resolver that is explicit, testable and the same on each host: a server, a
 proxy, a container or an embedded system. Choose `getaddrinfo` on a thread when you need exactly
@@ -59,7 +60,7 @@ what the rest of the machine sees.
 | Transport | UDP with EDNS0 (RFC 6891) and its fallback, and TCP on truncation or by choice (RFC 7766) |
 | Encryption | DNS over TLS (RFC 7858, strict as RFC 8310 asks), over QUIC (RFC 9250) and over HTTPS (RFC 8484) on HTTP/3, HTTP/2 or HTTP/1.1, in the engine |
 | Robustness | Retries with each server's wait set from its measured latency, rotation, and failover that counts failures for each server |
-| Configuration | `resolv.conf`, `RES_OPTIONS`, `LOCALDOMAIN` and the hosts file, parsed from bytes you read |
+| Configuration | `resolv.conf`, `RES_OPTIONS`, `LOCALDOMAIN` and the hosts file. The module `cocuyo_system` reads them, or the library parses the bytes of the files you read |
 | Cache | Optional, in memory you give it, with a TTL cap, SIEVE eviction, negative answers (RFC 2308) and resolution failures (RFC 9520) |
 | Security | DNS cookies (RFC 7873), DNS-0x20 case randomisation, a source-port hint, and strict response matching |
 | DNSSEC | Off by default. Stage A relies on the AD bit of the server, and Stage B validates each answer from trust anchors you give it |
@@ -134,15 +135,19 @@ release build, as you ask cocuyo: a rotor asked for no mode builds Debug.
 const cocuyo = b.dependency("cocuyo", .{ .target = target, .release = true });
 exe.root_module.addImport("cocuyo", cocuyo.module("cocuyo"));
 
+// Only to read the DNS settings of the system.
+exe.root_module.addImport("cocuyo_system", cocuyo.module("cocuyo_system"));
+
 // Only for the engine, over a rotor your build already depends on.
 const engine = cocuyo.module("cocuyo_rotor");
 const rotor = b.dependency("rotor", .{ .target = target, .release = true });
 engine.addImport("rotor", rotor.module("rotor"));
 exe.root_module.addImport("cocuyo_rotor", engine);
 ```
-Then give the library its memory and ask it for its first action. `config` is a `Config` from
-`cocuyo.resolv_conf.parse` or built by hand, `seed` comes from a secure random source, and `now_ns`
-is a monotonic clock in nanoseconds:
+Then give the library its memory and ask it for its first action. `config` is a `Config`. Take it
+from the `config` field of what [`cocuyo_system.read`](docs/usage.md#the-settings-of-the-system)
+returns or from `cocuyo.resolv_conf.parse`, or build it by hand. `seed` comes from a secure random
+source, and `now_ns` is a monotonic clock in nanoseconds:
 
 <!-- readme-check: quick-start -->
 ```zig
@@ -322,10 +327,11 @@ cocuyo covers what c-ares does as a DNS client: each record type c-ares parses, 
 options, cookies, failover, the hosts file and a cache. It does not cover these:
 
 - **The platform's own configuration.** c-ares also reads the macOS system configuration, the
-  Windows registry and Android's settings. cocuyo reads `resolv.conf` alone.
+  Windows registry and Android's settings. `cocuyo_system` reads `resolv.conf` and the hosts file.
 - **A ready-made event loop.** c-ares ships one. cocuyo's engine runs on a rotor loop you own.
 - **A C interface.** cocuyo is a Zig library, with no C header.
-- **Windows.** The library depends on no platform, but the engine runs on macOS and Linux alone.
+- **Windows.** The library depends on no platform. The engine runs on macOS and Linux alone, and
+  `cocuyo_system` does not compile for Windows.
 - **A socket bound to a network device by name.**
 
 The cache is off until you give it memory, where c-ares's is on by default.

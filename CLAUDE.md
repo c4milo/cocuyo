@@ -164,7 +164,9 @@ The architecture depends on every rule in this section.
   identity in `io/testdata/`, a test's own, valid from 2026 to 2126. `io/io_dnssec.zig` is
   `cocuyo_dnssec`, the DNSSEC verifier over chapulin, whose `stdx` import a consumer that
   validates binds to the stdx that colibri pins, with colibri's options (design §16 decision 35,
-  as amended on 2026-12-10; §25 step 10).
+  as amended on 2026-12-10; §25 step 10). `io/io_system.zig` is `cocuyo_system`, which reads
+  `/etc/resolv.conf`, the hosts file, `RES_OPTIONS` and `LOCALDOMAIN` through `std.Io`, with no
+  event loop and nothing for a consumer to bind (design §16 decision 71).
 - Each module owns its `limits.zig` and its `constants.zig`. A limit two modules share lives in
   `src/core/limits.zig`, and a protocol size or a default two modules share in
   `src/core/constants.zig`.
@@ -257,7 +259,7 @@ The architecture depends on every rule in this section.
   sessions' tests and a build of their examples, and the tools' own tests. Every change passes it
   before it is committed. `zig build test-<module>` (`test-core`, `test-wire`, `test-resolver`,
   `test-config`, `test-cache`, `test-dnssec`, `test-sim`, `test-cocuyo`, `test-io`, `test-doh`,
-  `test-cocuyo_quic`, `test-cocuyo_doh`, `test-cocuyo_dnssec`, `test-chapulin`,
+  `test-cocuyo_quic`, `test-cocuyo_doh`, `test-cocuyo_dnssec`, `test-cocuyo_system`, `test-chapulin`,
   `test-chapulin-quic`),
   `zig build test-examples` and `zig build test-tools` run one target's tests with nothing else in
   the graph, which is what a mutation is measured against. `zig build consumer-check` alone builds

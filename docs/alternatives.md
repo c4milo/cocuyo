@@ -415,7 +415,7 @@ Where cocuyo is weaker:
 - **No C interface.** cocuyo is a Zig library that needs Zig 0.16.0, with no C header. Every C
   library above has a C interface.
 - **No Windows engine, and no platform configuration.** The engine runs on macOS and Linux, and
-  cocuyo reads `resolv.conf` alone. c-ares runs on Windows, Android and iOS and watches the
+  cocuyo reads `resolv.conf` and the hosts file. c-ares runs on Windows, Android and iOS and watches the
   system configuration there. systemd-resolved routes by link, and Go falls back to the system
   resolver on macOS ([README](../README.md#compared-with-c-ares),
   [design §14](design.md#14-what-cocuyo-sees-and-what-the-platform-resolver-sees)).

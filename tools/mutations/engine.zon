@@ -8508,4 +8508,103 @@
         },
         .caught_by = .{ .step = "test-io" },
     },
+    .{
+        .section = "The settings of the system",
+        .id = "SY1",
+        .what = "a file that does not exist is an error",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "        error.FileNotFound => return \"\",\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY2",
+        .what = "a `resolv.conf` that cannot be read counts as one that does not exist",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "error.Unreadable => return error.ResolvConfUnreadable,", .new = "error.Unreadable => \"\"," },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY3",
+        .what = "a hosts file that cannot be read counts as one that does not exist",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "error.Unreadable => return error.HostsUnreadable,", .new = "error.Unreadable => \"\"," },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY4",
+        .what = "`RES_OPTIONS` is not applied",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "config.apply_options(text, &settings.config);", .new = "assert(text.len > 0);" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY5",
+        .what = "`LOCALDOMAIN` is not applied",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "config.apply_search(text, &storage.resolv_conf, &settings.config);", .new = "assert(text.len > 0);" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY6",
+        .what = "the cut line at the limit is read",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "if (text.len < buffer.len) return text;", .new = "if (text.len <= buffer.len) return text;" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY7",
+        .what = "one line longer than the limit is read",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "orelse return \"\";", .new = "orelse return text;" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY8",
+        .what = "the last line of a short file is not read when nothing ends it",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "    if (text.len < buffer.len) return text;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY9",
+        .what = "the default `resolv.conf` is the hosts file",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "resolv_conf: []const u8 = constants.resolv_conf_path", .new = "resolv_conf: []const u8 = constants.hosts_path" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY10",
+        .what = "the default hosts file is the `resolv.conf`",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "hosts: []const u8 = constants.hosts_path", .new = "hosts: []const u8 = constants.resolv_conf_path" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
+    .{
+        .section = "The settings of the system",
+        .id = "SY11",
+        .what = "a cancel counts as a file that cannot be read",
+        .edits = .{
+            .{ .file = "io/io_system.zig", .old = "        error.FileNotFound => return \"\",\n        error.Canceled => return error.Canceled,\n", .new = "        error.FileNotFound => return \"\",\n" },
+        },
+        .caught_by = .{ .step = "test-cocuyo_system" },
+    },
 }

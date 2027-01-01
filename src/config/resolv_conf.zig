@@ -66,8 +66,8 @@ pub fn parse_with(bytes: []const u8, storage: *Storage, parse_options: ParseOpti
 }
 
 /// Applies an options string to `config`: the `RES_OPTIONS` environment variable, whose tokens
-/// are those of an `options` line (`resolv.conf(5)`). The engine reads the variable and hands
-/// the text here (§19 step 11).
+/// are those of an `options` line (`resolv.conf(5)`). `cocuyo_system` reads the variable and
+/// gives the text to this function (§16 decision 71).
 pub fn apply_options(text: []const u8, config: *Config) void {
     var tokens = std.mem.tokenizeAny(u8, text, constants.token_separators);
     read_options(&tokens, config);

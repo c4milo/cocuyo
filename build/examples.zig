@@ -89,7 +89,8 @@ pub fn add(
     // `tools/search_order/run.sh` runs it in a container instead: this puts it in the prefix.
     const install = b.step("examples", "Install the worked examples into the prefix's bin/");
     for (examples) |example| {
-        _ = add_one(b, graph.cocuyo, target, optimize, test_step, install, example);
+        const module = add_one(b, graph.cocuyo, target, optimize, test_step, install, example);
+        module.addImport("cocuyo_system", graph.cocuyo_system);
     }
     add_rotor(b, graph, target, optimize, test_step, install, rotor);
     add_attached(b, graph, target, optimize, test_step, install, rotor);
@@ -167,6 +168,7 @@ fn add_rotor(
     }
     const module = add_one(b, graph.cocuyo, target, optimize, test_step, install, rotor_example);
     module.addImport("rotor", dependency.module("rotor"));
+    module.addImport("cocuyo_system", graph.cocuyo_system);
 }
 
 /// `zig build test-io-rotor`, the tests of an `.attached` engine, and its example. The twin cannot run
