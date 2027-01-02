@@ -27,6 +27,7 @@ const options_opens_dns = "const Resolver = dns.Resolver(.{";
 /// Each literal the check reads. A program that builds one more joins here by hand.
 const sites = [_]Site{
     .{ .file = "README.md", .opens = options_opens_dns, .kind = .options },
+    .{ .file = "examples/addresses_rotor.zig", .opens = options_opens_io, .kind = .options },
     .{ .file = "examples/cleartext_rotor.zig", .opens = options_opens_io, .kind = .options },
     .{ .file = "examples/cleartext_rotor.zig", .opens = config_opens, .kind = .config },
     .{ .file = "examples/doh_rotor.zig", .opens = options_opens_io, .kind = .options },

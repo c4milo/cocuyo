@@ -91,7 +91,7 @@ pub fn report(label: []const u8, answer: *const cocuyo.Answer) !void {
 
 /// An IPv4 address in dotted decimal, and an IPv6 one as eight groups of hexadecimal, none left
 /// out.
-fn address_line(label: []const u8, address: *const cocuyo.Address, ttl_seconds: u32) void {
+pub fn address_line(label: []const u8, address: *const cocuyo.Address, ttl_seconds: u32) void {
     const octets = address.slice();
     if (address.family == .ipv4) {
         std.debug.print("{s} A {d}.{d}.{d}.{d} (ttl {d})\n", .{ label, octets[0], octets[1], octets[2], octets[3], ttl_seconds });

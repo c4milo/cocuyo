@@ -82,6 +82,8 @@ const Program = struct {
     seen: Seen,
     /// Whether the other work goes on.
     busy: bool,
+    /// The address lookup that takes its results first, when there is one.
+    addresses: ?*cocuyo.AddressLookup,
 
     fn start(self: *Program, timeout_ns: u64) !void {
         self.answered = 0;
@@ -90,6 +92,7 @@ const Program = struct {
         self.saw_stopped = false;
         self.seen = .{};
         self.busy = true;
+        self.addresses = null;
         self.results = .init(Program, "results", on_results);
         const local = rotor.Address.ipv4(loopback_v4, 0);
         self.socket = try rotor.sync.open_datagram(.ipv4, &local, .{});
@@ -116,10 +119,15 @@ const Program = struct {
     }
 
     fn on_results(self: *Program) void {
-        while (self.resolver.take(self.reactor.now_ns())) |result| switch (result.outcome) {
-            .answer => self.answered += 1,
-            .failure => self.failed += 1,
-        };
+        while (self.resolver.take(self.reactor.now_ns())) |result| {
+            if (self.addresses) |lookup| {
+                if (self.resolver.advance_addresses(lookup, &result, 0)) continue;
+            }
+            switch (result.outcome) {
+                .answer => self.answered += 1,
+                .failure => self.failed += 1,
+            }
+        }
         self.saw_stopped = self.resolver.stopped();
     }
 
@@ -266,5 +274,22 @@ test "decision 70: an init that the reactor refuses ends as any engine does" {
     program.resolver.deinit();
     try testing.expect(program.resolver.stopped());
     program.resolver.close();
+    try program.stop();
+}
+
+test "decision 72: the program's task hands an address lookup its results" {
+    try program.start(cocuyo.constants.timeout_ns_default);
+    var lookup: cocuyo.AddressLookup = undefined;
+    program.addresses = &lookup;
+    try program.resolver.start_addresses(&lookup, null, "host.example", .ipv4, .{}, 0);
+    try program.ask(0);
+    try program.run_until(1);
+    for (0..ticks_max) |_| {
+        if (lookup.outcome() != null) break;
+        try program.tick();
+        program.answer_queries();
+    }
+    try testing.expectEqual(1, lookup.outcome().?.answered.addresses.len);
+    try program.stop_resolver();
     try program.stop();
 }

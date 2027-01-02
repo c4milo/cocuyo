@@ -91,3 +91,25 @@ test "a reinit keeps the key store, and validates every lookup after it" {
     _ = rig.engine.take(rig.loop.now());
     try rig.deinit();
 }
+
+test "decision 72: an address lookup under a key store has both families, and a server that lies ends it Bogus" {
+    for ([_]bool{ false, true }) |lying| {
+        var rig: Rig = .{};
+        var trust: Trust = .{};
+        try rig.init(55, scripts(lying), .{ .servers = &.{}, .search = &.{} });
+        trust.init(rig.loop.now());
+        rig.engine.use_trust(&trust.store);
+        var lookup: cocuyo.AddressLookup = undefined;
+        try rig.engine.start_addresses(&lookup, null, "www.signed.example", null, .{}, rig.loop.now());
+        for (0..2) |_| {
+            const result = try rig.until_result();
+            try testing.expect(rig.engine.advance_addresses(&lookup, &result, rig.loop.now()));
+        }
+        switch (lookup.outcome().?) {
+            .answered => |info| try testing.expect(!lying and info.addresses.len == 2),
+            .failed => |failure| try testing.expect(lying and failure.err == cocuyo.Error.Bogus),
+        }
+        try testing.expectEqual(0, rig.engine.in_flight());
+        try rig.deinit();
+    }
+}

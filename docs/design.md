@@ -5616,6 +5616,33 @@ step until `zig build test` passes.
     - A reader in `cocuyo_rotor`. A program that drives `Lookup` with its own socket would then need
       rotor.
 
+72. **The engine gives the addresses of a host.** Ruled by the owner on 2027-01-01. An
+    `AddressLookup` starts its questions on the table, and it frees their slots itself. The engine
+    frees the slot of each result at the next `take`. So a program that used both freed a slot
+    twice, or wrote the join of the two families again.
+
+    - **What a consumer writes.** `start_addresses` takes what `AddressLookup.init` takes. The program
+      hands each result of `take` to `advance_addresses`, which says whether the result was one of
+      that lookup. `cancel_addresses` ends a lookup early. The outcome is in the lookup, as before.
+    - **The memory.** The `AddressLookup` is the program's, so an engine that never asks for a host's
+      addresses does not grow.
+    - **Who frees a slot.** The walk frees the slot of a result that it took, with the other slot of
+      its pair (§19 step 14, rule 1). The engine frees the slot of each other result.
+    - **After `deinit`.** The walk ends `Canceled`, and it does not ask about its next candidate. After
+      `cancel_all` alone, a walk whose `NameNotFound` was ready already goes on to its next candidate.
+      So a program that wants an idle engine cancels each walk as well.
+    - **Nothing else changes.** The rules of the walk, the table and the engine are as they were, and
+      so are their models.
+
+    What it lost to, and why not:
+
+    - Address lookups in the engine's own memory, with a result of their own from `take`, as the plan
+      of §19 step 13 had it in `address_info`. The engine would need an option for their number and a
+      second kind of handle.
+    - `take` that hands each result to the right walk itself. The engine would keep a pointer for each
+      slot, and the program would lose the association that it keeps for each other lookup.
+    - The same calls for `NameLookup`. No program has asked for the name of an address on the engine.
+
 ## 17. Questions for the owner
 
 ### Settled on 2026-09-21
@@ -8395,6 +8422,8 @@ pub const Engine = struct {
     pub fn deinit(self: *Engine) void;
 
     pub fn start(self: *Engine, question: *const Question, now_ns: u64) error{NoSlot}!Handle;
+    /// Not built. Since 2027-01-01 `start_addresses` does this in the caller's memory (§16
+    /// decision 72).
     pub fn address_info(self: *Engine, name: []const u8, port: u16, flags: AddressInfoFlags, now_ns: u64) error{Full}!Handle;
     pub fn name_info(self: *Engine, address: *const Address, now_ns: u64) error{Full}!Handle;
     pub fn cancel(self: *Engine, handle: Handle) void;
@@ -8579,7 +8608,8 @@ is where a consumer with a loop of its own can reach it now that the engine is h
   the way it keeps handles today, and hands `Resolver.poll`'s `.done` and `.failed` events for
   those handles to `on_event`, which says whether it took the event and releases the slot when
   it did. `outcome` is null until the walk is over; `cancel` cancels what is in flight.
-  Nothing about `Lookup` or `Resolver` changes.
+  Nothing about `Lookup` or `Resolver` changes. On the engine, `start_addresses` and
+  `advance_addresses` do this (§16 decision 72).
 - **The reverse** is `NameLookup`, beside `AddressLookup` and the same shape: the hosts table
   and DNS in the `lookups` order, and one `PTR` question whose name the address builds, which is
   absolute, so there is no search walk. It answers with the name, the TTL and whether the table
@@ -12500,7 +12530,8 @@ pub fn deinit(self: *Self) void;
 ```
 
 - `start`, `cancel`, `cancel_all`, `reinit`, `take`, `in_flight`, `has_context`, `use_tls`,
-  `use_trust`, `use_quic` and `use_doh` stay as they are.
+  `use_trust`, `use_quic`, `use_doh`, `start_addresses`, `advance_addresses` and
+  `cancel_addresses` stay as they are.
 - `apply` and `drive` leave, and `complete` and `turn` take their places.
 - `loop_operations` becomes `operations_max`, less the timer.
 - `Options.group_buffers` sizes the datagram group of `.private` alone. `.hosted` refuses a value

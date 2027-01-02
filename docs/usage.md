@@ -94,6 +94,49 @@ security profile, and on kqueue on macOS.
 rotor is optional. A project that depends on cocuyo fetches nothing else, and only this
 repository's examples and benchmarks fetch rotor.
 
+### The addresses of a host
+
+`start_addresses` asks for the IPv4 and the IPv6 addresses of a name and joins them, as `getaddrinfo`
+does. It reads the hosts table that you give it, then asks DNS, unless `Config.lookups` has another
+order. It tries the search list, and it orders the addresses by RFC 6724.
+
+In this example, `engine`, `loop`, `events` and `tick_ns` are those of your program, and `settings`
+comes from [the settings of the system](#the-settings-of-the-system). `null` asks for both families,
+and `.{}` sets none of the flags of `getaddrinfo`. With an
+`.attached` reactor, your results task calls `take` and `advance_addresses` until `take` gives null,
+and then it reads `outcome`. Your program ticks the reactor as before, and it does not call `apply`:
+
+```zig
+var lookup: cocuyo.AddressLookup = undefined;
+try engine.start_addresses(&lookup, &settings.hosts, "example.com", null, .{}, loop.now_ns());
+while (true) {
+    while (engine.take(loop.now_ns())) |result| {
+        // False for the result of another lookup.
+        _ = engine.advance_addresses(&lookup, &result, loop.now_ns());
+    }
+    if (lookup.outcome() != null) break;
+    const count = try loop.tick(&events, tick_ns);
+    for (events[0..count]) |event| _ = engine.apply(event, loop.now_ns());
+}
+switch (lookup.outcome().?) {
+    .answered => |info| connect(info.addresses),
+    .failed => |failure| return failure.err,
+}
+```
+
+- **Slots.** One lookup uses two slots of `Options.lookups`. It uses one when you ask for one family
+  without `v4_mapped`. `start_addresses` returns `error.NoSlot` when they are not free.
+- **Memory.** The addresses are in `lookup`, so keep it in place until you have finished with them.
+  Keep the hosts table until the lookup has an outcome.
+- **Several at once.** Hand each result to each lookup that has no outcome, until one returns true.
+- **The end.** `cancel_addresses` ends a lookup with `Canceled`. Its results still come through
+  `take`, so hand them to `advance_addresses` as before. `cancel_all` cancels only the questions in
+  flight, and an address lookup can then try its next name.
+- **Before a `reinit`.** Call `cancel_addresses` for each address lookup, and `cancel_all` for the
+  others. Then call `take` until it returns null, and hand each result to its lookup.
+
+[`examples/addresses_rotor.zig`](../examples/addresses_rotor.zig) is such a program.
+
 ## The settings of the system
 
 The module `cocuyo_system` reads `/etc/resolv.conf`, `/etc/hosts` and the environment variables

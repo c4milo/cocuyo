@@ -8607,4 +8607,112 @@
         },
         .caught_by = .{ .step = "test-cocuyo_system" },
     },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL1",
+        .what = "the engine frees the slot of a result that the walk took",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    self.last_taken = null;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL2",
+        .what = "`advance_addresses` does not drive, so the next candidate is not asked about",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair(self, lookup);\n    self.drive(now_ns);\n", .new = "    if (ends_pair) adopt_pair(self, lookup);\n    _ = now_ns;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL3",
+        .what = "after `deinit`, a walk asks about its next candidate",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (self.closing) lookup.cancel();\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL4",
+        .what = "`start_addresses` does not drive",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "name, family, flags);\n    adopt_pair(self, lookup);\n    self.drive(now_ns);\n", .new = "name, family, flags);\n    _ = now_ns;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL5",
+        .what = "`cancel_addresses` does not drive",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    lookup.cancel();\n    self.drive(now_ns);\n", .new = "    lookup.cancel();\n    _ = .{ self, now_ns };\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL6",
+        .what = "the slot of a refused result is never freed",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (!taken) return false;\n", .new = "    if (!taken) self.last_taken = null;\n    if (!taken) return false;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL7",
+        .what = "a refused result counts as one that the walk took",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (!taken) return false;\n", .new = "    if (!taken) return true;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL8",
+        .what = "the hosts table does not reach the walk",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "lookup.init(&self.resolver, hosts, name,", .new = "lookup.init(&self.resolver, if (hosts != null) null else hosts, name," },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL9",
+        .what = "the walk asks for both families whatever the caller asked",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "name, family, flags);\n    adopt", .new = "name, if (family != null) null else family, flags);\n    adopt" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL10",
+        .what = "`start_addresses` does not adopt its lookups",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "flags);\n    adopt_pair(self, lookup);\n", .new = "flags);\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL11",
+        .what = "`advance_addresses` does not adopt the lookups of the next candidate",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair(self, lookup);\n", .new = "    std.mem.doNotOptimizeAway(ends_pair);\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "The addresses of a host on the engine",
+        .id = "AL12",
+        .what = "`advance_addresses` adopts a lookup of the pair again before its end",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair", .new = "    if (ends_pair or true) adopt_pair" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
 }
