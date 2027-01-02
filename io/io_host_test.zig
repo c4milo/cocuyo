@@ -239,6 +239,7 @@ test "decision 73: after a failed start, the next call gets its answer from the 
         var events: [1]rotor.Event = undefined;
         while (!timer.ended) try testing.expectEqual(0, try fixture.reactor.tick(&events, short_timeout_ns));
     }
+    try testing.expect(first_server_timeout_ns < cocuyo.constants.timeout_ns_default);
     try testing.expectEqualSlices(Address, &.{answer_address}, try fixture.resolver.resolve("server.example", first_server_timeout_ns));
 }
 

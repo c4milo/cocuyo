@@ -6,6 +6,7 @@
 /// engine has lookups (`io_sim_test.zig`).
 pub const lookups: usize = 64;
 pub const group_buffers: usize = 16;
+
 /// The scripted servers the rig configures: the twin's first two.
 pub const servers: usize = 2;
 

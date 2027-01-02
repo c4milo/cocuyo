@@ -101,8 +101,9 @@ repository's examples and benchmarks fetch rotor.
 `HostResolver` resolves a host name to its IPv4 and IPv6 addresses, as `getaddrinfo` does. It reads
 `/etc/resolv.conf` and the hosts file, queries DNS, and returns the addresses sorted by RFC 6724.
 
-Your build needs only the `cocuyo_rotor` lines of the [quick start](../README.md#quick-start), and the
-`rotor` import.
+In `build.zig`, use the `cocuyo` dependency and the `cocuyo_rotor` lines of the
+[quick start](../README.md#quick-start). Your program imports rotor too, so add
+`exe.root_module.addImport("rotor", rotor.module("rotor"));`.
 
 ```zig
 const std = @import("std");
@@ -142,7 +143,8 @@ pub fn main(init: std.process.Init) !void {
 - **Errors.** `HostNotFound`: the name does not exist or has no address. `ServersFailed`: no DNS server
   returned a usable answer. `Timeout`: the time limit passed, and no address had arrived.
   `InvalidName`: the name is empty or breaks a rule of RFC 1035. `NoResources`: the system could not
-  provide a socket, memory for the reactor or random octets. `resolve` also returns the errors of
+  provide a socket, memory for the reactor or random octets, or the `udp_payload_bytes` of
+  `Options.settings` is too large. `resolve` also returns the errors of
   [`cocuyo_system.read`](#the-settings-of-the-system).
 - **One for each reactor.** Use one resolver for the life of the reactor. Each resolver that sends a
   query reserves two of the 16 buffer groups of the reactor, and rotor does not free them.

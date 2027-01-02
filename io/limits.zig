@@ -129,7 +129,7 @@ pub const attached_events_per_run_max: u16 = 8;
 /// After the last one, it panics. Chosen, not measured.
 pub const host_failed_ticks_max: u8 = 100;
 
-/// The events that one tick of `HostResolver` can return: two for each server. On macOS, `reinit` leaves
+/// The places for events in one tick of `HostResolver`: two for each server. On macOS, `reinit` leaves
 /// two for each old socket: the end of its receive, and the refusal to delete its closed descriptor.
 /// With less space, rotor 0.12.0 repeats the delete in the next tick, and that stops the new receive.
 pub const host_tick_events_max: usize = 2 * core.limits.servers_max;
