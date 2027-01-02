@@ -129,9 +129,10 @@ pub const attached_events_per_run_max: u16 = 8;
 /// After the last one, it panics. Chosen, not measured.
 pub const host_failed_ticks_max: u8 = 100;
 
-/// The events that one tick of `HostResolver` can take. On macOS, after a `reinit`, a tick with space
-/// for one event can stop the receive of the new socket. Chosen, not measured.
-pub const host_tick_events_max: usize = 16;
+/// The events that one tick of `HostResolver` can return: two for each server. On macOS, `reinit` leaves
+/// two for each old socket: the end of its receive, and the refusal to delete its closed descriptor.
+/// With less space, rotor 0.12.0 repeats the delete in the next tick, and that stops the new receive.
+pub const host_tick_events_max: usize = 2 * core.limits.servers_max;
 
 // A constant with no type is a `comptime_int`, which takes the type of a narrow runtime value it
 // meets in a sum. The lint rule reads the shape of each value, and this reads the type, so an

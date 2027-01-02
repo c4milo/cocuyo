@@ -428,8 +428,8 @@ pub fn Resolver(comptime options: Options) type {
         /// Looks up the addresses of `name` (docs/design.md §19 step 14, §16 decision 72). `lookup`
         /// contains them, so do not move it while you use them. `hosts` must be valid until
         /// `lookup.outcome` is not null. For a numeric name, or a name in `hosts`, the outcome can be
-        /// ready when this returns. Otherwise, pass each result of `take` to `advance_addresses`.
-        pub fn start_addresses(
+        /// ready when this returns. Otherwise, pass each result of `take` to `process_address_result`.
+        pub fn start_address_lookup(
             self: *Self,
             lookup: *cocuyo.AddressLookup,
             hosts: ?*const cocuyo.Hosts,
@@ -443,13 +443,13 @@ pub fn Resolver(comptime options: Options) type {
 
         /// Processes the last result of `take`. Returns true when it belongs to `lookup`. The slices of
         /// the result are then invalid. Returns false when it belongs to another lookup.
-        pub fn advance_addresses(self: *Self, lookup: *cocuyo.AddressLookup, result: *const Self.Result, now_ns: u64) bool {
-            return addresses_module.advance(self, lookup, result, now_ns);
+        pub fn process_address_result(self: *Self, lookup: *cocuyo.AddressLookup, result: *const Self.Result, now_ns: u64) bool {
+            return addresses_module.process_result(self, lookup, result, now_ns);
         }
 
-        /// Cancels `lookup`. Its outcome is `Canceled` once `advance_addresses` has processed its
+        /// Cancels `lookup`. Its outcome is `Canceled` once `process_address_result` has processed its
         /// remaining results. A lookup that already has an outcome does not change.
-        pub fn cancel_addresses(self: *Self, lookup: *cocuyo.AddressLookup, now_ns: u64) void {
+        pub fn cancel_address_lookup(self: *Self, lookup: *cocuyo.AddressLookup, now_ns: u64) void {
             addresses_module.cancel(self, lookup, now_ns);
         }
 
@@ -493,7 +493,7 @@ test {
     _ = addresses_module;
     // The tests drive the engine on the twin, which is the only `rotor` that has scripts.
     if (comptime @hasDecl(rotor, "server")) {
-        _ = @import("io_sim_tests.zig");
+        _ = @import("io_test_imports.zig");
     } else {
         _ = @import("io_attached_test.zig");
     }

@@ -5621,15 +5621,15 @@ step until `zig build test` passes.
     the next `take`. So a program could not use `AddressLookup` with the engine, because the second
     release failed an assertion.
 
-    - **The calls.** `start_addresses` has the parameters of `AddressLookup.init`. The program passes
-      each result of `take` to `advance_addresses`, which returns true when the result belongs to that
-      lookup. `cancel_addresses` cancels the lookup.
+    - **The calls.** `start_address_lookup` has the parameters of `AddressLookup.init`. The program passes
+      each result of `take` to `process_address_result`, which returns true when the result belongs to that
+      lookup. `cancel_address_lookup` cancels the lookup.
     - **Memory.** The program owns the `AddressLookup`. The size of the engine does not change.
     - **Slots.** `AddressLookup` releases the slots of its own results (§19 step 14, rule 1). The
       engine releases the others.
     - **Cancel.** After `deinit`, the lookup ends with `Canceled` and starts no new query.
       `cancel_all` cancels the queries in flight, but the lookup can then start the next name of the
-      search list. To stop it, call `cancel_addresses`.
+      search list. To stop it, call `cancel_address_lookup`.
     - **Models.** No model changes, because the rules of `AddressLookup`, the table and the engine
       stay the same.
 
@@ -5639,12 +5639,12 @@ step until `zig build test` passes.
       plan of §19 step 13. This needs an option for their number and a second type of handle.
     - `take` finds the address lookup of each result. The engine would need a pointer for each slot.
     - The same calls for `NameLookup`. No program needs them yet.
-73. **`HostResolver` takes a host name and returns its addresses.** Ruled by the owner on 2027-01-01.
+73. **`HostResolver` resolves a host name to its addresses.** Ruled by the owner on 2027-01-01.
     With decision 72 alone, each program still had to read the settings, search the hosts file, make
     the seed, start and stop the engine, and process its results.
 
-    - **The calls.** `init` takes an `Io`, the rotor reactor of the program and the options.
-      `resolve` takes a name and a time limit. `deinit` closes the sockets.
+    - **The calls.** The parameters of `init` are an `Io`, the rotor reactor of the program and the
+      options. Those of `resolve` are a name and a time limit. `deinit` closes the sockets.
     - **Waiting.** `resolve` ticks the reactor, so the program waits. The other libraries on the
       reactor continue. The reactor must have no operation whose event goes to the program.
     - **Settings.** The first `resolve` reads them with `cocuyo_system`, unless the options have them.
@@ -5662,7 +5662,7 @@ step until `zig build test` passes.
 
     Alternatives:
 
-    - A `resolve` that does not wait. `start_addresses` does that.
+    - A `resolve` that does not wait. `start_address_lookup` does that.
     - A loop that `HostResolver` owns. A program that has a reactor would then have two loops.
 
 ## 17. Questions for the owner
@@ -8444,7 +8444,7 @@ pub const Engine = struct {
     pub fn deinit(self: *Engine) void;
 
     pub fn start(self: *Engine, question: *const Question, now_ns: u64) error{NoSlot}!Handle;
-    /// Not built. `start_addresses` replaced it on 2027-01-01 (§16 decision 72).
+    /// Not built. `start_address_lookup` replaced it on 2027-01-01 (§16 decision 72).
     pub fn address_info(self: *Engine, name: []const u8, port: u16, flags: AddressInfoFlags, now_ns: u64) error{Full}!Handle;
     pub fn name_info(self: *Engine, address: *const Address, now_ns: u64) error{Full}!Handle;
     pub fn cancel(self: *Engine, handle: Handle) void;
@@ -8629,8 +8629,8 @@ is where a consumer with a loop of its own can reach it now that the engine is h
   the way it keeps handles today, and hands `Resolver.poll`'s `.done` and `.failed` events for
   those handles to `on_event`, which says whether it took the event and releases the slot when
   it did. `outcome` is null until the walk is over; `cancel` cancels what is in flight.
-  Nothing about `Lookup` or `Resolver` changes. With the engine, use `start_addresses`
-  and `advance_addresses` (§16 decision 72).
+  Nothing about `Lookup` or `Resolver` changes. With the engine, use `start_address_lookup`
+  and `process_address_result` (§16 decision 72).
 - **The reverse** is `NameLookup`, beside `AddressLookup` and the same shape: the hosts table
   and DNS in the `lookups` order, and one `PTR` question whose name the address builds, which is
   absolute, so there is no search walk. It answers with the name, the TTL and whether the table
@@ -12551,8 +12551,8 @@ pub fn deinit(self: *Self) void;
 ```
 
 - `start`, `cancel`, `cancel_all`, `reinit`, `take`, `in_flight`, `has_context`, `use_tls`,
-  `use_trust`, `use_quic`, `use_doh`, `start_addresses`, `advance_addresses` and
-  `cancel_addresses` stay as they are.
+  `use_trust`, `use_quic`, `use_doh`, `start_address_lookup`, `process_address_result` and
+  `cancel_address_lookup` stay as they are.
 - `apply` and `drive` leave, and `complete` and `turn` take their places.
 - `loop_operations` becomes `operations_max`, less the timer.
 - `Options.group_buffers` sizes the datagram group of `.private` alone. `.hosted` refuses a value

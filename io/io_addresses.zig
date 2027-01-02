@@ -38,7 +38,7 @@ fn adopt_pair(self: anytype, lookup: *const AddressLookup) void {
 }
 
 /// Processes `result`, and sends the next queries if `lookup` has any.
-pub fn advance(self: anytype, lookup: *AddressLookup, result: *const @TypeOf(self.*).Result, now_ns: u64) bool {
+pub fn process_result(self: anytype, lookup: *AddressLookup, result: *const @TypeOf(self.*).Result, now_ns: u64) bool {
     // Only the last result is valid: `take` released the slot of the one before.
     assert(self.last_taken != null and self.last_taken.? == result.handle);
     // The sockets are closing, so `lookup` must not start new queries.

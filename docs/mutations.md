@@ -12694,17 +12694,17 @@ written for them.
 | Id | Mutation | Result |
 | --- | --- | --- |
 | HA1 | `take` releases the slot of an address lookup's result again | `CAUGHT` |
-| HA2 | `advance_addresses` does not send the next queries | `CAUGHT` |
+| HA2 | `process_address_result` does not send the next queries | `CAUGHT` |
 | HA3 | after `deinit`, an address lookup starts new queries | `CAUGHT` |
-| HA4 | `start_addresses` does not send the first queries | `CAUGHT` |
-| HA5 | `cancel_addresses` does not drive the engine | `CAUGHT` |
+| HA4 | `start_address_lookup` does not send the first queries | `CAUGHT` |
+| HA5 | `cancel_address_lookup` does not drive the engine | `CAUGHT` |
 | HA6 | the slot of another lookup's result is not released | `CAUGHT` |
-| HA7 | `advance_addresses` returns true for another lookup's result | `CAUGHT` |
-| HA8 | `start_addresses` ignores the hosts table | `CAUGHT` |
-| HA9 | `start_addresses` ignores the family | `CAUGHT` |
-| HA10 | `start_addresses` does not adopt its lookups | `CAUGHT` |
-| HA11 | `advance_addresses` does not adopt the next lookups | `CAUGHT` |
-| HA12 | `advance_addresses` adopts a lookup that is already in flight | `CAUGHT` |
+| HA7 | `process_address_result` returns true for another lookup's result | `CAUGHT` |
+| HA8 | `start_address_lookup` ignores the hosts table | `CAUGHT` |
+| HA9 | `start_address_lookup` ignores the family | `CAUGHT` |
+| HA10 | `start_address_lookup` does not adopt its lookups | `CAUGHT` |
+| HA11 | `process_address_result` does not adopt the next lookups | `CAUGHT` |
+| HA12 | `process_address_result` adopts a lookup that is already in flight | `CAUGHT` |
 
 12 mutations, 12 `CAUGHT`.
 

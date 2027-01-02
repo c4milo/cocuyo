@@ -8619,7 +8619,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA2",
-        .what = "`advance_addresses` does not send the next queries",
+        .what = "`process_address_result` does not send the next queries",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair(self, lookup);\n    self.drive(now_ns);\n", .new = "    if (ends_pair) adopt_pair(self, lookup);\n    _ = now_ns;\n" },
         },
@@ -8637,7 +8637,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA4",
-        .what = "`start_addresses` does not send the first queries",
+        .what = "`start_address_lookup` does not send the first queries",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "name, family, flags);\n    adopt_pair(self, lookup);\n    self.drive(now_ns);\n", .new = "name, family, flags);\n    _ = now_ns;\n" },
         },
@@ -8646,7 +8646,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA5",
-        .what = "`cancel_addresses` does not drive the engine",
+        .what = "`cancel_address_lookup` does not drive the engine",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "    lookup.cancel();\n    self.drive(now_ns);\n", .new = "    lookup.cancel();\n    _ = .{ self, now_ns };\n" },
         },
@@ -8664,7 +8664,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA7",
-        .what = "`advance_addresses` returns true for another lookup's result",
+        .what = "`process_address_result` returns true for another lookup's result",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "    if (!taken) return false;\n", .new = "    if (!taken) return true;\n" },
         },
@@ -8673,7 +8673,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA8",
-        .what = "`start_addresses` ignores the hosts table",
+        .what = "`start_address_lookup` ignores the hosts table",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "lookup.init(&self.resolver, hosts, name,", .new = "lookup.init(&self.resolver, if (hosts != null) null else hosts, name," },
         },
@@ -8682,7 +8682,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA9",
-        .what = "`start_addresses` ignores the family",
+        .what = "`start_address_lookup` ignores the family",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "name, family, flags);\n    adopt", .new = "name, if (family != null) null else family, flags);\n    adopt" },
         },
@@ -8691,7 +8691,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA10",
-        .what = "`start_addresses` does not adopt its lookups",
+        .what = "`start_address_lookup` does not adopt its lookups",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "flags);\n    adopt_pair(self, lookup);\n", .new = "flags);\n" },
         },
@@ -8700,7 +8700,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA11",
-        .what = "`advance_addresses` does not adopt the next lookups",
+        .what = "`process_address_result` does not adopt the next lookups",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair(self, lookup);\n", .new = "    std.mem.doNotOptimizeAway(ends_pair);\n" },
         },
@@ -8709,7 +8709,7 @@
     .{
         .section = "Address lookups on the engine",
         .id = "HA12",
-        .what = "`advance_addresses` adopts a lookup that is already in flight",
+        .what = "`process_address_result` adopts a lookup that is already in flight",
         .edits = .{
             .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair", .new = "    if (ends_pair or true) adopt_pair" },
         },
@@ -8720,7 +8720,7 @@
         .id = "HN1",
         .what = "`resolve` does not use the addresses that it finds without DNS",
         .edits = .{
-            .{ .file = "io/io_host.zig", .old = "if (try self.find_local(name)) return self.addresses();", .new = "_ = try self.find_local(name);" },
+            .{ .file = "io/io_host.zig", .old = "if (try self.resolve_without_dns(name)) return self.addresses();", .new = "_ = try self.resolve_without_dns(name);" },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
@@ -8747,7 +8747,7 @@
         .id = "HN4",
         .what = "`resolve` has no time limit",
         .edits = .{
-            .{ .file = "io/io_host.zig", .old = "if (now_ns >= end_ns) return", .new = "if (now_ns >= end_ns and timeout_ns == 0) return" },
+            .{ .file = "io/io_host.zig", .old = "if (now_ns >= end_ns) {", .new = "if (now_ns >= end_ns and timeout_ns == 0) {" },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
@@ -8756,7 +8756,7 @@
         .id = "HN5",
         .what = "a lookup that timed out is not cancelled",
         .edits = .{
-            .{ .file = "io/io_host.zig", .old = "?[]const cocuyo.Address {\n        self.cancel();", .new = "?[]const cocuyo.Address {\n        if (self.io.userdata == null) self.cancel();" },
+            .{ .file = "io/io_host.zig", .old = "                self.cancel();\n                return self.partial", .new = "                return self.partial" },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
@@ -8873,7 +8873,7 @@
         .id = "HN18",
         .what = "a tick of `HostResolver` has space for one event (macOS only)",
         .edits = .{
-            .{ .file = "io/limits.zig", .old = "pub const host_tick_events_max: usize = 16;", .new = "pub const host_tick_events_max: usize = 1;" },
+            .{ .file = "io/limits.zig", .old = "pub const host_tick_events_max: usize = 2 * core.limits.servers_max;", .new = "pub const host_tick_events_max: usize = 1;" },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },

@@ -40,8 +40,8 @@ pub const udp_server_mask: u64 = (1 << udp_lane_shift) - 1;
 /// The group's id is the one the loop reserves for it (rotor decision 29).
 pub const group_buffers_default: usize = 64;
 
-/// The lookups of `HostResolver`: one for the A query and one for the AAAA query.
-pub const host_lookups: u16 = 2;
+/// The slots of one address lookup: one for the A query and one for the AAAA query.
+pub const address_lookup_slots: u16 = 2;
 
 /// The buffers of the datagram group of `HostResolver`, which has two queries in flight at most.
 /// Chosen, not measured.

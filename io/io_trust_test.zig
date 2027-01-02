@@ -100,10 +100,10 @@ test "decision 72: an address lookup validates both answers, and fails with Bogu
         trust.init(rig.loop.now());
         rig.engine.use_trust(&trust.store);
         var lookup: cocuyo.AddressLookup = undefined;
-        try rig.engine.start_addresses(&lookup, null, "www.signed.example", null, .{}, rig.loop.now());
+        try rig.engine.start_address_lookup(&lookup, null, "www.signed.example", null, .{}, rig.loop.now());
         for (0..2) |_| {
             const result = try rig.until_result();
-            try testing.expect(rig.engine.advance_addresses(&lookup, &result, rig.loop.now()));
+            try testing.expect(rig.engine.process_address_result(&lookup, &result, rig.loop.now()));
         }
         switch (lookup.outcome().?) {
             .answered => |info| try testing.expect(!lying and info.addresses.len == 2),

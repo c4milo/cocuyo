@@ -30,7 +30,7 @@ pub const HostResolver = struct {
 
     pub const Reactor = rotor.Reactor(rotor.Loop);
 
-    const Engine = io_module.Resolver(.{ .lookups = constants.host_lookups, .reactor = .attached, .group_buffers = constants.host_group_buffers });
+    const Engine = io_module.Resolver(.{ .lookups = constants.address_lookup_slots, .reactor = .attached, .group_buffers = constants.host_group_buffers });
 
     /// `failed`: the engine could not open its sockets or start to receive, but it has its buffer groups.
     const EngineState = enum { stopped, failed, running };
@@ -39,8 +39,9 @@ pub const HostResolver = struct {
     pub const loop_operations = Engine.loop_operations;
 
     pub const Options = struct {
-        /// The settings to use in place of those of the system. Only servers of plain DNS work. The
-        /// slices must be valid until `deinit`.
+        /// The settings to use in place of those of the system. Each server must use plain
+        /// DNS: an assertion stops the program for a server with TLS, QUIC or HTTPS. The slices must be
+        /// valid until `deinit`.
         settings: ?cocuyo_system.Settings = null,
         /// The environment that contains `RES_OPTIONS` and `LOCALDOMAIN`. If it is null, `resolve`
         /// ignores both. Use null in a program that has more rights than the user who started it.
@@ -56,9 +57,10 @@ pub const HostResolver = struct {
         HostNotFound,
         /// No DNS server returned a usable answer.
         ServersFailed,
-        /// The time limit passed.
+        /// The time limit passed, and no address had arrived.
         Timeout,
-        /// The system could not provide a socket, memory for the reactor or random octets.
+        /// The system could not provide a socket, memory for the reactor or random octets, or the
+        /// `udp_payload_bytes` of `Options.settings` is too large.
         NoResources,
     } || cocuyo_system.Error;
 
@@ -75,25 +77,27 @@ pub const HostResolver = struct {
         self.engine_state = .stopped;
     }
 
-    /// Returns the addresses of `name`, sorted by RFC 6724. They are valid until the next call. It
-    /// reads the hosts file first, then queries DNS, unless the settings change that order. An address
-    /// needs no socket. A name in the hosts file needs none when the settings read that file first. If
-    /// one of the A and AAAA queries fails or has no answer in time, the result has only the other
-    /// family.
+    /// Returns the addresses of `name`, sorted by RFC 6724. They are valid until the next call.
+    ///
+    /// It reads the hosts file first, then queries DNS, unless the settings change that order. It opens
+    /// no socket when `name` is an IP address, or is in the hosts file and the settings read that file
+    /// first. The first call reads the settings, and later calls use the same ones. If one of the A and
+    /// AAAA queries fails or has no answer in time, the result has only the other family.
     ///
     /// It ticks the reactor until the lookup ends or `timeout_ns` passes. The other libraries on the
     /// reactor continue in that time. The reactor must have no operation whose event goes to the
-    /// program. Do not call this from a task of the reactor.
+    /// program: an assertion stops the program if one arrives. Do not call this from a task of the
+    /// reactor.
     pub fn resolve(self: *HostResolver, name: []const u8, timeout_ns: u64) Error![]const cocuyo.Address {
         if (name.len == 0) return error.InvalidName;
         if (self.settings == null) {
             self.settings = try cocuyo_system.read(self.io, self.options.environment, &self.storage, .{});
         }
-        if (try self.find_local(name)) return self.addresses();
+        if (try self.resolve_without_dns(name)) return self.addresses();
         // The clock of the reactor changes only in a tick.
         try self.tick(0);
         try self.start_engine();
-        self.engine.start_addresses(&self.lookup, &self.settings.?.hosts, name, null, .{}, 0) catch |err| return switch (err) {
+        self.engine.start_address_lookup(&self.lookup, &self.settings.?.hosts, name, null, .{}, 0) catch |err| return switch (err) {
             // Each call waits for its lookup, so both slots are free.
             error.NoSlot => unreachable,
             else => error.InvalidName,
@@ -101,7 +105,10 @@ pub const HostResolver = struct {
         const end_ns = self.reactor.now_ns() +| timeout_ns;
         while (self.lookup.outcome() == null) {
             const now_ns = self.reactor.now_ns();
-            if (now_ns >= end_ns) return self.received() orelse error.Timeout;
+            if (now_ns >= end_ns) {
+                self.cancel();
+                return self.partial_addresses() orelse error.Timeout;
+            }
             self.tick(end_ns - now_ns) catch |err| {
                 self.cancel();
                 return err;
@@ -111,14 +118,16 @@ pub const HostResolver = struct {
     }
 
     /// Closes the sockets. It ticks the reactor until the engine has stopped, so the rules of
-    /// `resolve` for the events and the tasks of the reactor apply here too.
+    /// `resolve` for the events and the tasks of the reactor apply here too. It panics if
+    /// `limits.host_failed_ticks_max` ticks fail, because the system can still write to the memory of
+    /// the resolver.
     pub fn deinit(self: *HostResolver) void {
         self.stop_engine();
     }
 
     /// Looks for the addresses without DNS: in the name itself, and in the sources before DNS. Returns
     /// true when `lookup` has the final outcome.
-    fn find_local(self: *HostResolver, name: []const u8) Error!bool {
+    fn resolve_without_dns(self: *HostResolver, name: []const u8) Error!bool {
         var config = self.lookup_config();
         const dns_index = std.mem.findScalar(@TypeOf(config.lookups[0]), config.lookups, .dns);
         config.lookups = config.lookups[0 .. dns_index orelse config.lookups.len];
@@ -208,20 +217,19 @@ pub const HostResolver = struct {
     fn on_results(self: *HostResolver) void {
         while (self.engine.take(0)) |result| {
             // `HostResolver` runs one address lookup at a time.
-            assert(self.engine.advance_addresses(&self.lookup, &result, 0));
+            assert(self.engine.process_address_result(&self.lookup, &result, 0));
         }
     }
 
     /// Cancels the lookup. Its results are available without a tick.
     fn cancel(self: *HostResolver) void {
-        self.engine.cancel_addresses(&self.lookup, 0);
+        self.engine.cancel_address_lookup(&self.lookup, 0);
         self.on_results();
         assert(self.lookup.outcome() != null);
     }
 
-    /// Cancels the lookup, and returns the addresses of the family that has answered, or null.
-    fn received(self: *HostResolver) ?[]const cocuyo.Address {
-        self.cancel();
+    /// The addresses of the family that answered before the cancel, or null.
+    fn partial_addresses(self: *HostResolver) ?[]const cocuyo.Address {
         const found = self.lookup.addresses[0..self.lookup.address_count];
         if (found.len == 0) return null;
         core.address_order.order(found, null);

@@ -1,6 +1,9 @@
 //! Resolves the IPv4 and IPv6 addresses of a host, as `getaddrinfo` does, with the hosts file and the
 //! DNS servers of the system (docs/design.md §16 decision 73).
 //!
+//! In your own program, import `cocuyo_rotor` in place of `io`, and print the addresses without
+//! `answer_text.zig`.
+//!
 //!     zig build example-addresses-rotor -- example.com
 const std = @import("std");
 const rotor = @import("rotor");

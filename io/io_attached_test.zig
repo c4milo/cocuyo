@@ -87,7 +87,7 @@ const Program = struct {
     /// Whether the other work goes on.
     busy: bool,
     /// The address lookup in flight, or null.
-    addresses: ?*cocuyo.AddressLookup,
+    address_lookup: ?*cocuyo.AddressLookup,
 
     fn start(self: *Program, timeout_ns: u64) !void {
         self.answered = 0;
@@ -96,7 +96,7 @@ const Program = struct {
         self.saw_stopped = false;
         self.seen = .{};
         self.busy = true;
-        self.addresses = null;
+        self.address_lookup = null;
         self.results = .init(Program, "results", on_results);
         const local = rotor.Address.ipv4(loopback_v4, 0);
         self.socket = try rotor.sync.open_datagram(.ipv4, &local, .{});
@@ -124,8 +124,8 @@ const Program = struct {
 
     fn on_results(self: *Program) void {
         while (self.resolver.take(self.reactor.now_ns())) |result| {
-            if (self.addresses) |lookup| {
-                if (self.resolver.advance_addresses(lookup, &result, 0)) continue;
+            if (self.address_lookup) |lookup| {
+                if (self.resolver.process_address_result(lookup, &result, 0)) continue;
             }
             switch (result.outcome) {
                 .answer => self.answered += 1,
@@ -284,8 +284,8 @@ test "decision 70: an init that the reactor refuses ends as any engine does" {
 test "decision 72: an address lookup works on an attached engine" {
     try program.start(cocuyo.constants.timeout_ns_default);
     var lookup: cocuyo.AddressLookup = undefined;
-    program.addresses = &lookup;
-    try program.resolver.start_addresses(&lookup, null, "host.example", .ipv4, .{}, 0);
+    program.address_lookup = &lookup;
+    try program.resolver.start_address_lookup(&lookup, null, "host.example", .ipv4, .{}, 0);
     try program.ask(0);
     try program.run_until(1);
     for (0..ticks_max) |_| {
