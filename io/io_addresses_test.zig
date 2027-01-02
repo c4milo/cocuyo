@@ -1,6 +1,4 @@
-//! An `AddressLookup` on the engine, on the twin (docs/design.md §16 decision 72): the two
-//! families joined, the search list in a full table, a result of another lookup, a cancel, and a
-//! `deinit` in the middle of a walk.
+//! Tests of the engine's address lookups, run on the twin (docs/design.md §16 decision 72).
 const std = @import("std");
 const testing = std.testing;
 const cocuyo = @import("cocuyo");
@@ -11,15 +9,15 @@ const fixtures = @import("fixtures.zig");
 const sim_test = @import("io_sim_test.zig");
 const question = sim_test.question;
 
-/// An engine whose table holds one pair of lookups and no more.
+/// An engine with slots for one address lookup.
 const Rig = sim_test.RigOf(io.Resolver(.{ .lookups = fixtures.pair_lookups, .group_buffers = fixtures.group_buffers }));
 const answering: [fixtures.servers]rotor.server.Script = @splat(.{});
-/// Each server says that no name exists.
+/// Each server answers NXDOMAIN.
 const nothing: [fixtures.servers]rotor.server.Script = @splat(.{ .nxdomain_per_256 = fixtures.always });
 const silent: [fixtures.servers]rotor.server.Script = @splat(.{ .down = true });
 const two_suffixes = [_]cocuyo.Name{ cocuyo.Name.parse("a.example.") catch unreachable, cocuyo.Name.parse("b.example.") catch unreachable };
 
-/// Takes results until `lookup` has ended. Each result must be one of its own. How many it took.
+/// Processes results until `lookup` has an outcome, and returns their number. Each must belong to `lookup`.
 fn finish(rig: *Rig, lookup: *cocuyo.AddressLookup) !usize {
     var taken: usize = 0;
     while (lookup.outcome() == null) : (taken += 1) {
@@ -35,7 +33,7 @@ fn expect_failed(lookup: *const cocuyo.AddressLookup, err: cocuyo.Error) !void {
     try testing.expectEqual(err, lookup.outcome().?.failed.err);
 }
 
-test "decision 72: the engine answers a host with both families, and then from the cache" {
+test "decision 72: an address lookup returns IPv6 and IPv4 addresses, and uses the cache" {
     var rig: Rig = .{};
     try rig.init(201, answering, .{ .servers = &.{}, .search = &.{} });
     var lookup: cocuyo.AddressLookup = undefined;
@@ -47,7 +45,7 @@ test "decision 72: the engine answers a host with both families, and then from t
     try testing.expectEqual(cocuyo.Family.ipv6, info.addresses[0].family);
     try testing.expectEqual(cocuyo.Family.ipv4, info.addresses[1].family);
     try testing.expectEqual(null, info.partial);
-    // The second walk finds both answers in the cache, so it needs no tick.
+    // Both answers are in the cache, so the second lookup needs no tick.
     try rig.engine.start_addresses(&lookup, null, "example.com", null, .{}, rig.loop.now());
     for (0..2) |_| {
         const result = rig.engine.take(rig.loop.now()).?;
@@ -57,9 +55,9 @@ test "decision 72: the engine answers a host with both families, and then from t
     try rig.deinit();
 }
 
-test "decision 72: over TCP, one family's result leaves the other on its connection" {
+test "decision 72: over TCP, the first result does not disturb the query that is still in flight" {
     var rig: Rig = .{};
-    // With this seed, the two answers on the one connection come in two events.
+    // With this seed, the two answers arrive in separate events.
     try rig.init(213, answering, .{ .servers = &.{}, .search = &.{}, .use_tcp = true });
     var lookup: cocuyo.AddressLookup = undefined;
     try rig.engine.start_addresses(&lookup, null, "example.com", null, .{}, rig.loop.now());
@@ -73,7 +71,7 @@ test "decision 72: over TCP, one family's result leaves the other on its connect
     try rig.deinit();
 }
 
-test "decision 72: a walk asks about each candidate of the search list, in a table with space for one pair" {
+test "decision 72: an address lookup tries each name of the search list with two slots" {
     var rig: Rig = .{};
     try rig.init(202, nothing, .{ .servers = &.{}, .search = &two_suffixes });
     var lookup: cocuyo.AddressLookup = undefined;
@@ -82,15 +80,15 @@ test "decision 72: a walk asks about each candidate of the search list, in a tab
         const result = try rig.until_result();
         try testing.expect(rig.engine.advance_addresses(&lookup, &result, rig.loop.now()));
     }
-    // The questions about the next candidate go out now, and not at the next event of the loop.
+    // `advance_addresses` has already sent the next queries, before any other event.
     try testing.expectEqual([_]bool{ true, true }, rig.engine.send_in_flight);
-    // `host.a.example.`, `host.b.example.` and `host.`, each with its two families.
+    // A and AAAA for each of `host.a.example.`, `host.b.example.` and `host.`.
     try testing.expectEqual(3 * 2, 2 + try finish(&rig, &lookup));
     try expect_failed(&lookup, cocuyo.Error.NameNotFound);
     try rig.deinit();
 }
 
-test "decision 72: a name that needs no question has its outcome at once, and bad names are refused" {
+test "decision 72: a numeric name and a name in the hosts table need no query, and an invalid name is an error" {
     var rig: Rig = .{};
     try rig.init(203, silent, .{ .servers = &.{}, .search = &.{} });
     var lookup: cocuyo.AddressLookup = undefined;
@@ -106,12 +104,12 @@ test "decision 72: a name that needs no question has its outcome at once, and ba
     try rig.deinit();
 }
 
-test "decision 72: a walk refuses the result of another lookup, and take frees that one" {
+test "decision 72: advance_addresses returns false for the result of another lookup" {
     var rig: Rig = .{};
     try rig.init(204, answering, .{ .servers = &.{}, .search = &.{} });
     var lookup: cocuyo.AddressLookup = undefined;
     const other = try rig.engine.start(&question("other.example."), rig.loop.now());
-    // One slot is free, and a pair needs two. The walk that did not start leaves none behind.
+    // Only one slot is free. The failed start must not keep it.
     try testing.expectError(error.NoSlot, rig.engine.start_addresses(&lookup, null, "example.com", null, .{}, rig.loop.now()));
     try testing.expectEqual(1, rig.engine.in_flight());
     try rig.engine.start_addresses(&lookup, null, "example.com", .ipv4, .{}, rig.loop.now());
@@ -119,7 +117,7 @@ test "decision 72: a walk refuses the result of another lookup, and take frees t
         const result = try rig.until_result();
         const taken = rig.engine.advance_addresses(&lookup, &result, rig.loop.now());
         try testing.expectEqual(result.handle != other, taken);
-        // The refused result is still valid here.
+        // This result is still valid.
         if (!taken) try testing.expectEqual(1, result.outcome.answer.addresses.len);
     }
     try testing.expectEqual(null, rig.engine.take(rig.loop.now()));
@@ -128,7 +126,7 @@ test "decision 72: a walk refuses the result of another lookup, and take frees t
     try rig.deinit();
 }
 
-test "decision 72: a cancelled walk ends with Canceled, and its results are ready at once" {
+test "decision 72: a cancelled address lookup fails with Canceled, without a tick" {
     var rig: Rig = .{};
     try rig.init(205, silent, .{ .servers = &.{}, .search = &two_suffixes });
     var lookup: cocuyo.AddressLookup = undefined;
@@ -142,12 +140,11 @@ test "decision 72: a cancelled walk ends with Canceled, and its results are read
     try rig.deinit();
 }
 
-test "decision 72: after deinit, a walk ends with Canceled and asks about no other candidate" {
+test "decision 72: after deinit, an address lookup fails with Canceled and sends no query" {
     var rig: Rig = .{};
     try rig.init(206, nothing, .{ .servers = &.{}, .search = &two_suffixes });
     var lookup: cocuyo.AddressLookup = undefined;
     try rig.engine.start_addresses(&lookup, null, "host", null, .{}, rig.loop.now());
-    // The first family's `NameNotFound` is taken, and it cancels the other family.
     const first = try rig.until_result();
     try testing.expectEqual(cocuyo.Error.NameNotFound, first.outcome.failure.err);
     rig.engine.deinit();
@@ -162,15 +159,15 @@ test "decision 72: after deinit, a walk ends with Canceled and asks about no oth
     rig.loop.deinit();
 }
 
-test "decision 72: a lookup starts in a slot whose handle came again" {
+test "decision 72: an address lookup can start in a slot with a repeated handle" {
     var rig: Rig = .{};
     try rig.init(207, answering, .{ .servers = &.{}, .search = &.{} });
     var lookup: cocuyo.AddressLookup = undefined;
     try rig.engine.start_addresses(&lookup, null, "example.com", null, .{}, rig.loop.now());
     _ = try finish(&rig, &lookup);
     _ = try rig.engine.start(&question("other.example."), rig.loop.now());
-    // Each refused start takes the free slot and gives it back. After the last one, the slot's
-    // handle is the one that it had for the first lookup.
+    // Each failed start increments the 16-bit generation of the free slot. After the last one, the
+    // handle is the same as in the first lookup.
     for (0..std.math.maxInt(u16)) |_| {
         try testing.expectError(error.NoSlot, rig.engine.start_addresses(&lookup, null, "example.com", null, .{}, rig.loop.now()));
     }
@@ -184,7 +181,7 @@ test "decision 72: a lookup starts in a slot whose handle came again" {
     try rig.deinit();
 }
 
-test "decision 72: the next candidate starts in a slot whose handle came again" {
+test "decision 72: the next name of the search list can start in slots with repeated handles" {
     var rig: Rig = .{};
     try rig.init(208, nothing, .{ .servers = &.{}, .search = &two_suffixes });
     var lookup: cocuyo.AddressLookup = undefined;
@@ -192,7 +189,7 @@ test "decision 72: the next candidate starts in a slot whose handle came again" 
     const first = try rig.until_result();
     try testing.expect(rig.engine.advance_addresses(&lookup, &first, rig.loop.now()));
     const second = try rig.until_result();
-    // What the engine would hold for the two slots, had it reported these handles before.
+    // Set the state that the engine has after the generations of both slots wrapped.
     for (&rig.engine.handles, &rig.engine.reported) |*handle, *reported| {
         handle.generation +%= 1;
         reported.* = true;
@@ -203,7 +200,7 @@ test "decision 72: the next candidate starts in a slot whose handle came again" 
     try rig.deinit();
 }
 
-test "decision 72: cancel_all leaves the walk its next candidate, and cancel_addresses leaves it none" {
+test "decision 72: after cancel_all an address lookup can continue, and after cancel_addresses it cannot" {
     var rig: Rig = .{};
     try rig.init(209, nothing, .{ .servers = &.{}, .search = &two_suffixes });
     var lookup: cocuyo.AddressLookup = undefined;
@@ -214,7 +211,7 @@ test "decision 72: cancel_all leaves the walk its next candidate, and cancel_add
     const second = rig.engine.take(rig.loop.now()).?;
     try testing.expect(rig.engine.advance_addresses(&lookup, &second, rig.loop.now()));
     try testing.expectEqual(2, lookup.in_flight());
-    // The steps that docs/usage.md gives before a `reinit`.
+    // The steps before a `reinit` in docs/usage.md.
     rig.engine.cancel_addresses(&lookup, rig.loop.now());
     for (0..2) |_| {
         const result = rig.engine.take(rig.loop.now()).?;

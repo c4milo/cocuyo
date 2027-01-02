@@ -74,7 +74,7 @@ const attached_example: Example = .{
     .summary = "Lookups on a rotor reactor beside other work of the program: -- <address>[:<port>] <name>[/TYPE]...",
 };
 
-/// The addresses of a host through the engine (docs/design.md §16 decision 72).
+/// An address lookup with the engine (docs/design.md §16 decision 72).
 const addresses_example: Example = .{
     .name = "addresses-rotor",
     .root = "examples/addresses_rotor.zig",

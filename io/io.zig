@@ -424,12 +424,11 @@ pub fn Resolver(comptime options: Options) type {
             return result;
         }
 
-        /// Starts `lookup`, which asks for the `A` and the `AAAA` addresses of `name` and joins them
-        /// (docs/design.md §19 step 14, §16 decision 72). `lookup` is the caller's memory. It
-        /// holds the addresses of its `outcome`, so it must stay in place while the caller uses them.
-        /// `hosts` must stay until the `outcome` is not null. That can be when this returns: a numeric
-        /// name needs no question, and neither does a name that `hosts` answers first. Otherwise the
-        /// results come through `take`.
+        /// Looks up the IPv4 and IPv6 addresses of `name` (docs/design.md §19 step 14, §16 decision
+        /// 72). `lookup` contains the addresses, so do not move it while you use them. `hosts` must be
+        /// valid until `lookup.outcome` is not null. For a numeric name, or a name in `hosts`, the
+        /// outcome can be ready when this returns. Otherwise, pass each result of `take` to
+        /// `advance_addresses`.
         pub fn start_addresses(
             self: *Self,
             lookup: *cocuyo.AddressLookup,
@@ -442,13 +441,14 @@ pub fn Resolver(comptime options: Options) type {
             return addresses_module.start(self, lookup, hosts, name, family, flags, now_ns);
         }
 
-        /// Hands `lookup` the result that `take` gave last. True when it was one of `lookup`'s, and then
-        /// its slices are no longer valid. False leaves the result as it was.
+        /// Processes the last result of `take`. Returns true when it belongs to `lookup`. The slices of
+        /// the result are then invalid. Returns false when it belongs to another lookup.
         pub fn advance_addresses(self: *Self, lookup: *cocuyo.AddressLookup, result: *const Self.Result, now_ns: u64) bool {
             return addresses_module.advance(self, lookup, result, now_ns);
         }
 
-        /// Cancels `lookup`. It ends with `Canceled` once `advance_addresses` had its results.
+        /// Cancels `lookup`. Its outcome is `Canceled` once `advance_addresses` has processed its
+        /// remaining results. A lookup that already has an outcome does not change.
         pub fn cancel_addresses(self: *Self, lookup: *cocuyo.AddressLookup, now_ns: u64) void {
             addresses_module.cancel(self, lookup, now_ns);
         }

@@ -82,7 +82,7 @@ const Program = struct {
     seen: Seen,
     /// Whether the other work goes on.
     busy: bool,
-    /// The address lookup that takes its results first, when there is one.
+    /// The address lookup in flight, or null.
     addresses: ?*cocuyo.AddressLookup,
 
     fn start(self: *Program, timeout_ns: u64) !void {
@@ -277,7 +277,7 @@ test "decision 70: an init that the reactor refuses ends as any engine does" {
     try program.stop();
 }
 
-test "decision 72: the program's task hands an address lookup its results" {
+test "decision 72: an address lookup works on an attached engine" {
     try program.start(cocuyo.constants.timeout_ns_default);
     var lookup: cocuyo.AddressLookup = undefined;
     program.addresses = &lookup;

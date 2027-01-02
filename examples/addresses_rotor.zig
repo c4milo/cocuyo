@@ -1,6 +1,5 @@
-//! The addresses of a host, as `getaddrinfo` gives them: from the hosts file or from the DNS servers
-//! of the system, IPv4 and IPv6 together, in the order of RFC 6724 (docs/design.md §19 step 14, §16
-//! decision 72). The engine sends the questions on rotor's loop.
+//! Looks up the IPv4 and IPv6 addresses of a host, as `getaddrinfo` does, with the hosts file and the
+//! DNS servers of the system (docs/design.md §16 decision 72).
 //!
 //!     zig build example-addresses-rotor -- example.com
 const std = @import("std");
@@ -10,7 +9,7 @@ const rotor = @import("rotor");
 const io = @import("io");
 const answer_text = @import("answer_text.zig");
 
-/// One address lookup has two questions in flight at most, one for each family.
+/// One slot for the A query and one for the AAAA query.
 const Resolver = io.Resolver(.{
     .lookups = 2,
     .tag = io.constants.tag_default,
@@ -70,7 +69,7 @@ pub fn main(init: std.process.Init) !void {
     }
 }
 
-/// Ticks the loop until the lookup has ended. Each result that the engine gives goes to the lookup.
+/// Runs the loop until the lookup has an outcome.
 fn run(events: []rotor.Event) !void {
     for (0..ticks_max) |_| {
         while (engine.take(loop.now_ns())) |result| {

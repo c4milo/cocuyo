@@ -6,7 +6,7 @@
 /// engine has lookups (`io_sim_test.zig`).
 pub const lookups: usize = 64;
 pub const group_buffers: usize = 16;
-/// A table with space for one address lookup, whose two families take a slot each.
+/// The slots of one address lookup: one for A and one for AAAA.
 pub const pair_lookups: usize = 2;
 
 /// The scripted servers the rig configures: the twin's first two.

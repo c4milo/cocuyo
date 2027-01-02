@@ -1,4 +1,4 @@
-//! The engine's tests on the twin, listed for `io.zig`. Split out of it by the file-length rule.
+//! Imports the engine's tests on the twin. Split from `io.zig` by the file-length rule.
 
 test {
     _ = @import("io_sim_test.zig");

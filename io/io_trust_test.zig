@@ -92,7 +92,7 @@ test "a reinit keeps the key store, and validates every lookup after it" {
     try rig.deinit();
 }
 
-test "decision 72: an address lookup under a key store has both families, and a server that lies ends it Bogus" {
+test "decision 72: an address lookup validates both answers, and fails with Bogus when the server lies" {
     for ([_]bool{ false, true }) |lying| {
         var rig: Rig = .{};
         var trust: Trust = .{};

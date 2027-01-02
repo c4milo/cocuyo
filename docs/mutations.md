@@ -12686,24 +12686,24 @@ written for them.
 
 11 mutations, 11 `CAUGHT`.
 
-## The addresses of a host on the engine
+## Address lookups on the engine
 
 2027-01-01, design §16 decision 72. Each step of `io/io_addresses.zig`, broken against
 `zig build test-io`. `zig build mutations -- engine` with the ids below ran them.
 
 | Id | Mutation | Result |
 | --- | --- | --- |
-| AL1 | the engine frees the slot of a result that the walk took | `CAUGHT` |
-| AL2 | `advance_addresses` does not drive, so the next candidate is not asked about | `CAUGHT` |
-| AL3 | after `deinit`, a walk asks about its next candidate | `CAUGHT` |
-| AL4 | `start_addresses` does not drive | `CAUGHT` |
-| AL5 | `cancel_addresses` does not drive | `CAUGHT` |
-| AL6 | the slot of a refused result is never freed | `CAUGHT` |
-| AL7 | a refused result counts as one that the walk took | `CAUGHT` |
-| AL8 | the hosts table does not reach the walk | `CAUGHT` |
-| AL9 | the walk asks for both families whatever the caller asked | `CAUGHT` |
-| AL10 | `start_addresses` does not adopt its lookups | `CAUGHT` |
-| AL11 | `advance_addresses` does not adopt the lookups of the next candidate | `CAUGHT` |
-| AL12 | `advance_addresses` adopts a lookup of the pair again before its end | `CAUGHT` |
+| HA1 | `take` releases the slot of an address lookup's result again | `CAUGHT` |
+| HA2 | `advance_addresses` does not send the next queries | `CAUGHT` |
+| HA3 | after `deinit`, an address lookup starts new queries | `CAUGHT` |
+| HA4 | `start_addresses` does not send the first queries | `CAUGHT` |
+| HA5 | `cancel_addresses` does not drive the engine | `CAUGHT` |
+| HA6 | the slot of another lookup's result is not released | `CAUGHT` |
+| HA7 | `advance_addresses` returns true for another lookup's result | `CAUGHT` |
+| HA8 | `start_addresses` ignores the hosts table | `CAUGHT` |
+| HA9 | `start_addresses` ignores the family | `CAUGHT` |
+| HA10 | `start_addresses` does not adopt its lookups | `CAUGHT` |
+| HA11 | `advance_addresses` does not adopt the next lookups | `CAUGHT` |
+| HA12 | `advance_addresses` adopts a lookup that is already in flight | `CAUGHT` |
 
 12 mutations, 12 `CAUGHT`.
