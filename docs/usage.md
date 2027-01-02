@@ -96,9 +96,38 @@ repository's examples and benchmarks fetch rotor.
 
 ### The addresses of a host
 
-`start_addresses` looks up the IPv4 and IPv6 addresses of a name, as `getaddrinfo` does. It reads
-the hosts table first, then queries DNS with the search list. `Config.lookups` can change that order.
-The addresses are sorted by RFC 6724.
+`HostResolver` resolves a host name to its IPv4 and IPv6 addresses, as `getaddrinfo` does. It reads
+`/etc/resolv.conf` and the hosts file, queries DNS, and returns the addresses sorted by RFC 6724.
+
+```zig
+const HostResolver = @import("cocuyo_rotor").HostResolver;
+
+// `reactor` is the rotor reactor of your program, with space for `HostResolver.loop_operations`.
+resolver.init(io, &reactor, .{});
+defer resolver.deinit();
+const addresses = try resolver.resolve("example.com", 10 * std.time.ns_per_s);
+```
+
+- **Waiting.** `resolve` ticks the reactor until it has the addresses or the time limit passes. The
+  other libraries on the reactor continue in that time. Do not call it, or `deinit`,
+  from a task of the reactor.
+- **Events.** During `resolve` and `deinit`, the reactor must have no operation whose event goes to
+  your program, because these calls cannot return it.
+- **Memory.** The addresses are valid until the next `resolve`. Keep the resolver off a small stack,
+  because its size is about 500 KiB.
+- **Settings.** The first `resolve` reads the files. To use other settings, set `Options.settings`.
+- **Partial results.** If one of the A and AAAA queries fails, or has no answer at the time limit, the
+  result has only the other family.
+- **One for each reactor.** Use one resolver for the life of the reactor. Each resolver that sends a
+  query reserves two of the 16 buffer groups of the reactor, and rotor does not free them.
+
+[`examples/addresses_rotor.zig`](../examples/addresses_rotor.zig) is a complete program.
+
+### Address lookups without blocking
+
+Use `start_addresses` of the engine to run several address lookups at the same time, or to tick
+the loop yourself. It reads the hosts table first, then queries DNS with the search list.
+`Config.lookups` can change that order.
 
 In this example, your program defines `engine`, `loop`, `events`, `tick_ns` and `connect`. `settings`
 comes from [`cocuyo_system`](#the-settings-of-the-system). The `null` argument selects both families.
@@ -134,8 +163,6 @@ switch (lookup.outcome().?) {
   others. Then process the results until `take` returns null.
 - **With an `.attached` reactor.** Call `take` and `advance_addresses` in your results task. Do not
   call `apply`.
-
-[`examples/addresses_rotor.zig`](../examples/addresses_rotor.zig) is a complete program.
 
 ## The settings of the system
 

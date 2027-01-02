@@ -1,0 +1,203 @@
+//! Tests of `HostResolver` on a rotor reactor, with a DNS server on the loopback (docs/design.md §16
+//! decision 73). `zig build test-io-rotor` runs them.
+const std = @import("std");
+const testing = std.testing;
+const cocuyo = @import("cocuyo");
+const rotor = @import("rotor");
+const responder = @import("responder");
+const HostResolver = @import("io_host.zig").HostResolver;
+
+const Io = std.Io;
+const Address = cocuyo.Address;
+const options: HostResolver.Reactor.Options = .{ .loop = .{ .operations = HostResolver.loop_operations } };
+const datagram_bytes: usize = 1500;
+const timeout_ns: u64 = 10_000_000_000;
+const short_timeout_ns: u64 = 200_000_000;
+const queries_max: usize = 1000;
+/// The octet of a reply that has the response code (RFC 1035 §4.1.1).
+const code_at: usize = 3;
+/// The octets from the last one of the query type to the end of a reply: that octet, 2 of the class
+/// and 16 of the answer record.
+const type_from_end: usize = 19;
+const type_aaaa: u8 = 28;
+const hosts_text = "192.0.2.7 box.example\n2001:db8::7 box.example\n";
+/// The address in each answer of `responder`.
+const answered = Address.parse("192.0.2.1").?;
+
+/// The response codes of RFC 1035 §4.1.1 that the tests use.
+const Code = enum(u8) { no_error = 0, server_failure = 2, name_error = 3 };
+
+/// How the server replies. `suffix` is in each name that exists. If it is null, every name exists.
+const Script = struct {
+    code: Code = .no_error,
+    suffix: ?[]const u8 = null,
+    /// Whether the server sends no reply to an AAAA query.
+    drops_aaaa: bool = false,
+};
+
+fn serve(io: Io, socket: *const Io.net.Socket, script: Script) !void {
+    for (0..queries_max) |_| {
+        var query: [datagram_bytes]u8 = undefined;
+        var reply: [datagram_bytes]u8 = undefined;
+        const message = try socket.receive(io, &query);
+        const length = responder.build_reply(message.data, &reply) orelse continue;
+        if (script.drops_aaaa and reply[length - type_from_end] == type_aaaa) continue;
+        const exists = if (script.suffix) |suffix| std.ascii.indexOfIgnoreCase(message.data, suffix) != null else true;
+        // The code is in the low four bits of this octet.
+        reply[code_at] |= @intFromEnum(if (exists) script.code else .name_error);
+        try socket.send(io, &message.from, reply[0..length]);
+    }
+}
+
+const Fixture = struct {
+    memory: [HostResolver.Reactor.memory_bytes(&options)]u8 align(rotor.memory_alignment),
+    reactor: HostResolver.Reactor,
+    resolver: HostResolver,
+    socket: Io.net.Socket,
+    served: ?Io.Future(@typeInfo(@TypeOf(serve)).@"fn".return_type.?),
+    hosts: cocuyo.hosts.Storage,
+    servers: [1]cocuyo.Server,
+
+    /// With a null `script`, the DNS server does not reply.
+    fn create(script: ?Script, host_options: HostResolver.Options) !*Fixture {
+        const fixture = try testing.allocator.create(Fixture);
+        errdefer testing.allocator.destroy(fixture);
+        const local: Io.net.IpAddress = try .parse("127.0.0.1", 0);
+        fixture.socket = try local.bind(testing.io, .{ .mode = .dgram });
+        errdefer fixture.socket.close(testing.io);
+        fixture.servers = .{.{ .endpoint = .{ .address = Address.parse("127.0.0.1").?, .port = fixture.socket.address.getPort() } }};
+        fixture.hosts = .{};
+        try fixture.reactor.init(&fixture.memory, &options);
+        errdefer fixture.reactor.deinit();
+        var with_settings = host_options;
+        with_settings.settings = .{
+            .config = .{ .servers = &fixture.servers, .search = &.{} },
+            .hosts = cocuyo.hosts.parse(hosts_text, &fixture.hosts),
+        };
+        fixture.resolver.init(testing.io, &fixture.reactor, with_settings);
+        fixture.served = null;
+        if (script) |given| try fixture.start_server(given);
+        return fixture;
+    }
+
+    fn start_server(fixture: *Fixture, script: Script) !void {
+        fixture.served = try testing.io.concurrent(serve, .{ testing.io, &fixture.socket, script });
+    }
+
+    fn destroy(fixture: *Fixture) void {
+        fixture.resolver.deinit();
+        fixture.reactor.deinit();
+        if (fixture.served) |*served| served.cancel(testing.io) catch {};
+        fixture.socket.close(testing.io);
+        testing.allocator.destroy(fixture);
+    }
+
+    fn expect(fixture: *Fixture, name: []const u8, expected: []const Address) !void {
+        try testing.expectEqualSlices(Address, expected, try fixture.resolver.resolve(name, timeout_ns));
+    }
+
+    fn expect_error(fixture: *Fixture, name: []const u8, expected: HostResolver.Error) !void {
+        try testing.expectError(expected, fixture.resolver.resolve(name, timeout_ns));
+    }
+
+    fn config(fixture: *Fixture) *cocuyo.Config {
+        return &fixture.resolver.settings.?.config;
+    }
+};
+
+test "decision 73: resolve returns the addresses of a host, and can run again" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    for (0..2) |_| try fixture.expect("server.example", &.{answered});
+}
+
+test "decision 73: an address and a name in the hosts file need no socket" {
+    const fixture: *Fixture = try .create(null, .{});
+    defer fixture.destroy();
+    try fixture.expect("192.0.2.9", &.{Address.parse("192.0.2.9").?});
+    try fixture.expect("box.example", &.{ Address.parse("2001:db8::7").?, Address.parse("192.0.2.7").? });
+    try testing.expect(!fixture.resolver.engine_started);
+}
+
+test "decision 73: the settings can put DNS before the hosts file" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    fixture.config().lookups = &.{ .dns, .file };
+    try fixture.expect("box.example", &.{answered});
+}
+
+test "decision 73: without DNS in the settings, resolve opens no socket" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    fixture.config().lookups = &.{.file};
+    try fixture.expect_error("server.example", error.HostNotFound);
+    try testing.expect(!fixture.resolver.engine_started);
+}
+
+test "decision 73: each failure has its own error" {
+    for ([_]struct { Code, HostResolver.Error }{
+        .{ .name_error, error.HostNotFound },
+        .{ .server_failure, error.ServersFailed },
+    }) |case| {
+        const fixture: *Fixture = try .create(.{ .code = case[0] }, .{});
+        defer fixture.destroy();
+        try fixture.expect_error("server.example", case[1]);
+        for ([_][]const u8{ "a" ** 64 ++ ".example", "" }) |name| try fixture.expect_error(name, error.InvalidName);
+    }
+}
+
+test "decision 73: without use_search_list, resolve queries only the name as written" {
+    const suffixes = [_]cocuyo.Name{try cocuyo.Name.parse("found.")};
+    for ([_]bool{ true, false }) |use_search_list| {
+        const fixture: *Fixture = try .create(.{ .suffix = "found" }, .{ .use_search_list = use_search_list });
+        defer fixture.destroy();
+        fixture.config().search = &suffixes;
+        if (use_search_list) try fixture.expect("server", &.{answered}) else try fixture.expect_error("server", error.HostNotFound);
+    }
+}
+
+test "decision 73: resolve has a time limit, and the next call works" {
+    const fixture: *Fixture = try .create(null, .{});
+    defer fixture.destroy();
+    try testing.expectError(error.Timeout, fixture.resolver.resolve("server.example", short_timeout_ns));
+    try fixture.start_server(.{});
+    // The clock of the reactor does not change in this pause, which is longer than the limit.
+    try testing.io.sleep(.fromNanoseconds(2 * short_timeout_ns), .awake);
+    try testing.expectEqual(1, (try fixture.resolver.resolve("server.example", short_timeout_ns)).len);
+}
+
+test "decision 73: at the time limit, resolve returns the addresses that it has" {
+    const fixture: *Fixture = try .create(.{ .drops_aaaa = true }, .{});
+    defer fixture.destroy();
+    try testing.expectEqualSlices(Address, &.{answered}, try fixture.resolver.resolve("server.example", short_timeout_ns));
+}
+
+test "decision 73: resolve skips a server whose socket cannot open, and fails when no server is left" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    // This server needs a socket with an address that this computer does not have.
+    const closed: cocuyo.Server = .{ .endpoint = .{ .address = Address.parse("::1").?, .port = 53 } };
+    fixture.config().local_address = Address.parse("2001:db8::1").?;
+    fixture.config().servers = &.{closed};
+    // More calls than a reactor has buffer groups, so a failed call must not reserve one.
+    for (0..rotor.constants.buffer_groups_max) |_| try fixture.expect_error("server.example", error.NoResources);
+    try testing.expectEqual(2, (try fixture.resolver.resolve("box.example", timeout_ns)).len);
+    fixture.config().servers = &.{ closed, fixture.servers[0] };
+    try fixture.expect("server.example", &.{answered});
+}
+
+test "decision 73: resolve stops an engine that cannot start" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    while (fixture.reactor.reserve_buffer_group()) |_| {} else |_| {}
+    try fixture.expect_error("server.example", error.NoResources);
+    try testing.expect(!fixture.resolver.engine_started);
+}
+
+test "decision 73: without settings from the program, resolve reads those of the system" {
+    const fixture: *Fixture = try .create(null, .{});
+    defer fixture.destroy();
+    fixture.resolver.settings = null;
+    try fixture.expect("192.0.2.9", &.{Address.parse("192.0.2.9").?});
+    try testing.expect(fixture.resolver.settings != null);
+}

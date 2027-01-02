@@ -109,7 +109,7 @@ by the build rather than by review.
 | `cache` | `core`, `wire` | the answer cache of §18, above the state machine and never inside it |
 | `dnssec` | `core`, `wire` | the DNS half of DNSSEC validation, §25 Stage B: canonical form, the key tag, signature times and what a digest covers, with no cryptography, and the trust-anchor parser. Since 2026-10-31 |
 | `sim` | `core`, `wire`, `resolver`, `dnssec` | the scripted server, the signed one of §25 step 14 and the virtual clock, test-only |
-| `io` | `cocuyo`, `rotor`, and colibri's `quic` and `h3` from §24 | the engine of §19 step 13: sockets, timers and connections over a loop with rotor's surface, in `io/`; compiled against `sim` for the gate and against rotor for the comparison of step 15, and exported into the caller's loop by §24 |
+| `io` | `cocuyo`, `cocuyo_system`, `rotor`, and colibri's `quic` and `h3` from §24 | the engine of §19 step 13: sockets, timers and connections over a loop with rotor's surface, in `io/`; compiled against `sim` for the gate and against rotor for the comparison of step 15, and exported into the caller's loop by §24 |
 | `cocuyo_system` | `cocuyo`, `config` | the reader of the system's files and environment variables, in `io/` (§16 decision 71) |
 
 `resolver` cannot import `config`. That is the split between the state machine and the config
@@ -157,7 +157,7 @@ src/sim/      sim.zig sim_types.zig sim_loop.zig sim_loop_perform.zig sim_networ
               signed/fixtures.zig
 io/           io.zig io_drive.zig io_events.zig io_udp.zig io_results.zig constants.zig
               limits.zig fixtures.zig io_sim_test.zig io_system.zig io_system_constants.zig
-              io_system_limits.zig
+              io_system_limits.zig io_host.zig
 examples/udp_blocking.zig examples/udp_rotor.zig
 bench/
 docs/design.md docs/decisions.md docs/mutations.md
@@ -5639,6 +5639,30 @@ step until `zig build test` passes.
       plan of §19 step 13. This needs an option for their number and a second type of handle.
     - `take` finds the address lookup of each result. The engine would need a pointer for each slot.
     - The same calls for `NameLookup`. No program needs them yet.
+73. **`HostResolver` takes a host name and returns its addresses.** Ruled by the owner on 2027-01-01.
+    With decision 72 alone, each program still had to read the settings, search the hosts file, make
+    the seed, start and stop the engine, and process its results.
+
+    - **The calls.** `init` takes an `Io`, the rotor reactor of the program and the options.
+      `resolve` takes a name and a time limit. `deinit` closes the sockets.
+    - **Waiting.** `resolve` ticks the reactor, so the program waits. The other libraries on the
+      reactor continue. The reactor must have no operation whose event goes to the program.
+    - **Settings.** The first `resolve` reads them with `cocuyo_system`, unless the options have them.
+    - **Sockets.** The engine starts at the first name that needs DNS. `HostResolver` first removes the
+      servers whose socket cannot open, such as an IPv6 server on a computer without IPv6, because
+      `init` of the engine fails for one such server. If no server is left, `resolve` fails, and the
+      next call tries again. A name that the hosts file has needs no engine when that file is first.
+    - **Buffer groups.** Each start of the engine reserves two of the 16 groups of the reactor, and
+      rotor does not free them (decision 70). So a program uses one `HostResolver` for the life of the
+      reactor. A failed call reserves none, because the sockets are checked before the engine starts.
+    - **Time limit.** At the limit, `resolve` returns the addresses of the family that has answered.
+      With no address, it returns `Timeout`.
+    - **Place.** It is in `cocuyo_rotor`, so a program has no other module to bind.
+
+    Alternatives:
+
+    - A `resolve` that does not wait. `start_addresses` does that.
+    - A loop that `HostResolver` owns. A program that has a reactor would then have two loops.
 
 ## 17. Questions for the owner
 

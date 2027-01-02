@@ -30,6 +30,10 @@ const short_timeout_ns: u64 = 20_000_000;
 threadlocal var memory: [Reactor.memory_bytes(&options)]u8 align(rotor.memory_alignment) = undefined;
 threadlocal var program: Program = undefined;
 
+test {
+    _ = @import("io_host_test.zig");
+}
+
 /// How the count of the events that wait went down, as the other work saw it.
 const Seen = struct {
     waiting: u32 = 0,

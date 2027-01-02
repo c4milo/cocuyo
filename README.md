@@ -56,7 +56,7 @@ what the rest of the machine sees.
 | --- | --- |
 | Lookups | One question for each lookup, of any record type. A, AAAA, PTR, CNAME, NS, SOA, MX, TXT, SRV, NAPTR, TLSA, SVCB, HTTPS, URI, CAA and more are read into fields. Each other type is handed out whole, through `Kind.of(code)` |
 | Many lookups | `Resolver`, a bounded table of lookups that finds the lookup each datagram belongs to |
-| `getaddrinfo` shape | `AddressLookup` joins A and AAAA, the hosts file and the search list, and orders addresses by RFC 6724. `NameLookup` does the reverse. To look up addresses with the engine, call `start_addresses` |
+| `getaddrinfo` shape | `AddressLookup` joins A and AAAA, the hosts file and the search list, and orders addresses by RFC 6724. `NameLookup` does the reverse. With rotor, `HostResolver` takes a host name and returns its addresses |
 | Transport | UDP with EDNS0 (RFC 6891) and its fallback, and TCP on truncation or by choice (RFC 7766) |
 | Encryption | DNS over TLS (RFC 7858, strict as RFC 8310 asks), over QUIC (RFC 9250) and over HTTPS (RFC 8484) on HTTP/3, HTTP/2 or HTTP/1.1, in the engine |
 | Robustness | Retries with each server's wait set from its measured latency, rotation, and failover that counts failures for each server |
@@ -369,7 +369,7 @@ that depends on cocuyo, and each unit test. Other steps:
 | `zig build examples` | Build the examples into `zig-out/bin` |
 | `zig build example-udp-blocking -- example.com` | Resolve a name over a blocking socket |
 | `zig build example-udp-rotor -- example.com` | Resolve a name over rotor's event loop |
-| `zig build example-addresses-rotor -- example.com` | Resolve the IPv4 and IPv6 addresses of a host with the engine |
+| `zig build example-addresses-rotor -- example.com` | Resolve the IPv4 and IPv6 addresses of a host with the settings of the system |
 | `zig build example-cleartext-rotor -- [dnssec <anchors>] <name> <server>[:<port>] [udp \| tcp]` | Resolve over plain DNS through the engine |
 | `zig build example-dot-rotor -- ...`, `example-doq-rotor`, `example-doh-rotor` | Resolve over DNS over TLS, over QUIC and over HTTPS |
 | `zig build example-attached-rotor -- <server>[:<port>] <name>...` | Resolve on a loop that other work shares |

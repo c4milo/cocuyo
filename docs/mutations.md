@@ -12707,3 +12707,31 @@ written for them.
 | HA12 | `advance_addresses` adopts a lookup that is already in flight | `CAUGHT` |
 
 12 mutations, 12 `CAUGHT`.
+
+## HostResolver
+
+The checks of `io/io_host.zig` (docs/design.md §16 decision 73), broken against `zig build
+test-io-rotor`.
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| HN1 | `resolve` does not use the addresses that it finds without DNS | `CAUGHT` |
+| HN2 | the hosts file comes first, also when the settings put DNS first | `CAUGHT` |
+| HN3 | `resolve` does not update the clock of the reactor first | `CAUGHT` |
+| HN4 | `resolve` has no time limit | `CAUGHT` |
+| HN5 | a lookup that timed out is not cancelled | `CAUGHT` |
+| HN6 | the engine is not stopped after it fails to start | `CAUGHT` |
+| HN7 | `use_search_list` has no effect | `CAUGHT` |
+| HN8 | `resolve` returns `ServersFailed` for a name that does not exist | `CAUGHT` |
+| HN9 | `deinit` does not stop the engine | `CAUGHT` |
+| HN10 | one server whose socket cannot open stops the lookup | `CAUGHT` |
+| HN11 | the engine starts without a server | `CAUGHT` |
+| HN12 | at the time limit, `resolve` does not return the addresses that it has | `CAUGHT` |
+| HN13 | without DNS in the settings, the engine starts | `CAUGHT` |
+| HN14 | an empty name is a query for the root | `CAUGHT` |
+| HN15 | the settings of the options have no effect | `CAUGHT` |
+
+15 mutations, 15 `CAUGHT`.
+
+Two checks have no mutation, because a test cannot observe a panic: the assertion that a tick returns
+no event, and the panic after `limits.host_failed_ticks_max` failed ticks.

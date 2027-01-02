@@ -245,6 +245,8 @@ pub fn add_internal(reader: *std.Build.Module, graph: Graph) void {
     reader.addImport("wire", graph.wire);
     reader.addImport("resolver", graph.resolver);
     reader.addImport("cache", graph.cache);
+    // `HostResolver` reads the settings of the system (docs/design.md §16 decision 73).
+    reader.addImport("cocuyo_system", graph.cocuyo_system);
 }
 
 fn module(

@@ -74,7 +74,7 @@ const attached_example: Example = .{
     .summary = "Lookups on a rotor reactor beside other work of the program: -- <address>[:<port>] <name>[/TYPE]...",
 };
 
-/// An address lookup with the engine (docs/design.md §16 decision 72).
+/// The addresses of a host (docs/design.md §16 decision 73).
 const addresses_example: Example = .{
     .name = "addresses-rotor",
     .root = "examples/addresses_rotor.zig",
@@ -179,7 +179,6 @@ fn add_rotor(
     const addresses = add_one(b, graph.cocuyo, target, optimize, test_step, install, addresses_example);
     addresses.addImport("rotor", dependency.module("rotor"));
     addresses.addImport("io", engine_over(b, graph, target, optimize, dependency));
-    addresses.addImport("cocuyo_system", graph.cocuyo_system);
 }
 
 /// `zig build test-io-rotor`, the tests of an `.attached` engine, and its example. The twin cannot run

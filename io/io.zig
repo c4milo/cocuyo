@@ -54,7 +54,8 @@ pub const AttachedOptions = attached.AttachedOptions;
 /// What an operation in flight is for, which a test names to find its id.
 pub const Origin = operations_module.Origin;
 pub const OperationId = @import("io_interface.zig").OperationId;
-
+/// Resolves a host name to its addresses, with the settings of the system (§16 decision 73).
+pub const HostResolver = @import("io_host.zig").HostResolver;
 pub const Options = @import("io_options.zig").Options;
 
 /// What `init` and `reinit` return. `UdpPayloadTooLarge` refuses a `Config.udp_payload_bytes` above
@@ -424,11 +425,10 @@ pub fn Resolver(comptime options: Options) type {
             return result;
         }
 
-        /// Looks up the IPv4 and IPv6 addresses of `name` (docs/design.md §19 step 14, §16 decision
-        /// 72). `lookup` contains the addresses, so do not move it while you use them. `hosts` must be
-        /// valid until `lookup.outcome` is not null. For a numeric name, or a name in `hosts`, the
-        /// outcome can be ready when this returns. Otherwise, pass each result of `take` to
-        /// `advance_addresses`.
+        /// Looks up the addresses of `name` (docs/design.md §19 step 14, §16 decision 72). `lookup`
+        /// contains them, so do not move it while you use them. `hosts` must be valid until
+        /// `lookup.outcome` is not null. For a numeric name, or a name in `hosts`, the outcome can be
+        /// ready when this returns. Otherwise, pass each result of `take` to `advance_addresses`.
         pub fn start_addresses(
             self: *Self,
             lookup: *cocuyo.AddressLookup,
