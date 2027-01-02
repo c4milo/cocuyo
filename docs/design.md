@@ -109,7 +109,7 @@ by the build rather than by review.
 | `cache` | `core`, `wire` | the answer cache of §18, above the state machine and never inside it |
 | `dnssec` | `core`, `wire` | the DNS half of DNSSEC validation, §25 Stage B: canonical form, the key tag, signature times and what a digest covers, with no cryptography, and the trust-anchor parser. Since 2026-10-31 |
 | `sim` | `core`, `wire`, `resolver`, `dnssec` | the scripted server, the signed one of §25 step 14 and the virtual clock, test-only |
-| `io` | `cocuyo`, `rotor`, and colibri's `quic` and `h3` from §24 | the engine of §19 step 13: sockets, timers and connections over a loop with rotor's surface, in `io/`; compiled against `sim` for the gate and against rotor for the comparison of step 15, and exported into the caller's loop by §24 |
+| `io` | `cocuyo`, `cocuyo_system`, `rotor`, and colibri's `quic` and `h3` from §24 | the engine of §19 step 13: sockets, timers and connections over a loop with rotor's surface, in `io/`; compiled against `sim` for the gate and against rotor for the comparison of step 15, and exported into the caller's loop by §24 |
 | `cocuyo_system` | `cocuyo`, `config` | the reader of the system's files and environment variables, in `io/` (§16 decision 71) |
 
 `resolver` cannot import `config`. That is the split between the state machine and the config
@@ -157,7 +157,7 @@ src/sim/      sim.zig sim_types.zig sim_loop.zig sim_loop_perform.zig sim_networ
               signed/fixtures.zig
 io/           io.zig io_drive.zig io_events.zig io_udp.zig io_results.zig constants.zig
               limits.zig fixtures.zig io_sim_test.zig io_system.zig io_system_constants.zig
-              io_system_limits.zig
+              io_system_limits.zig io_host.zig
 examples/udp_blocking.zig examples/udp_rotor.zig
 bench/
 docs/design.md docs/decisions.md docs/mutations.md
@@ -5616,6 +5616,55 @@ step until `zig build test` passes.
     - A reader in `cocuyo_rotor`. A program that drives `Lookup` with its own socket would then need
       rotor.
 
+72. **The engine runs address lookups.** Ruled by the owner on 2027-01-01. `AddressLookup` releases
+    the slots of its A and AAAA lookups itself. The engine also releases the slot of each result, at
+    the next `take`. So a program could not use `AddressLookup` with the engine, because the second
+    release failed an assertion.
+
+    - **The calls.** `start_address_lookup` has the parameters of `AddressLookup.init`. The program passes
+      each result of `take` to `process_address_result`, which returns true when the result belongs to that
+      lookup. `cancel_address_lookup` cancels the lookup.
+    - **Memory.** The program owns the `AddressLookup`. The size of the engine does not change.
+    - **Slots.** `AddressLookup` releases the slots of its own results (§19 step 14, rule 1). The
+      engine releases the others.
+    - **Cancel.** After `deinit`, the lookup ends with `Canceled` and starts no new query.
+      `cancel_all` cancels the queries in flight, but the lookup can then start the next name of the
+      search list. To stop it, call `cancel_address_lookup`.
+    - **Models.** No model changes, because the rules of `AddressLookup`, the table and the engine
+      stay the same.
+
+    Alternatives:
+
+    - The engine owns the address lookups, and `take` returns their results, as `address_info` in the
+      plan of §19 step 13. This needs an option for their number and a second type of handle.
+    - `take` finds the address lookup of each result. The engine would need a pointer for each slot.
+    - The same calls for `NameLookup`. No program needs them yet.
+73. **`HostResolver` resolves a host name to its addresses.** Ruled by the owner on 2027-01-01.
+    With decision 72 alone, each program still had to read the settings, search the hosts file, make
+    the seed, start and stop the engine, and process its results.
+
+    - **The calls.** The parameters of `init` are an `Io`, the rotor reactor of the program and the
+      options. Those of `resolve` are a name and a time limit. `deinit` closes the sockets.
+    - **Waiting.** `resolve` ticks the reactor, so the program waits. The other libraries on the
+      reactor continue. The reactor must have no operation whose event goes to the program.
+    - **Settings.** The first `resolve` reads them with `cocuyo_system`, unless the options have them.
+    - **Sockets.** The engine starts at the first name that needs DNS. `HostResolver` first removes the
+      servers whose socket cannot open, such as an IPv6 server on a computer without IPv6, because
+      `init` of the engine fails for one such server. If no server is left, `resolve` fails, and the
+      next call tries again. A name in the hosts file needs no engine when the settings read that file first.
+    - **Buffer groups.** Each start of the engine reserves two of the 16 groups of the reactor, and
+      rotor does not free them (decision 70). So a program uses one `HostResolver` for the life of the
+      reactor. A start that fails after it has both groups keeps them, and the next `resolve`
+      uses them with `reinit`.
+    - **Time limit.** At the limit, `resolve` returns the addresses of the family that has answered.
+      With no address, it returns `Timeout`.
+    - **Place.** It is in `cocuyo_rotor`, so a program has no other module to bind.
+
+    Alternatives:
+
+    - A `resolve` that does not wait. `start_address_lookup` does that.
+    - A loop that `HostResolver` owns. A program that has a reactor would then have two loops.
+
 ## 17. Questions for the owner
 
 ### Settled on 2026-09-21
@@ -8395,6 +8444,7 @@ pub const Engine = struct {
     pub fn deinit(self: *Engine) void;
 
     pub fn start(self: *Engine, question: *const Question, now_ns: u64) error{NoSlot}!Handle;
+    /// Not built. `start_address_lookup` replaced it on 2027-01-01 (§16 decision 72).
     pub fn address_info(self: *Engine, name: []const u8, port: u16, flags: AddressInfoFlags, now_ns: u64) error{Full}!Handle;
     pub fn name_info(self: *Engine, address: *const Address, now_ns: u64) error{Full}!Handle;
     pub fn cancel(self: *Engine, handle: Handle) void;
@@ -8579,7 +8629,8 @@ is where a consumer with a loop of its own can reach it now that the engine is h
   the way it keeps handles today, and hands `Resolver.poll`'s `.done` and `.failed` events for
   those handles to `on_event`, which says whether it took the event and releases the slot when
   it did. `outcome` is null until the walk is over; `cancel` cancels what is in flight.
-  Nothing about `Lookup` or `Resolver` changes.
+  Nothing about `Lookup` or `Resolver` changes. With the engine, use `start_address_lookup`
+  and `process_address_result` (§16 decision 72).
 - **The reverse** is `NameLookup`, beside `AddressLookup` and the same shape: the hosts table
   and DNS in the `lookups` order, and one `PTR` question whose name the address builds, which is
   absolute, so there is no search walk. It answers with the name, the TTL and whether the table
@@ -12500,7 +12551,8 @@ pub fn deinit(self: *Self) void;
 ```
 
 - `start`, `cancel`, `cancel_all`, `reinit`, `take`, `in_flight`, `has_context`, `use_tls`,
-  `use_trust`, `use_quic` and `use_doh` stay as they are.
+  `use_trust`, `use_quic`, `use_doh`, `start_address_lookup`, `process_address_result` and
+  `cancel_address_lookup` stay as they are.
 - `apply` and `drive` leave, and `complete` and `turn` take their places.
 - `loop_operations` becomes `operations_max`, less the timer.
 - `Options.group_buffers` sizes the datagram group of `.private` alone. `.hosted` refuses a value

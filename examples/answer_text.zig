@@ -90,19 +90,20 @@ pub fn report(label: []const u8, answer: *const cocuyo.Answer) !void {
 }
 
 /// An IPv4 address in dotted decimal, and an IPv6 one as eight groups of hexadecimal, none left
-/// out.
-fn address_line(label: []const u8, address: *const cocuyo.Address, ttl_seconds: u32) void {
+/// out. A null `ttl_seconds` prints no TTL.
+pub fn address_line(label: []const u8, address: *const cocuyo.Address, ttl_seconds: ?u32) void {
     const octets = address.slice();
     if (address.family == .ipv4) {
-        std.debug.print("{s} A {d}.{d}.{d}.{d} (ttl {d})\n", .{ label, octets[0], octets[1], octets[2], octets[3], ttl_seconds });
-        return;
+        std.debug.print("{s} A {d}.{d}.{d}.{d}", .{ label, octets[0], octets[1], octets[2], octets[3] });
+    } else {
+        std.debug.print("{s} AAAA ", .{label});
+        for (0..octets.len / 2) |group| {
+            const value = std.mem.readInt(u16, octets[group * 2 ..][0..2], .big);
+            std.debug.print("{s}{x}", .{ if (group == 0) "" else ":", value });
+        }
     }
-    std.debug.print("{s} AAAA ", .{label});
-    for (0..octets.len / 2) |group| {
-        const value = std.mem.readInt(u16, octets[group * 2 ..][0..2], .big);
-        std.debug.print("{s}{x}", .{ if (group == 0) "" else ":", value });
-    }
-    std.debug.print(" (ttl {d})\n", .{ttl_seconds});
+    if (ttl_seconds) |seconds| std.debug.print(" (ttl {d})", .{seconds});
+    std.debug.print("\n", .{});
 }
 
 fn record_line(label: []const u8, kept: cocuyo.Kept) !void {

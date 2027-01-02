@@ -74,6 +74,13 @@ const attached_example: Example = .{
     .summary = "Lookups on a rotor reactor beside other work of the program: -- <address>[:<port>] <name>[/TYPE]...",
 };
 
+/// The addresses of a host (docs/design.md §16 decision 73).
+const addresses_example: Example = .{
+    .name = "addresses-rotor",
+    .root = "examples/addresses_rotor.zig",
+    .summary = "The IPv4 and IPv6 addresses of a host, with the system's settings: -- <name>",
+};
+
 pub fn add(
     b: *std.Build,
     graph: modules.Graph,
@@ -149,9 +156,9 @@ fn add_one(
     return module;
 }
 
-/// rotor exports one module and picks its own backend by host, so this adds the example only
-/// where rotor has a backend to pick: Linux and Darwin. Elsewhere there is no example rather than
-/// an example that does not compile.
+/// rotor exports one module and picks its own backend by host, so this adds these examples
+/// only where rotor has a backend to pick: Linux and Darwin. Elsewhere there is no example rather
+/// than an example that does not compile.
 fn add_rotor(
     b: *std.Build,
     graph: modules.Graph,
@@ -169,6 +176,9 @@ fn add_rotor(
     const module = add_one(b, graph.cocuyo, target, optimize, test_step, install, rotor_example);
     module.addImport("rotor", dependency.module("rotor"));
     module.addImport("cocuyo_system", graph.cocuyo_system);
+    const addresses = add_one(b, graph.cocuyo, target, optimize, test_step, install, addresses_example);
+    addresses.addImport("rotor", dependency.module("rotor"));
+    addresses.addImport("io", engine_over(b, graph, target, optimize, dependency));
 }
 
 /// `zig build test-io-rotor`, the tests of an `.attached` engine, and its example. The twin cannot run

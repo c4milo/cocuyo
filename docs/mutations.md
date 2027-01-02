@@ -12685,3 +12685,56 @@ written for them.
 | SY11 | a cancel counts as a file that cannot be read | `CAUGHT` |
 
 11 mutations, 11 `CAUGHT`.
+
+## Address lookups on the engine
+
+2027-01-01, design §16 decision 72. Each step of `io/io_addresses.zig`, broken against
+`zig build test-io`. `zig build mutations -- engine` with the ids below ran them.
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| HA1 | `take` releases the slot of an address lookup's result again | `CAUGHT` |
+| HA2 | `process_address_result` does not send the next queries | `CAUGHT` |
+| HA3 | after `deinit`, an address lookup starts new queries | `CAUGHT` |
+| HA4 | `start_address_lookup` does not send the first queries | `CAUGHT` |
+| HA5 | `cancel_address_lookup` does not drive the engine | `CAUGHT` |
+| HA6 | the slot of another lookup's result is not released | `CAUGHT` |
+| HA7 | `process_address_result` returns true for another lookup's result | `CAUGHT` |
+| HA8 | `start_address_lookup` ignores the hosts table | `CAUGHT` |
+| HA9 | `start_address_lookup` ignores the family | `CAUGHT` |
+| HA10 | `start_address_lookup` does not adopt its lookups | `CAUGHT` |
+| HA11 | `process_address_result` does not adopt the next lookups | `CAUGHT` |
+| HA12 | `process_address_result` adopts a lookup that is already in flight | `CAUGHT` |
+
+12 mutations, 12 `CAUGHT`.
+
+## HostResolver
+
+The checks of `io/io_host.zig` (docs/design.md §16 decision 73), broken against `zig build
+test-io-rotor`.
+
+| Id | Mutation | Result |
+| --- | --- | --- |
+| HN1 | `resolve` does not use the addresses that it finds without DNS | `CAUGHT` |
+| HN2 | the hosts file comes first, also when the settings put DNS first | `CAUGHT` |
+| HN3 | `resolve` does not update the clock of the reactor first | `CAUGHT` |
+| HN4 | `resolve` has no time limit | `CAUGHT` |
+| HN5 | a lookup that timed out is not cancelled | `CAUGHT` |
+| HN6 | the engine is not stopped after it fails to start | `CAUGHT` |
+| HN7 | `use_search_list` has no effect | `CAUGHT` |
+| HN8 | `resolve` returns `ServersFailed` for a name that does not exist | `CAUGHT` |
+| HN9 | `deinit` does not stop the engine | `CAUGHT` |
+| HN10 | one server whose socket cannot open stops the lookup | `CAUGHT` |
+| HN11 | the engine starts without a server | `CAUGHT` |
+| HN12 | at the time limit, `resolve` does not return the addresses that it has | `CAUGHT` |
+| HN13 | without DNS in the settings, the engine starts | `CAUGHT` |
+| HN14 | an empty name is a query for the root | `CAUGHT` |
+| HN15 | the settings of the options have no effect | `CAUGHT` |
+| HN16 | `resolve` starts a new engine after a failed start | `CAUGHT` |
+| HN17 | a temporary lack of descriptors removes a server | `CAUGHT` |
+| HN18 | a tick of `HostResolver` has space for one event (macOS only) | `CAUGHT` |
+
+18 mutations, 18 `CAUGHT`.
+
+Two checks have no mutation, because a panic ends the test program: the assertion that a tick returns
+no event, and the panic after `limits.host_failed_ticks_max` failed ticks.

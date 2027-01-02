@@ -7,6 +7,8 @@ rule.
 - [How a lookup fails](#how-a-lookup-fails)
 - [Many lookups at once](#many-lookups-at-once)
 - [The engine over rotor](#the-engine-over-rotor)
+  - [The addresses of a host](#the-addresses-of-a-host)
+  - [Address lookups without blocking](#address-lookups-without-blocking)
 - [The settings of the system](#the-settings-of-the-system)
 - [Memory and configuration](#memory-and-configuration)
 - [Encrypted transports](#encrypted-transports)
@@ -93,6 +95,103 @@ security profile, and on kqueue on macOS.
 
 rotor is optional. A project that depends on cocuyo fetches nothing else, and only this
 repository's examples and benchmarks fetch rotor.
+
+### The addresses of a host
+
+`HostResolver` resolves a host name to its IPv4 and IPv6 addresses, as `getaddrinfo` does. It reads
+`/etc/resolv.conf` and the hosts file, queries DNS, and returns the addresses sorted by RFC 6724.
+
+In `build.zig`, use the `cocuyo` dependency and the `cocuyo_rotor` lines of the
+[quick start](../README.md#quick-start). Your program imports rotor too, so add
+`exe.root_module.addImport("rotor", rotor.module("rotor"));`.
+
+```zig
+const std = @import("std");
+const rotor = @import("rotor");
+const HostResolver = @import("cocuyo_rotor").HostResolver;
+
+// If your program has a reactor, add `HostResolver.loop_operations` to its operations instead.
+const reactor_options: HostResolver.Reactor.Options = .{ .loop = .{ .operations = HostResolver.loop_operations } };
+var reactor_memory: [HostResolver.Reactor.memory_bytes(&reactor_options)]u8 align(rotor.memory_alignment) = undefined;
+var reactor: HostResolver.Reactor = undefined;
+var resolver: HostResolver = undefined;
+
+pub fn main(init: std.process.Init) !void {
+    try reactor.init(&reactor_memory, &reactor_options);
+    defer reactor.deinit();
+    resolver.init(init.io, &reactor, .{});
+    defer resolver.deinit();
+    const addresses = try resolver.resolve("example.com", 10 * std.time.ns_per_s);
+    for (addresses) |address| std.debug.print("{any}\n", .{address.slice()});
+}
+```
+
+- **Waiting.** `resolve` ticks the reactor until it has the addresses or the time limit passes. The
+  other libraries on the reactor continue in that time. Do not call it, or `deinit`,
+  from a task of the reactor.
+- **Events.** During `resolve` and `deinit`, the reactor must have no operation whose event goes to
+  your program. These calls cannot return the event, so an assertion stops the program.
+- **Memory.** The addresses are valid until the next `resolve`. Keep the resolver off a small stack,
+  because its size is about 500 KiB.
+- **Settings.** The first `resolve` reads the files. Later calls use the same settings, so the resolver
+  does not see a later change of the files. `resolve` ignores `RES_OPTIONS` and `LOCALDOMAIN` unless
+  you set `Options.environment`. To use other settings, set `Options.settings`. To query only the name
+  as written, set `Options.use_search_list` to false.
+- **Partial results.** If one of the A and AAAA queries fails, or has no answer at the time limit, the
+  result has only the other family. `resolve` does not report this. To know it, use
+  `start_address_lookup` and read `AddressInfo.partial`.
+- **Errors.** `HostNotFound`: the name does not exist or has no address. `ServersFailed`: no DNS server
+  returned a usable answer. `Timeout`: the time limit passed, and no address had arrived.
+  `InvalidName`: the name is empty or breaks a rule of RFC 1035. `NoResources`: the system could not
+  provide a socket, memory for the reactor or random octets, or the `udp_payload_bytes` of
+  `Options.settings` is too large. `resolve` also returns the errors of
+  [`cocuyo_system.read`](#the-settings-of-the-system).
+- **One for each reactor.** Use one resolver for the life of the reactor. Each resolver that sends a
+  query reserves two of the 16 buffer groups of the reactor, and rotor does not free them.
+
+[`examples/addresses_rotor.zig`](../examples/addresses_rotor.zig) is a complete program.
+
+### Address lookups without blocking
+
+Use `start_address_lookup` of the engine to run several address lookups at the same time, or to tick
+the loop yourself. It reads the hosts table first, then queries DNS with the search list.
+`Config.lookups` can change that order.
+
+In this example, your program defines `engine`, `loop`, `events`, `tick_ns` and `connect`. `settings`
+comes from [`cocuyo_system`](#the-settings-of-the-system). The `null` argument selects both families.
+
+```zig
+var lookup: cocuyo.AddressLookup = undefined;
+try engine.start_address_lookup(&lookup, &settings.hosts, "example.com", null, .{}, loop.now_ns());
+while (true) {
+    while (engine.take(loop.now_ns())) |result| {
+        // Returns false when the result belongs to another lookup.
+        _ = engine.process_address_result(&lookup, &result, loop.now_ns());
+    }
+    if (lookup.outcome() != null) break;
+    const count = try loop.tick(&events, tick_ns);
+    for (events[0..count]) |event| _ = engine.apply(event, loop.now_ns());
+}
+switch (lookup.outcome().?) {
+    .answered => |info| connect(info.addresses),
+    .failed => |failure| return failure.err,
+}
+```
+
+- **Slots.** A lookup uses up to two slots of `Options.lookups`, one for A and one for AAAA. If they are not
+  free, `start_address_lookup` returns `error.NoSlot`. For a name that is not valid, it returns another
+  error, such as `error.LabelTooLong`.
+- **Memory.** `lookup` contains the addresses. Do not move or free it while you use them. Do not free
+  the hosts table before the lookup has an outcome.
+- **Several lookups.** Pass each result to `process_address_result` for each unfinished lookup, until a
+  call returns true.
+- **Cancel.** Call `cancel_address_lookup`, then pass the remaining results to `process_address_result`. The
+  outcome is `Canceled`. Do not use `cancel_all` for this. It cancels only the current queries, and
+  the lookup can then start the next name of the search list.
+- **Before `reinit`.** Call `cancel_address_lookup` for each address lookup and `cancel_all` for the
+  others. Then process the results until `take` returns null.
+- **With an `.attached` reactor.** Call `take` and `process_address_result` in your results task. Do not
+  call `apply`.
 
 ## The settings of the system
 

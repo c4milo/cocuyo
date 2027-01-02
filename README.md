@@ -42,8 +42,8 @@ it does not see what that resolver sees:
   `.local` names and for split DNS on a VPN. `/etc/resolv.conf` shows none of that.
 - **Linux with systemd-resolved** usually lists the 127.0.0.53 stub in `/etc/resolv.conf`, so
   cocuyo sees close to what other programs see. A static list there hides the domains of each link.
-- **On each system**, a lookup uses the hosts file only when you give it the parsed entries.
-  `cocuyo_system` can read and parse the file for you. cocuyo never asks nsswitch, NIS, LDAP or
+- **On each system**, `HostResolver` reads the hosts file. Another lookup uses that file only when you
+  give it the parsed entries, which `cocuyo_system` can read for you. cocuyo never asks nsswitch, NIS, LDAP or
   mDNS.
 
 Choose cocuyo for a resolver that is explicit, testable and the same on each host: a server, a
@@ -56,7 +56,7 @@ what the rest of the machine sees.
 | --- | --- |
 | Lookups | One question for each lookup, of any record type. A, AAAA, PTR, CNAME, NS, SOA, MX, TXT, SRV, NAPTR, TLSA, SVCB, HTTPS, URI, CAA and more are read into fields. Each other type is handed out whole, through `Kind.of(code)` |
 | Many lookups | `Resolver`, a bounded table of lookups that finds the lookup each datagram belongs to |
-| `getaddrinfo` shape | `AddressLookup` joins A and AAAA, the hosts file and the search list, and orders addresses by RFC 6724. `NameLookup` does the reverse |
+| `getaddrinfo` shape | `AddressLookup` joins A and AAAA, the hosts file and the search list, and orders addresses by RFC 6724. `NameLookup` does the reverse. With rotor, [`HostResolver`](docs/usage.md#the-addresses-of-a-host) resolves a host name to its addresses |
 | Transport | UDP with EDNS0 (RFC 6891) and its fallback, and TCP on truncation or by choice (RFC 7766) |
 | Encryption | DNS over TLS (RFC 7858, strict as RFC 8310 asks), over QUIC (RFC 9250) and over HTTPS (RFC 8484) on HTTP/3, HTTP/2 or HTTP/1.1, in the engine |
 | Robustness | Retries with each server's wait set from its measured latency, rotation, and failover that counts failures for each server |
@@ -144,6 +144,11 @@ const rotor = b.dependency("rotor", .{ .target = target, .release = true });
 engine.addImport("rotor", rotor.module("rotor"));
 exe.root_module.addImport("cocuyo_rotor", engine);
 ```
+
+To get only the addresses of a host name, use
+[`HostResolver`](docs/usage.md#the-addresses-of-a-host). The rest of this section is for a program
+that drives the lookups itself.
+
 Then give the library its memory and ask it for its first action. `config` is a `Config`. Take it
 from the `config` field of what [`cocuyo_system.read`](docs/usage.md#the-settings-of-the-system)
 returns or from `cocuyo.resolv_conf.parse`, or build it by hand. `seed` comes from a secure random
@@ -369,6 +374,7 @@ that depends on cocuyo, and each unit test. Other steps:
 | `zig build examples` | Build the examples into `zig-out/bin` |
 | `zig build example-udp-blocking -- example.com` | Resolve a name over a blocking socket |
 | `zig build example-udp-rotor -- example.com` | Resolve a name over rotor's event loop |
+| `zig build example-addresses-rotor -- example.com` | Resolve the IPv4 and IPv6 addresses of a host with the settings of the system |
 | `zig build example-cleartext-rotor -- [dnssec <anchors>] <name> <server>[:<port>] [udp \| tcp]` | Resolve over plain DNS through the engine |
 | `zig build example-dot-rotor -- ...`, `example-doq-rotor`, `example-doh-rotor` | Resolve over DNS over TLS, over QUIC and over HTTPS |
 | `zig build example-attached-rotor -- <server>[:<port>] <name>...` | Resolve on a loop that other work shares |

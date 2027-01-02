@@ -8607,4 +8607,274 @@
         },
         .caught_by = .{ .step = "test-cocuyo_system" },
     },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA1",
+        .what = "`take` releases the slot of an address lookup's result again",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    self.last_taken = null;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA2",
+        .what = "`process_address_result` does not send the next queries",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair(self, lookup);\n    self.drive(now_ns);\n", .new = "    if (ends_pair) adopt_pair(self, lookup);\n    _ = now_ns;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA3",
+        .what = "after `deinit`, an address lookup starts new queries",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (self.closing) lookup.cancel();\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA4",
+        .what = "`start_address_lookup` does not send the first queries",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "name, family, flags);\n    adopt_pair(self, lookup);\n    self.drive(now_ns);\n", .new = "name, family, flags);\n    _ = now_ns;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA5",
+        .what = "`cancel_address_lookup` does not drive the engine",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    lookup.cancel();\n    self.drive(now_ns);\n", .new = "    lookup.cancel();\n    _ = .{ self, now_ns };\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA6",
+        .what = "the slot of another lookup's result is not released",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (!taken) return false;\n", .new = "    if (!taken) self.last_taken = null;\n    if (!taken) return false;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA7",
+        .what = "`process_address_result` returns true for another lookup's result",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (!taken) return false;\n", .new = "    if (!taken) return true;\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA8",
+        .what = "`start_address_lookup` ignores the hosts table",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "lookup.init(&self.resolver, hosts, name,", .new = "lookup.init(&self.resolver, if (hosts != null) null else hosts, name," },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA9",
+        .what = "`start_address_lookup` ignores the family",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "name, family, flags);\n    adopt", .new = "name, if (family != null) null else family, flags);\n    adopt" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA10",
+        .what = "`start_address_lookup` does not adopt its lookups",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "flags);\n    adopt_pair(self, lookup);\n", .new = "flags);\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA11",
+        .what = "`process_address_result` does not adopt the next lookups",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair(self, lookup);\n", .new = "    std.mem.doNotOptimizeAway(ends_pair);\n" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "Address lookups on the engine",
+        .id = "HA12",
+        .what = "`process_address_result` adopts a lookup that is already in flight",
+        .edits = .{
+            .{ .file = "io/io_addresses.zig", .old = "    if (ends_pair) adopt_pair", .new = "    if (ends_pair or true) adopt_pair" },
+        },
+        .caught_by = .{ .step = "test-io" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN1",
+        .what = "`resolve` does not use the addresses that it finds without DNS",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "if (try self.resolve_without_dns(name)) return self.addresses();", .new = "_ = try self.resolve_without_dns(name);" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN2",
+        .what = "the hosts file comes first, also when the settings put DNS first",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "config.lookups = config.lookups[0 .. dns_index orelse config.lookups.len];", .new = "config.lookups = &.{.file};" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN3",
+        .what = "`resolve` does not update the clock of the reactor first",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "        try self.tick(0);\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN4",
+        .what = "`resolve` has no time limit",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "if (now_ns >= end_ns) {", .new = "if (now_ns >= end_ns and timeout_ns == 0) {" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN5",
+        .what = "a lookup that timed out is not cancelled",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "                self.cancel();\n                return self.partial", .new = "                return self.partial" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN6",
+        .what = "the engine is not stopped after it fails to start",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = " self.stop_engine();\n            return error.NoResources;", .new = " {}\n            return error.NoResources;" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN7",
+        .what = "`use_search_list` has no effect",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "if (!self.options.use_search_list) result", .new = "if (!self.options.use_search_list and false) result" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN8",
+        .what = "`resolve` returns `ServersFailed` for a name that does not exist",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "error.NameNotFound, error.NoData => error.HostNotFound", .new = "error.NoData => error.HostNotFound" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN9",
+        .what = "`deinit` does not stop the engine",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "    pub fn deinit(self: *HostResolver) void {\n        self.stop_engine();", .new = "    pub fn deinit(self: *HostResolver) void {\n        if (self.engine_state == .stopped) self.stop_engine();" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN10",
+        .what = "one server whose socket cannot open stops the lookup",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "else => continue,", .new = "else => return &.{}," },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN11",
+        .what = "the engine starts without a server",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "        if (settings.servers.len == 0) return error.NoResources;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN12",
+        .what = "at the time limit, `resolve` does not return the addresses that it has",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "if (found.len == 0) return null;", .new = "if (found.len <= 1) return null;" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN13",
+        .what = "without DNS in the settings, the engine starts",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "return dns_index == null or self", .new = "return self" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN14",
+        .what = "an empty name is a query for the root",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "        if (name.len == 0) return error.InvalidName;\n", .new = "" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN15",
+        .what = "the settings of the options have no effect",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "self.settings = options.settings;", .new = "self.settings = null;" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN16",
+        .what = "`resolve` starts a new engine after a failed start",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "            self.engine_state = .failed;\n", .new = "            self.engine_state = .failed;\n            self.stop_engine();\n" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN17",
+        .what = "a temporary lack of descriptors removes a server",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "error.DescriptorLimit, error.SystemResources => return &.{},", .new = "error.DescriptorLimit, error.SystemResources => continue," },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN18",
+        .what = "a tick of `HostResolver` has space for one event (macOS only)",
+        .edits = .{
+            .{ .file = "io/limits.zig", .old = "pub const host_tick_events_max: usize = 2 * core.limits.servers_max;", .new = "pub const host_tick_events_max: usize = 1;" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
 }

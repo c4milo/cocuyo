@@ -48,12 +48,14 @@ const request_events = @import("io_request_events.zig");
 const operations_module = @import("io_operations.zig");
 const places_module = @import("io_places.zig");
 const attached = @import("io_attached.zig");
+const addresses_module = @import("io_addresses.zig");
 /// The place of an engine on a reactor of the program (§16 decision 70).
 pub const AttachedOptions = attached.AttachedOptions;
 /// What an operation in flight is for, which a test names to find its id.
 pub const Origin = operations_module.Origin;
 pub const OperationId = @import("io_interface.zig").OperationId;
-
+/// Resolves a host name to its addresses, with the settings of the system (§16 decision 73).
+pub const HostResolver = @import("io_host.zig").HostResolver;
 pub const Options = @import("io_options.zig").Options;
 
 /// What `init` and `reinit` return. `UdpPayloadTooLarge` refuses a `Config.udp_payload_bytes` above
@@ -423,6 +425,34 @@ pub fn Resolver(comptime options: Options) type {
             return result;
         }
 
+        /// Looks up the addresses of `name` (docs/design.md §19 step 14, §16 decision 72). `lookup`
+        /// contains them, so do not move it while you use them. `hosts` must be valid until
+        /// `lookup.outcome` is not null. For a numeric name, or a name in `hosts`, the outcome can be
+        /// ready when this returns. Otherwise, pass each result of `take` to `process_address_result`.
+        pub fn start_address_lookup(
+            self: *Self,
+            lookup: *cocuyo.AddressLookup,
+            hosts: ?*const cocuyo.Hosts,
+            name: []const u8,
+            family: ?cocuyo.Family,
+            flags: cocuyo.AddressFlags,
+            now_ns: u64,
+        ) cocuyo.AddressLookup.InitError!void {
+            return addresses_module.start(self, lookup, hosts, name, family, flags, now_ns);
+        }
+
+        /// Processes the last result of `take`. Returns true when it belongs to `lookup`. The slices of
+        /// the result are then invalid. Returns false when it belongs to another lookup.
+        pub fn process_address_result(self: *Self, lookup: *cocuyo.AddressLookup, result: *const Self.Result, now_ns: u64) bool {
+            return addresses_module.process_result(self, lookup, result, now_ns);
+        }
+
+        /// Cancels `lookup`. Its outcome is `Canceled` once `process_address_result` has processed its
+        /// remaining results. A lookup that already has an outcome does not change.
+        pub fn cancel_address_lookup(self: *Self, lookup: *cocuyo.AddressLookup, now_ns: u64) void {
+            addresses_module.cancel(self, lookup, now_ns);
+        }
+
         comptime {
             // A connection's slot shares its origin's index with its incarnation (`io_tcp.zig`).
             assert(options.tcp_connections <= constants.tcp_slot_mask + 1);
@@ -460,30 +490,10 @@ test {
     _ = attached;
     _ = operations_module;
     _ = places_module;
+    _ = addresses_module;
     // The tests drive the engine on the twin, which is the only `rotor` that has scripts.
     if (comptime @hasDecl(rotor, "server")) {
-        _ = @import("io_sim_test.zig");
-        _ = @import("io_sim_servers_test.zig");
-        _ = @import("io_sim_datagram_test.zig");
-        _ = @import("io_sim_timer_test.zig");
-        _ = @import("io_tcp_test.zig");
-        _ = @import("io_tcp_cause_test.zig");
-        _ = @import("io_kept_test.zig");
-        _ = @import("io_tcp_wait_test.zig");
-        _ = @import("io_tcp_frame_test.zig");
-        _ = @import("io_lifecycle_test.zig");
-        _ = @import("io_lifecycle_cache_test.zig");
-        _ = @import("io_trust_test.zig");
-        _ = @import("io_tls_test.zig");
-        _ = @import("io_tls_failing_test.zig");
-        _ = @import("io_tls_cause_test.zig");
-        _ = @import("io_request_test.zig");
-        _ = @import("io_request_failure_test.zig");
-        _ = @import("io_channel_test.zig");
-        _ = @import("io_channel_link_test.zig");
-        _ = @import("io_context_test.zig");
-        _ = @import("io_quic_test.zig");
-        _ = @import("io_threads_test.zig");
+        _ = @import("io_test_imports.zig");
     } else {
         _ = @import("io_attached_test.zig");
     }
