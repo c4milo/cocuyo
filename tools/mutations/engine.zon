@@ -8765,7 +8765,7 @@
         .id = "HN6",
         .what = "the engine is not stopped after it fails to start",
         .edits = .{
-            .{ .file = "io/io_host.zig", .old = "            self.stop_engine();\n            return error.NoResources;", .new = "            return error.NoResources;" },
+            .{ .file = "io/io_host.zig", .old = " self.stop_engine();\n            return error.NoResources;", .new = " {}\n            return error.NoResources;" },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
@@ -8792,7 +8792,7 @@
         .id = "HN9",
         .what = "`deinit` does not stop the engine",
         .edits = .{
-            .{ .file = "io/io_host.zig", .old = "    pub fn deinit(self: *HostResolver) void {\n        self.stop_engine();", .new = "    pub fn deinit(self: *HostResolver) void {\n        if (!self.engine_started) self.stop_engine();" },
+            .{ .file = "io/io_host.zig", .old = "    pub fn deinit(self: *HostResolver) void {\n        self.stop_engine();", .new = "    pub fn deinit(self: *HostResolver) void {\n        if (self.engine_state == .stopped) self.stop_engine();" },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
@@ -8801,7 +8801,7 @@
         .id = "HN10",
         .what = "one server whose socket cannot open stops the lookup",
         .edits = .{
-            .{ .file = "io/io_host.zig", .old = "family)) catch continue;", .new = "family)) catch return self.servers[0..0];" },
+            .{ .file = "io/io_host.zig", .old = "else => continue,", .new = "else => return &.{}," },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
@@ -8847,6 +8847,24 @@
         .what = "the settings of the options have no effect",
         .edits = .{
             .{ .file = "io/io_host.zig", .old = "self.settings = options.settings;", .new = "self.settings = null;" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN16",
+        .what = "`resolve` starts a new engine after a failed start",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "            self.engine_state = .failed;\n", .new = "            self.engine_state = .failed;\n            self.stop_engine();\n" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
+    .{
+        .section = "HostResolver",
+        .id = "HN17",
+        .what = "a temporary lack of descriptors removes a server",
+        .edits = .{
+            .{ .file = "io/io_host.zig", .old = "error.DescriptorLimit, error.SystemResources => return &.{},", .new = "error.DescriptorLimit, error.SystemResources => continue," },
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },

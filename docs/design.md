@@ -5651,10 +5651,10 @@ step until `zig build test` passes.
     - **Sockets.** The engine starts at the first name that needs DNS. `HostResolver` first removes the
       servers whose socket cannot open, such as an IPv6 server on a computer without IPv6, because
       `init` of the engine fails for one such server. If no server is left, `resolve` fails, and the
-      next call tries again. A name that the hosts file has needs no engine when that file is first.
+      next call tries again. A name in the hosts file needs no engine when the settings read that file first.
     - **Buffer groups.** Each start of the engine reserves two of the 16 groups of the reactor, and
       rotor does not free them (decision 70). So a program uses one `HostResolver` for the life of the
-      reactor. A failed call reserves none, because the sockets are checked before the engine starts.
+      reactor. A start that fails keeps its groups, and the next `resolve` uses them with `reinit`.
     - **Time limit.** At the limit, `resolve` returns the addresses of the family that has answered.
       With no address, it returns `Timeout`.
     - **Place.** It is in `cocuyo_rotor`, so a program has no other module to bind.

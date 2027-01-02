@@ -12730,8 +12730,10 @@ test-io-rotor`.
 | HN13 | without DNS in the settings, the engine starts | `CAUGHT` |
 | HN14 | an empty name is a query for the root | `CAUGHT` |
 | HN15 | the settings of the options have no effect | `CAUGHT` |
+| HN16 | `resolve` starts a new engine after a failed start | `CAUGHT` |
+| HN17 | a temporary lack of descriptors removes a server | `CAUGHT` |
 
-15 mutations, 15 `CAUGHT`.
+17 mutations, 17 `CAUGHT`.
 
-Two checks have no mutation, because a test cannot observe a panic: the assertion that a tick returns
+Two checks have no mutation, because a panic ends the test program: the assertion that a tick returns
 no event, and the panic after `limits.host_failed_ticks_max` failed ticks.

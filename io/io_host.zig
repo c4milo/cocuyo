@@ -24,13 +24,16 @@ pub const HostResolver = struct {
     /// The servers of `settings` that the engine uses.
     servers: [cocuyo.limits.servers_max]cocuyo.Server,
     engine: Engine,
-    engine_started: bool,
+    engine_state: EngineState,
     results: rotor.Task,
     lookup: cocuyo.AddressLookup,
 
     pub const Reactor = rotor.Reactor(rotor.Loop);
 
     const Engine = io_module.Resolver(.{ .lookups = constants.host_lookups, .reactor = .attached, .group_buffers = constants.host_group_buffers });
+
+    /// `failed`: the engine could not open its sockets or start to receive, but it has its buffer groups.
+    const EngineState = enum { stopped, failed, running };
 
     /// The number of operations to add to the reactor's `Loop.Options.operations`.
     pub const loop_operations = Engine.loop_operations;
@@ -62,20 +65,21 @@ pub const HostResolver = struct {
     /// Opens no file and no socket. `reactor` must outlive the resolver. The resolver must not move
     /// after this call. Its size is about 500 KiB, so keep it off a small stack.
     ///
-    /// Use one resolver for the life of the reactor. Each one that sends a query reserves two buffer
-    /// groups, and a reactor has 16 and never gets one back.
+    /// Use one resolver for the life of the reactor. Each resolver that starts its engine
+    /// reserves two of the 16 buffer groups of the reactor. rotor does not free them.
     pub fn init(self: *HostResolver, io: Io, reactor: *Reactor, options: Options) void {
         self.io = io;
         self.reactor = reactor;
         self.options = options;
         self.settings = options.settings;
-        self.engine_started = false;
+        self.engine_state = .stopped;
     }
 
     /// Returns the addresses of `name`, sorted by RFC 6724. They are valid until the next call. It
     /// reads the hosts file first, then queries DNS, unless the settings change that order. An address
-    /// needs no socket, and nor does a name that the hosts file has when it is first. If one of the A
-    /// and AAAA queries fails or has no answer in time, the result has only the other family.
+    /// needs no socket. A name in the hosts file needs none when the settings read that file first. If
+    /// one of the A and AAAA queries fails or has no answer in time, the result has only the other
+    /// family.
     ///
     /// It ticks the reactor until the lookup ends or `timeout_ns` passes. The other libraries on the
     /// reactor continue in that time. The reactor must have no operation whose event goes to the
@@ -134,7 +138,7 @@ pub const HostResolver = struct {
     }
 
     fn start_engine(self: *HostResolver) Error!void {
-        if (self.engine_started) return;
+        if (self.engine_state == .running) return;
         var seed: [@sizeOf(u64)]u8 = undefined;
         self.io.randomSecure(&seed) catch |err| return switch (err) {
             error.Canceled => error.Canceled,
@@ -144,39 +148,50 @@ pub const HostResolver = struct {
         settings.servers = self.find_usable_servers(&settings);
         if (settings.servers.len == 0) return error.NoResources;
         self.results = .init(HostResolver, "results", on_results);
-        self.engine.init(
-            .{ .loop = self.reactor.shared(), .group = .default, .results = &self.results },
-            &settings,
-            null,
-            @bitCast(seed),
-            0,
-        ) catch |err| {
-            // After `UdpPayloadTooLarge`, the engine did not start, so there is nothing to stop.
-            self.engine_started = err != error.UdpPayloadTooLarge;
-            self.stop_engine();
+        const started = switch (self.engine_state) {
+            .stopped => self.engine.init(
+                .{ .loop = self.reactor.shared(), .group = .default, .results = &self.results },
+                &settings,
+                null,
+                @bitCast(seed),
+                0,
+            ),
+            // A second `init` would reserve two more buffer groups of the reactor.
+            .failed => self.engine.reinit(&settings, null, @bitCast(seed), 0),
+            .running => unreachable,
+        };
+        started catch |err| {
+            // `UdpPayloadTooLarge` changes nothing in the engine.
+            if (err == error.UdpPayloadTooLarge) return error.NoResources;
+            self.engine_state = .failed;
+            if (!self.engine.group.provided or !self.engine.tcp_group.provided) self.stop_engine();
             return error.NoResources;
         };
-        self.engine_started = true;
+        self.engine_state = .running;
     }
 
-    /// Returns the servers whose socket can open. The engine does not start when one cannot, which is
-    /// the case for an IPv6 server on a computer without IPv6. All the sockets are open at the same
-    /// time, as they are in the engine.
+    /// Returns the servers whose socket can open. If one socket cannot open, the engine does not
+    /// start. An example is an IPv6 server on a computer without IPv6. All the sockets are open at the
+    /// same time, as they are in the engine. Returns no server when the system has too few resources,
+    /// because that can be temporary, and the next call then tries all the servers again.
     fn find_usable_servers(self: *HostResolver, settings: *const cocuyo.Config) []const cocuyo.Server {
         var descriptors: [cocuyo.limits.servers_max]rotor.Descriptor = undefined;
         var count: usize = 0;
+        defer for (descriptors[0..count]) |descriptor| rotor.sync.close_now(descriptor);
         for (settings.servers) |server| {
             const family = server.endpoint.address.family;
-            descriptors[count] = Sockets.open_bound(family, 0, Sockets.local_for(settings, family)) catch continue;
+            descriptors[count] = Sockets.open_bound(family, 0, Sockets.local_for(settings, family)) catch |err| switch (err) {
+                error.DescriptorLimit, error.SystemResources => return &.{},
+                else => continue,
+            };
             self.servers[count] = server;
             count += 1;
         }
-        for (descriptors[0..count]) |descriptor| rotor.sync.close_now(descriptor);
         return self.servers[0..count];
     }
 
     fn stop_engine(self: *HostResolver) void {
-        if (!self.engine_started) return;
+        if (self.engine_state == .stopped) return;
         self.engine.deinit();
         var failures: u8 = 0;
         while (!self.engine.stopped()) {
@@ -187,7 +202,7 @@ pub const HostResolver = struct {
             };
         }
         self.engine.close();
-        self.engine_started = false;
+        self.engine_state = .stopped;
     }
 
     fn on_results(self: *HostResolver) void {

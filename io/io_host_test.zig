@@ -20,6 +20,7 @@ const code_at: usize = 3;
 /// and 16 of the answer record.
 const type_from_end: usize = 19;
 const type_aaaa: u8 = 28;
+const two_servers: usize = 2;
 const hosts_text = "192.0.2.7 box.example\n2001:db8::7 box.example\n";
 /// The address in each answer of `responder`.
 const answered = Address.parse("192.0.2.1").?;
@@ -116,7 +117,7 @@ test "decision 73: an address and a name in the hosts file need no socket" {
     defer fixture.destroy();
     try fixture.expect("192.0.2.9", &.{Address.parse("192.0.2.9").?});
     try fixture.expect("box.example", &.{ Address.parse("2001:db8::7").?, Address.parse("192.0.2.7").? });
-    try testing.expect(!fixture.resolver.engine_started);
+    try testing.expect(fixture.resolver.engine_state == .stopped);
 }
 
 test "decision 73: the settings can put DNS before the hosts file" {
@@ -131,7 +132,7 @@ test "decision 73: without DNS in the settings, resolve opens no socket" {
     defer fixture.destroy();
     fixture.config().lookups = &.{.file};
     try fixture.expect_error("server.example", error.HostNotFound);
-    try testing.expect(!fixture.resolver.engine_started);
+    try testing.expect(fixture.resolver.engine_state == .stopped);
 }
 
 test "decision 73: each failure has its own error" {
@@ -191,7 +192,35 @@ test "decision 73: resolve stops an engine that cannot start" {
     defer fixture.destroy();
     while (fixture.reactor.reserve_buffer_group()) |_| {} else |_| {}
     try fixture.expect_error("server.example", error.NoResources);
-    try testing.expect(!fixture.resolver.engine_started);
+    try testing.expect(fixture.resolver.engine_state == .stopped);
+}
+
+test "decision 73: a start that fails many times reserves the buffer groups once" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    // Space for one operation, so the engine cannot start to receive from the second server.
+    const small: HostResolver.Reactor.Options = .{ .loop = .{ .operations = 1 } };
+    fixture.reactor.deinit();
+    try fixture.reactor.init(fixture.memory[0..HostResolver.Reactor.memory_bytes(&small)], &small);
+    fixture.config().servers = &@as([two_servers]cocuyo.Server, @splat(fixture.servers[0]));
+    for (0..rotor.constants.buffer_groups_max) |_| try fixture.expect_error("server.example", error.NoResources);
+    _ = try fixture.reactor.reserve_buffer_group();
+}
+
+test "decision 73: with too few descriptors, resolve fails, and the next call uses every server" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    fixture.config().servers = &@as([two_servers]cocuyo.Server, @splat(fixture.servers[0]));
+    const limit = try std.posix.getrlimit(.NOFILE);
+    // The next descriptor that is free is the last one that the system allows.
+    const next = try rotor.sync.open_datagram(.ipv4, &rotor.Address.ipv4(@import("fixtures.zig").loopback_v4, 0), .{});
+    rotor.sync.close_now(next);
+    try std.posix.setrlimit(.NOFILE, .{ .cur = @intCast(next + 1), .max = limit.max });
+    const failed = fixture.resolver.resolve("server.example", timeout_ns);
+    try std.posix.setrlimit(.NOFILE, limit);
+    try testing.expectError(error.NoResources, failed);
+    try fixture.expect("server.example", &.{answered});
+    try testing.expectEqual(two_servers, fixture.resolver.engine.config.servers.len);
 }
 
 test "decision 73: without settings from the program, resolve reads those of the system" {
