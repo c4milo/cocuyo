@@ -5654,7 +5654,8 @@ step until `zig build test` passes.
       next call tries again. A name in the hosts file needs no engine when the settings read that file first.
     - **Buffer groups.** Each start of the engine reserves two of the 16 groups of the reactor, and
       rotor does not free them (decision 70). So a program uses one `HostResolver` for the life of the
-      reactor. A start that fails keeps its groups, and the next `resolve` uses them with `reinit`.
+      reactor. A start that fails after it has both groups keeps them, and the next `resolve`
+      uses them with `reinit`.
     - **Time limit.** At the limit, `resolve` returns the addresses of the family that has answered.
       With no address, it returns `Timeout`.
     - **Place.** It is in `cocuyo_rotor`, so a program has no other module to bind.

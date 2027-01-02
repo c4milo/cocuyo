@@ -207,6 +207,38 @@ test "decision 73: a start that fails many times reserves the buffer groups once
     _ = try fixture.reactor.reserve_buffer_group();
 }
 
+/// Other work of the program, which uses the operations of the reactor for a short time.
+const Timer = struct {
+    completion: rotor.Completion,
+    ended: bool,
+
+    fn on_event(timer: *Timer, _: rotor.Event) void {
+        timer.ended = true;
+    }
+};
+
+test "decision 73: after a failed start, the next call gets its answer from the first server" {
+    const fixture: *Fixture = try .create(.{}, .{});
+    defer fixture.destroy();
+    fixture.config().servers = &@as([two_servers]cocuyo.Server, @splat(fixture.servers[0]));
+    // One operation is free, so the engine can start to receive from the first server only.
+    var timers: [HostResolver.loop_operations - 1]Timer = undefined;
+    for (&timers) |*timer| {
+        timer.* = .{ .completion = .init(Timer, "completion", Timer.on_event), .ended = false };
+        const operation = rotor.Completion.mark(&timer.completion, .timer(undefined, short_timeout_ns, 0));
+        try testing.expectEqual(1, fixture.reactor.submit(&.{operation}, &.{}));
+    }
+    try fixture.expect_error("server.example", error.NoResources);
+    try testing.expect(fixture.resolver.engine_state == .failed);
+    for (&timers) |*timer| {
+        var events: [1]rotor.Event = undefined;
+        while (!timer.ended) try testing.expectEqual(0, try fixture.reactor.tick(&events, short_timeout_ns));
+    }
+    // This limit is shorter than the time after which the engine tries the second server.
+    try testing.expect(short_timeout_ns < cocuyo.constants.timeout_ns_default);
+    try testing.expectEqualSlices(Address, &.{answered}, try fixture.resolver.resolve("server.example", short_timeout_ns));
+}
+
 test "decision 73: with too few descriptors, resolve fails, and the next call uses every server" {
     const fixture: *Fixture = try .create(.{}, .{});
     defer fixture.destroy();

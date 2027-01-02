@@ -8868,4 +8868,13 @@
         },
         .caught_by = .{ .step = "test-io-rotor" },
     },
+    .{
+        .section = "HostResolver",
+        .id = "HN18",
+        .what = "a tick of `HostResolver` has space for one event (macOS only)",
+        .edits = .{
+            .{ .file = "io/limits.zig", .old = "pub const host_tick_events_max: usize = 16;", .new = "pub const host_tick_events_max: usize = 1;" },
+        },
+        .caught_by = .{ .step = "test-io-rotor" },
+    },
 }

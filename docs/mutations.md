@@ -12732,8 +12732,9 @@ test-io-rotor`.
 | HN15 | the settings of the options have no effect | `CAUGHT` |
 | HN16 | `resolve` starts a new engine after a failed start | `CAUGHT` |
 | HN17 | a temporary lack of descriptors removes a server | `CAUGHT` |
+| HN18 | a tick of `HostResolver` has space for one event (macOS only) | `CAUGHT` |
 
-17 mutations, 17 `CAUGHT`.
+18 mutations, 18 `CAUGHT`.
 
 Two checks have no mutation, because a panic ends the test program: the assertion that a tick returns
 no event, and the panic after `limits.host_failed_ticks_max` failed ticks.

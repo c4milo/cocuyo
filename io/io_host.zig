@@ -239,7 +239,7 @@ pub const HostResolver = struct {
     }
 
     fn tick(self: *HostResolver, wait_ns: u64) error{NoResources}!void {
-        var events: [1]rotor.Event = undefined;
+        var events: [limits.host_tick_events_max]rotor.Event = undefined;
         const count = self.reactor.tick(&events, @min(wait_ns, rotor.constants.wait_ns_max)) catch return error.NoResources;
         assert(count == 0);
     }
